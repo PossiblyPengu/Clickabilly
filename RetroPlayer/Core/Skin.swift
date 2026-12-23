@@ -1,15 +1,18 @@
 /// How a player looks and which controls it has. Every skin drives the same PlayerModel.
 /// Keep these original: inspired by an era, with no real product names, logos or exact replicas.
 struct Skin: Equatable, Identifiable, Sendable {
-    /// The groups in the Skins menu, in order.
+    /// The groups in the Skins menu, in order. They go by what you see, not by what inspired a player.
     enum Style: String, CaseIterable, Sendable {
-        case classic = "Classic Wheels"
-        case mini = "Mini & Slim"
-        case flash = "Flash Players"
+        case classic = "Full-Size Wheels"
+        case mini = "Small Wheels"
+        /// Pads and strips you slide a finger on.
         case pad = "Touch Pads"
-        case keys = "Chunky Keys"
-        case pocket = "Pocket Sticks"
+        /// Upright, with keys to press.
+        case keys = "Push Buttons"
+        /// Held sideways.
+        case wide = "Widescreen"
         case touch = "Touchscreens"
+        case round = "Round & Curvy"
         case odd = "Oddballs"
 
         var skins: [Skin] { Skin.all.filter { $0.style == self } }
@@ -192,10 +195,10 @@ struct Skin: Equatable, Identifiable, Sendable {
              control: 0x1C1622, controlText: 0xE6D8F0, display: .night,
              backdrop: .init(pattern: .rays, top: 0xF2C6D8, bottom: 0xDFA3BE)),
         // Short and wide
-        Skin(id: "cobalt", name: "Cobalt", style: .mini, shape: .squat, finish: .metal, body: 0x3F74C4, bodyShade: 0x234A8A,
+        Skin(id: "cobalt", name: "Cobalt", style: .classic, shape: .squat, finish: .metal, body: 0x3F74C4, bodyShade: 0x234A8A,
              control: 0xEEF1F5, controlText: 0x234A8A, display: .day,
              backdrop: .init(pattern: .grid, top: 0xEDEFF2, bottom: 0xCDD4DD)),
-        Skin(id: "dime", name: "Dime", style: .mini, shape: .squat, finish: .metal, body: 0xCDD0D4, bodyShade: 0x9DA2A9,
+        Skin(id: "dime", name: "Dime", style: .classic, shape: .squat, finish: .metal, body: 0xCDD0D4, bodyShade: 0x9DA2A9,
              control: 0xF5F6F7, controlText: 0x62666C, display: .day,
              backdrop: .init(pattern: .plain, top: 0x9B2F3F, bottom: 0x5D1723)),
         // Touch pads
@@ -220,60 +223,60 @@ struct Skin: Equatable, Identifiable, Sendable {
              control: 0x2A2B2E, controlText: 0xF8D77E, display: .paper,
              backdrop: .init(pattern: .stripes, top: 0x46594A, bottom: 0x2E3D32)),
         // Flash-memory players
-        Skin(id: "halo", name: "Halo", style: .flash, shape: .halo, finish: .gloss, body: 0x26282C, bodyShade: 0x0C0D0F,
+        Skin(id: "halo", name: "Halo", style: .mini, shape: .halo, finish: .gloss, body: 0x26282C, bodyShade: 0x0C0D0F,
              control: 0x191B1F, controlText: 0xD5DAE2, display: .azure,
              backdrop: .init(pattern: .stripes, top: 0xAEB6C1, bottom: 0x7F8996), glow: 0x3FA9FF),
-        Skin(id: "beacon", name: "Beacon", style: .flash, shape: .card, finish: .metal, body: 0x4A2A33, bodyShade: 0x230F15,
+        Skin(id: "beacon", name: "Beacon", style: .classic, shape: .card, finish: .metal, body: 0x4A2A33, bodyShade: 0x230F15,
              control: 0x1A1114, controlText: 0xF1DDE2, display: .azure,
              backdrop: .init(pattern: .dots, top: 0x6C8A94, bottom: 0x45616B), glow: 0x5BC0FF),
-        Skin(id: "snippet", name: "Snippet", style: .flash, shape: .clip, finish: .matte, body: 0x2B2C2F, bodyShade: 0x141517,
+        Skin(id: "snippet", name: "Snippet", style: .keys, shape: .clip, finish: .matte, body: 0x2B2C2F, bodyShade: 0x141517,
              control: 0x3A3C41, controlText: 0xE4E7EB, display: .blue,
              backdrop: .init(pattern: .rays, top: 0xE7B84B, bottom: 0xC98F24), glow: 0x3FA9FF),
-        Skin(id: "dash", name: "Dash", style: .flash, shape: .tablet, finish: .gloss, body: 0x303338, bodyShade: 0x111215,
+        Skin(id: "dash", name: "Dash", style: .wide, shape: .tablet, finish: .gloss, body: 0x303338, bodyShade: 0x111215,
              control: 0xC3C8CF, controlText: 0x2A2D33, display: .azure,
              backdrop: .init(pattern: .wood, top: 0x9A6A42, bottom: 0x684224)),
-        Skin(id: "zipper", name: "Zipper", style: .flash, shape: .zip, finish: .gloss, body: 0xC02637, bodyShade: 0x7C1220,
+        Skin(id: "zipper", name: "Zipper", style: .keys, shape: .zip, finish: .gloss, body: 0xC02637, bodyShade: 0x7C1220,
              control: 0x1E1F22, controlText: 0xF0F1F3, display: .night,
              backdrop: .init(pattern: .grid, top: 0xDADFE5, bottom: 0xB4BCC7)),
-        Skin(id: "sprint", name: "Sprint", style: .flash, shape: .sport, finish: .matte, body: 0x2A2C30, bodyShade: 0x17181B,
+        Skin(id: "sprint", name: "Sprint", style: .keys, shape: .sport, finish: .matte, body: 0x2A2C30, bodyShade: 0x17181B,
              control: 0xB6E03A, controlText: 0x26300A, display: .day,
              backdrop: .init(pattern: .stripes, top: 0xC4502E, bottom: 0x9C3719)),
-        Skin(id: "vista", name: "Vista", style: .flash, shape: .vista, finish: .gloss, body: 0x1E2023, bodyShade: 0x08090A,
+        Skin(id: "vista", name: "Vista", style: .classic, shape: .vista, finish: .gloss, body: 0x1E2023, bodyShade: 0x08090A,
              control: 0x26292E, controlText: 0xDDE2E8, display: .azure,
              backdrop: .init(pattern: .wood, top: 0xA98263, bottom: 0x75543A), glow: 0xF2F6FF, edge: 0xC4C9D0),
-        Skin(id: "relay", name: "Relay", style: .flash, shape: .antenna, finish: .matte, body: 0x34373C, bodyShade: 0x1C1E21,
+        Skin(id: "relay", name: "Relay", style: .mini, shape: .antenna, finish: .matte, body: 0x34373C, bodyShade: 0x1C1E21,
              control: 0x141518, controlText: 0xFFB37A, display: .night,
              backdrop: .init(pattern: .rays, top: 0x5F9E8F, bottom: 0x417A6D), glow: 0xFF7A2E),
-        Skin(id: "glide", name: "Glide", style: .flash, shape: .pad, finish: .gloss, body: 0x2C6FB0, bodyShade: 0x153F6B,
+        Skin(id: "glide", name: "Glide", style: .pad, shape: .pad, finish: .gloss, body: 0x2C6FB0, bodyShade: 0x153F6B,
              control: 0x10263D, controlText: 0xCFE6FF, display: .azure,
              backdrop: .init(pattern: .dots, top: 0xF0C987, bottom: 0xDDA955)),
-        Skin(id: "shuttle", name: "Shuttle", style: .flash, shape: .plug, finish: .gloss, body: 0x2A2C31, bodyShade: 0x121316,
+        Skin(id: "shuttle", name: "Shuttle", style: .wide, shape: .plug, finish: .gloss, body: 0x2A2C31, bodyShade: 0x121316,
              control: 0xD0D4DA, controlText: 0x24262B, display: .blue,
              backdrop: .init(pattern: .stripes, top: 0x8FA6B5, bottom: 0x647E90)),
-        Skin(id: "nugget", name: "Nugget", style: .flash, shape: .nugget, finish: .metal, body: 0x93A7BA, bodyShade: 0x5D7389,
+        Skin(id: "nugget", name: "Nugget", style: .wide, shape: .nugget, finish: .metal, body: 0x93A7BA, bodyShade: 0x5D7389,
              control: 0x22303D, controlText: 0xE3EDF6, display: .ice,
              backdrop: .init(pattern: .dots, top: 0x8C4A5E, bottom: 0x662F41)),
         // Pocket sticks
-        Skin(id: "flint", name: "Flint", style: .pocket, shape: .stick, finish: .metal, body: 0xB9BEC5, bodyShade: 0x878D96,
+        Skin(id: "flint", name: "Flint", style: .wide, shape: .stick, finish: .metal, body: 0xB9BEC5, bodyShade: 0x878D96,
              control: 0x2A2D33, controlText: 0xE8EBEF, display: .blue,
              backdrop: .init(pattern: .plain, top: 0x35507A, bottom: 0x1C2C49)),
-        Skin(id: "fizz", name: "Fizz", style: .pocket, shape: .stick, finish: .gloss, body: 0xE8552F, bodyShade: 0xB53A19,
+        Skin(id: "fizz", name: "Fizz", style: .wide, shape: .stick, finish: .gloss, body: 0xE8552F, bodyShade: 0xB53A19,
              control: 0xFFF1EA, controlText: 0x9A2F12, display: .amber,
              backdrop: .init(pattern: .rays, top: 0x3BA7A0, bottom: 0x2A827C)),
         // Round
-        Skin(id: "pebble", name: "Pebble", style: .odd, shape: .round, finish: .matte, body: 0x8E9AA3, bodyShade: 0x5F6B74,
+        Skin(id: "pebble", name: "Pebble", style: .round, shape: .round, finish: .matte, body: 0x8E9AA3, bodyShade: 0x5F6B74,
              control: 0x3A434A, controlText: 0xE9EEF1, display: .ice,
              backdrop: .init(pattern: .dots, top: 0xE8DDC8, bottom: 0xCFBF9F)),
-        Skin(id: "discus", name: "Discus", style: .odd, shape: .disc, finish: .metal, body: 0xD3D7DD, bodyShade: 0x9BA2AC,
+        Skin(id: "discus", name: "Discus", style: .round, shape: .disc, finish: .metal, body: 0xD3D7DD, bodyShade: 0x9BA2AC,
              control: 0x3C4C7A, controlText: 0xF0F3FA, display: .green,
              backdrop: .init(pattern: .grid, top: 0x5B4A8A, bottom: 0x352A57)),
-        Skin(id: "maraca", name: "Maraca", style: .odd, shape: .shaker, finish: .gloss, body: 0xF7F4EC, bodyShade: 0xDCD6C6,
+        Skin(id: "maraca", name: "Maraca", style: .round, shape: .shaker, finish: .gloss, body: 0xF7F4EC, bodyShade: 0xDCD6C6,
              control: 0xD9304F, controlText: 0xFFF3F4, display: .ice,
              backdrop: .init(pattern: .rays, top: 0x3E9FB5, bottom: 0x27798C)),
-        Skin(id: "jellybean", name: "Jellybean", style: .odd, shape: .bean, finish: .gloss, body: 0xF08CB5, bodyShade: 0xC9558A,
+        Skin(id: "jellybean", name: "Jellybean", style: .round, shape: .bean, finish: .gloss, body: 0xF08CB5, bodyShade: 0xC9558A,
              control: 0xFFF2F7, controlText: 0xA22E63, display: .ice,
              backdrop: .init(pattern: .stripes, top: 0xBFE3CF, bottom: 0x93C7AA)),
-        Skin(id: "yolk", name: "Yolk", style: .odd, shape: .egg, finish: .gloss, body: 0xFFFDF6, bodyShade: 0xE4DCC8,
+        Skin(id: "yolk", name: "Yolk", style: .round, shape: .egg, finish: .gloss, body: 0xFFFDF6, bodyShade: 0xE4DCC8,
              control: 0xF6B21B, controlText: 0x4F3500, display: .amber,
              backdrop: .init(pattern: .grid, top: 0x4C7FA8, bottom: 0x2F5C80)),
         Skin(id: "dice", name: "Dice", style: .odd, shape: .cube, finish: .matte, body: 0x3B8F6B, bodyShade: 0x31805E,

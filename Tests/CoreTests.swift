@@ -253,7 +253,7 @@ final class PlayerModelTests: XCTestCase {
         m.scroll(2); m.select()
         XCTAssertEqual(m.screen.rows.map(\.title), Skin.Style.allCases.map(\.rawValue))
         m.scroll(Skin.Style.allCases.firstIndex(of: .keys)!); m.select()
-        XCTAssertEqual(m.screen.title, "Chunky Keys")
+        XCTAssertEqual(m.screen.title, "Push Buttons")
         m.select()
         XCTAssertEqual(m.skin.id, "brick")
         m.back(); m.back(); m.select() // The menu now opens on the group in use.
@@ -269,7 +269,7 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertFalse(m.fillsScreen)
         XCTAssertNotNil(m.notice)
         m.scroll(-1); m.select() // Skins
-        m.scroll(-99); m.select() // Classic Wheels
+        m.scroll(-99); m.select() // Full-Size Wheels
         m.scroll(-99); m.select() // Pearl
         XCTAssertTrue(m.fillsScreen)
     }
@@ -305,6 +305,20 @@ final class SkinTests: XCTestCase {
     func testIDsAreUnique() {
         XCTAssertEqual(Set(Skin.all.map(\.id)).count, Skin.all.count)
         XCTAssertEqual(Set(Skin.all.map(\.name)).count, Skin.all.count)
+    }
+
+    func testStylesMatchWhatYouSee() {
+        for skin in Skin.all where skin.style != .odd {
+            let expected: Skin.Style = switch skin.shape.controls {
+            case .wheel, .keysAndWheel: skin.shape.scale > 0.8 ? .classic : .mini
+            case .pad, .strip: .pad
+            case .touch: .touch
+            case .brick: .keys
+            case .joystick, .keypad:
+                skin.shape.sideways ? .wide : skin.shape.corner == 0.5 || skin.shape.outline != .rounded ? .round : .keys
+            }
+            XCTAssertEqual(skin.style, expected, skin.name)
+        }
     }
 
     func testEveryStyleHasSkins() {
