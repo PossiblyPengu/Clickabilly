@@ -286,8 +286,8 @@ final class PlayerModelTests: XCTestCase {
         let m = model(SleepySpotify())
         m.scroll(5); m.select()
         m.scroll(2)
-        let seen = (0..<3).map { _ in m.select(); return m.screen.rows[2].title }
-        XCTAssertEqual(seen, ["Haptics: Light", "Haptics: Off", "Haptics: Strong"])
+        let seen = (0..<4).map { _ in m.select(); return m.screen.rows[2].title }
+        XCTAssertEqual(seen, ["Haptics: Medium", "Haptics: Light", "Haptics: Off", "Haptics: Strong"])
     }
 
     func testTouchScrollingLoadsMore() async {

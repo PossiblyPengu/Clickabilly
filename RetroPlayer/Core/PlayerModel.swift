@@ -45,7 +45,7 @@ final class PlayerModel {
     }
 
     enum HapticStrength: String, CaseIterable, Sendable {
-        case strong = "Strong", light = "Light", off = "Off"
+        case strong = "Strong", medium = "Medium", light = "Light", off = "Off"
     }
 
     /// Things only the app can do, such as showing a sign-in sheet.

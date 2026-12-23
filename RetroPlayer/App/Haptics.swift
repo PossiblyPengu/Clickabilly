@@ -13,6 +13,8 @@ final class Haptics {
     private struct Tap {
         var intensity: Float
         var sharpness: Float
+        /// Length of the thump under the tap, which gives it weight.
+        var body: TimeInterval = 0.02
         var delay: TimeInterval = 0
     }
 
@@ -25,17 +27,17 @@ final class Haptics {
     private var feel: Feel {
         switch controls {
         case .wheel: // Crisp detents, and a click as the ring tilts.
-            Feel(step: Tap(intensity: 0.5, sharpness: 0.75), press: Tap(intensity: 0.8, sharpness: 0.55), release: Tap(intensity: 0.45, sharpness: 0.75))
+            Feel(step: Tap(intensity: 0.8, sharpness: 0.7, body: 0.012), press: Tap(intensity: 1, sharpness: 0.5, body: 0.03), release: Tap(intensity: 0.75, sharpness: 0.7, body: 0.015))
         case .keysAndWheel: // A ring that really turns.
-            Feel(step: Tap(intensity: 0.65, sharpness: 0.95), press: Tap(intensity: 0.6, sharpness: 0.6), release: Tap(intensity: 0.3, sharpness: 0.8))
+            Feel(step: Tap(intensity: 0.9, sharpness: 0.9, body: 0.012), press: Tap(intensity: 1, sharpness: 0.55, body: 0.03), release: Tap(intensity: 0.7, sharpness: 0.75, body: 0.015))
         case .pad, .strip: // Smooth plastic over a soft switch.
-            Feel(step: Tap(intensity: 0.38, sharpness: 0.35), press: Tap(intensity: 0.65, sharpness: 0.3), release: Tap(intensity: 0.35, sharpness: 0.4))
+            Feel(step: Tap(intensity: 0.7, sharpness: 0.4, body: 0.015), press: Tap(intensity: 1, sharpness: 0.3, body: 0.035), release: Tap(intensity: 0.7, sharpness: 0.4, body: 0.02))
         case .brick: // Deep rubber-domed keys.
-            Feel(step: Tap(intensity: 0.4, sharpness: 0.5), press: Tap(intensity: 1, sharpness: 0.2), release: Tap(intensity: 0.55, sharpness: 0.45))
+            Feel(step: Tap(intensity: 0.75, sharpness: 0.5, body: 0.015), press: Tap(intensity: 1, sharpness: 0.2, body: 0.05), release: Tap(intensity: 0.85, sharpness: 0.4, body: 0.025))
         case .joystick, .keypad: // Small clicky switches.
-            Feel(step: Tap(intensity: 0.35, sharpness: 0.7), press: Tap(intensity: 0.85, sharpness: 0.85), release: Tap(intensity: 0.45, sharpness: 1))
-        case .touch: // Glass: barely there.
-            Feel(step: Tap(intensity: 0.25, sharpness: 0.5), press: Tap(intensity: 0.4, sharpness: 0.5), release: Tap(intensity: 0.2, sharpness: 0.6))
+            Feel(step: Tap(intensity: 0.75, sharpness: 0.7, body: 0.012), press: Tap(intensity: 1, sharpness: 0.8, body: 0.025), release: Tap(intensity: 0.75, sharpness: 0.95, body: 0.012))
+        case .touch: // Glass: lighter than real keys.
+            Feel(step: Tap(intensity: 0.55, sharpness: 0.5, body: 0.01), press: Tap(intensity: 0.8, sharpness: 0.5, body: 0.02), release: Tap(intensity: 0.5, sharpness: 0.6, body: 0.01))
         }
     }
 
@@ -61,7 +63,7 @@ final class Haptics {
     /// A whole click, for taps only recognised once the finger has lifted.
     func click() {
         var release = feel.release
-        release.delay = 0.05
+        release.delay = 0.07
         play([feel.press, release])
     }
 
@@ -72,30 +74,43 @@ final class Haptics {
             var step = feel.step
             let gap = Date().timeIntervalSince(lastStep)
             lastStep = Date()
-            if gap < 0.06 { step.intensity *= 0.7 }
+            if gap < 0.06 { step.intensity *= 0.85 }
             play([step])
             AudioServicesPlaySystemSound(1104)
         case .edge:
-            play([Tap(intensity: 0.9, sharpness: 0.05)])
+            play([Tap(intensity: 1, sharpness: 0.05, body: 0.07)])
         case .problem:
-            play([Tap(intensity: 0.8, sharpness: 0.3), Tap(intensity: 0.8, sharpness: 0.3, delay: 0.12), Tap(intensity: 1, sharpness: 0.2, delay: 0.24)])
+            play([Tap(intensity: 1, sharpness: 0.3, body: 0.04), Tap(intensity: 1, sharpness: 0.3, body: 0.04, delay: 0.14),
+                  Tap(intensity: 1, sharpness: 0.2, body: 0.08, delay: 0.28)])
         }
     }
 
     private func play(_ taps: [Tap]) {
-        guard strength != .off, let engine else { return }
-        let scale: Float = strength == .light ? 0.55 : 1
-        let events = taps.map { tap in
-            CHHapticEvent(eventType: .hapticTransient, parameters: [
+        guard let engine else { return }
+        let scale: Float
+        switch strength {
+        case .strong: scale = 1
+        case .medium: scale = 0.7
+        case .light: scale = 0.45
+        case .off: return
+        }
+        let events = taps.flatMap { tap in
+            let parameters = [
                 CHHapticEventParameter(parameterID: .hapticIntensity, value: tap.intensity * scale),
                 CHHapticEventParameter(parameterID: .hapticSharpness, value: tap.sharpness),
-            ], relativeTime: tap.delay)
+            ]
+            return [
+                CHHapticEvent(eventType: .hapticTransient, parameters: parameters, relativeTime: tap.delay),
+                CHHapticEvent(eventType: .hapticContinuous, parameters: parameters, relativeTime: tap.delay, duration: tap.body),
+            ]
         }
+        guard let pattern = try? CHHapticPattern(events: events, parameters: []) else { return }
         do {
-            let player = try engine.makePlayer(with: CHHapticPattern(events: events, parameters: []))
-            try player.start(atTime: CHHapticTimeImmediate)
+            try engine.makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
         } catch {
-            try? engine.start() // It can stop when idle; the next tap will be felt.
+            // The system can stop the engine at any time, so wake it and try once more.
+            try? engine.start()
+            try? engine.makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
         }
     }
 }
