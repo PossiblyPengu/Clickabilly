@@ -4,16 +4,18 @@ import SwiftUI
 struct StatusView: View {
     /// Puts the time above the battery, where there is little width.
     var isStacked = false
+    var size: CGFloat = 11
+    var design = Font.Design.default
 
     var body: some View {
         TimelineView(.everyMinute) { timeline in
             let layout = isStacked ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 1)) : AnyLayout(HStackLayout(spacing: 5))
             layout {
-                Text(timeline.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+                Text(timeline.date, format: .dateTime.hour(.conversationalDefaultDigits(amPM: .omitted)).minute())
                     .monospacedDigit()
                 if let battery { Image(systemName: battery.symbol).accessibilityLabel(battery.label) }
             }
-            .font(isStacked ? .system(size: 11, weight: .semibold) : nil)
+            .font(.system(size: size, weight: .semibold, design: design))
             .lineLimit(1)
             .fixedSize()
         }

@@ -73,7 +73,7 @@ struct ScreenView: View {
                 Text(model.screen.title).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
                 Spacer(minLength: 4)
                 if size.width >= 215 {
-                    StatusView().font(.system(size: isSmall ? 11 : 12, weight: .semibold, design: design))
+                    StatusView(size: isSmall ? 10 : 12, design: design)
                 }
             }
             .font(.system(size: isSmall ? 12 : 14, weight: .semibold, design: design))
@@ -135,13 +135,14 @@ struct ScreenView: View {
                 .onAppear { scroller.scrollTo(screen.selection, anchor: .center) }
                 .onChange(of: screen.selection) { _, selection in scroller.scrollTo(selection) }
             }
-            .overlay {
+            .overlay(alignment: .trailing) {
                 if let place = model.shownPlace {
                     Text("\(place)")
                         .font(.system(size: isSmall ? 26 : 40, weight: .bold, design: design)).monospacedDigit()
                         .padding(.horizontal, isSmall ? 12 : 20).padding(.vertical, isSmall ? 4 : 10)
                         .foregroundStyle(Color(hex: model.skin.display.back))
                         .background(text.opacity(0.88), in: RoundedRectangle(cornerRadius: 10))
+                        .padding(.trailing, 10)
                         .accessibilityHidden(true)
                 }
             }
