@@ -351,6 +351,7 @@ struct JoystickControl: View {
     let model: PlayerModel
     let width: CGFloat
     var keysBeside = false
+    var isSquare = false
 
     var body: some View {
         if keysBeside {
@@ -382,10 +383,10 @@ struct JoystickControl: View {
 
     private func pad(_ size: CGFloat) -> some View {
         ZStack {
-            Circle()
-                .fill(Color(hex: model.skin.control))
-                .overlay { Circle().strokeBorder(.white.opacity(0.2), lineWidth: 1) }
-                .overlay { GlowRing(color: model.skin.glow) }
+            let base = RoundedRectangle(cornerRadius: isSquare ? size * 0.16 : size / 2, style: .circular)
+            base.fill(Color(hex: model.skin.control))
+                .overlay { base.strokeBorder(.white.opacity(0.2), lineWidth: 1) }
+                .overlay { if !isSquare { GlowRing(color: model.skin.glow) } }
                 .shadow(color: .black.opacity(0.35), radius: 1, y: 2)
             VStack(spacing: 0) {
                 arrow("chevron.up", "Up", size, repeats: true) { model.scroll(-1) }

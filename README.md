@@ -34,8 +34,8 @@ you would then have to sign in to Spotify each time the app starts.
 
 ## Controls
 
-Change players under **Settings > Skins**. **Settings > Full Screen** stretches a player over the whole phone,
-except for round and square ones. The stick players turn the app to landscape. Every player can do the same things:
+Change players under **Settings > Skins**, where they are grouped by style. **Settings > Full Screen** stretches a player over the whole phone,
+except for the round, square and odd-shaped ones. Wide players turn the app to landscape. Every player can do the same things:
 
 | | Scroll, or seek in Now Playing | Select | Back |
 | - | - | - | - |
@@ -51,7 +51,8 @@ except for round and square ones. The stick players turn the app to landscape. E
 - `RetroPlayer/App`: SwiftUI views, sign-in, keychain.
 - New skin: add an entry in `Core/Skin.swift`. It lists the shapes, finishes, displays and backdrops to pick from.
 - New kind of control: add it to `App/Controls.swift` and `App/DeviceView.swift`.
-- `scripts/screenshots.sh` photographs every skin in the Simulator. The **Screenshots** workflow runs it.
+- `scripts/screenshots.sh` photographs every skin in the Simulator. The **Screenshots** workflow runs it,
+  for every skin or only the ones you name.
 - New streaming service: implement `MusicService`.
 
 ## Limits

@@ -57,6 +57,11 @@ struct RetroPlayerApp: App {
                 .onChange(of: model.ticks) { AudioServicesPlaySystemSound(1104) }
                 .task {
                     guard Self.isScreenshot else { return }
+                    if UserDefaults.standard.string(forKey: "screenshot") == "styles" {
+                        model.scroll(5) // Home > Settings > Skins.
+                        model.select()
+                        return model.select()
+                    }
                     // Home > Playlists > first playlist > first song.
                     let presses = UserDefaults.standard.string(forKey: "screenshot") == "playing" ? 3 : 2
                     for _ in 0..<presses {

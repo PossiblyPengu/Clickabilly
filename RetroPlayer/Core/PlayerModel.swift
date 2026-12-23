@@ -11,6 +11,7 @@ final class PlayerModel {
     enum Action: Equatable {
         case open(String, Source)
         case nowPlaying, settings, skins, fullScreen, shuffle, signIn, demo, signOut, openSpotify
+        case style(Skin.Style)
         case skin(String)
         case play(Track)
     }
@@ -216,8 +217,13 @@ final class PlayerModel {
             stack[stack.count - 1].rows = settingsRows()
             if wantsFullScreen, !fillsScreen { notice = "\(skin.name) keeps its own shape. Other skins will fill the screen." }
         case .skins:
-            stack.append(Screen(title: "Skins", rows: Skin.all.map { Row(title: $0.name, action: .skin($0.id)) },
-                                selection: Skin.all.firstIndex(of: skin) ?? 0))
+            let styles = Skin.Style.allCases
+            stack.append(Screen(title: "Skins", rows: styles.map {
+                Row(title: $0.rawValue, detail: "\($0.skins.count) players", action: .style($0), opensScreen: true)
+            }, selection: styles.firstIndex(of: skin.style) ?? 0))
+        case .style(let style):
+            stack.append(Screen(title: style.rawValue, rows: style.skins.map { Row(title: $0.name, action: .skin($0.id)) },
+                                selection: style.skins.firstIndex(of: skin) ?? 0))
         case .skin(let id):
             skin = Skin.all.first { $0.id == id } ?? skin
             host.saveSkin(skin.id)

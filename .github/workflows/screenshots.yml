@@ -1,8 +1,12 @@
 name: Screenshots
 on:
-  push:
-    branches: ["claude/**"]
   workflow_dispatch:
+    inputs:
+      skins:
+        description: Skin ids separated by spaces (empty for all)
+      shots:
+        description: Any of list, playing, full and styles
+        default: list playing full
 concurrency:
   group: screenshots-${{ github.ref }}
   cancel-in-progress: true
@@ -17,7 +21,10 @@ jobs:
         part: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
-      - run: scripts/screenshots.sh shots ${{ matrix.part }} 4
+      - env:
+          SKINS: ${{ inputs.skins }}
+          SHOTS: ${{ inputs.shots }}
+        run: scripts/screenshots.sh shots ${{ matrix.part }} 4
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots-${{ matrix.part }}

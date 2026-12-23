@@ -37,11 +37,13 @@ struct DeviceView: View {
         if skin.shape.sideways {
             HStack(spacing: 0) {
                 display(skin, size: size)
-                    .padding(.leading, size.width * 0.05)
+                    .padding(.leading, size.width * skin.shape.sideInset)
                 Spacer(minLength: 0)
-                JoystickControl(model: model, width: size.width * 0.36)
+                JoystickControl(model: model, width: size.width * (1 - skin.shape.screenWidth - 2 * skin.shape.sideInset) * 0.9,
+                                keysBeside: skin.shape.keysBeside, isSquare: skin.shape.controls == .keypad)
                 Spacer(minLength: 0)
             }
+            .padding(.trailing, size.width * (skin.shape.sideInset - 0.05))
         } else {
             VStack(spacing: 0) {
                 display(skin, size: size)
@@ -79,8 +81,9 @@ struct DeviceView: View {
         case .brick:
             BrickControl(model: model, height: size.height * 0.47)
                 .padding(.horizontal, size.width * 0.09)
-        case .joystick:
-            JoystickControl(model: model, width: size.width * (skin.shape.isRound ? 0.74 : 0.66), keysBeside: skin.shape.isRound)
+        case .joystick, .keypad:
+            JoystickControl(model: model, width: size.width * (skin.shape.keysBeside ? 0.74 : 0.66), keysBeside: skin.shape.keysBeside,
+                            isSquare: skin.shape.controls == .keypad)
                 .padding(.bottom, skin.shape.isRound ? size.height * 0.04 : 0)
         case .touch:
             HomeButton(model: model, size: size.width * 0.17)
@@ -96,17 +99,18 @@ private struct CaseView: View {
     var fills = false
 
     var body: some View {
-        let outline = RoundedRectangle(cornerRadius: fills ? 0 : size.width * skin.shape.corner,
-                                       style: skin.shape.isRound ? .circular : .continuous)
+        let outline = CaseOutline(kind: skin.shape.outline, corner: fills ? 0 : skin.shape.corner)
         outline
             .fill(LinearGradient(colors: [Color(hex: skin.body), Color(hex: skin.bodyShade)],
                                  startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay { if skin.shape.showsDisc { disc } }
+            .overlay { if skin.shape.extra == .disc { disc } else if skin.shape.extra == .caps, !fills { caps.clipShape(outline) } }
             .overlay { sheen.clipShape(outline) }
             .overlay {
                 outline.strokeBorder(LinearGradient(colors: [.white.opacity(0.65), .black.opacity(0.35)],
                                                     startPoint: .top, endPoint: .bottom), lineWidth: fills ? 0 : 1.5)
             }
+            .background { if !fills, let extra = skin.shape.extra { ExtraView(extra: extra, skin: skin, size: size) } }
+            .compositingGroup()
             .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
             .shadow(color: .black.opacity(0.4), radius: 22, y: 16)
             .accessibilityHidden(true)
@@ -128,6 +132,17 @@ private struct CaseView: View {
                                    .init(color: .white.opacity(0.12), location: 0.85),
                                    .init(color: .black.opacity(0.18), location: 1)],
                            startPoint: .leading, endPoint: .trailing)
+        }
+    }
+
+    /// Coloured ends of a shaker.
+    private var caps: some View {
+        VStack(spacing: 0) {
+            Color(hex: skin.control).frame(height: size.width * 0.2)
+            Color.black.opacity(0.25).frame(height: 2)
+            Spacer(minLength: 0)
+            Color.black.opacity(0.25).frame(height: 2)
+            Color(hex: skin.control).frame(height: size.width * 0.12)
         }
     }
 

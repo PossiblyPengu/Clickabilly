@@ -249,9 +249,13 @@ final class PlayerModelTests: XCTestCase {
     func testSkins() {
         let m = model(nil)
         m.scroll(2); m.select()
-        XCTAssertEqual(m.screen.rows.count, Skin.all.count)
-        m.scroll(Skin.all.firstIndex { $0.id == "brick" }!); m.select()
+        XCTAssertEqual(m.screen.rows.map(\.title), Skin.Style.allCases.map(\.rawValue))
+        m.scroll(Skin.Style.allCases.firstIndex(of: .keys)!); m.select()
+        XCTAssertEqual(m.screen.title, "Chunky Keys")
+        m.select()
         XCTAssertEqual(m.skin.id, "brick")
+        m.back(); m.back(); m.select() // The menu now opens on the group in use.
+        XCTAssertEqual(m.screen.selection, Skin.Style.allCases.firstIndex(of: .keys))
     }
 
     func testFullScreenOnlyAppliesWhereItFits() {
@@ -263,6 +267,7 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertFalse(m.fillsScreen)
         XCTAssertNotNil(m.notice)
         m.scroll(-1); m.select() // Skins
+        m.scroll(-99); m.select() // Classic Wheels
         m.scroll(-99); m.select() // Pearl
         XCTAssertTrue(m.fillsScreen)
     }
@@ -282,6 +287,10 @@ final class SkinTests: XCTestCase {
     func testIDsAreUnique() {
         XCTAssertEqual(Set(Skin.all.map(\.id)).count, Skin.all.count)
         XCTAssertEqual(Set(Skin.all.map(\.name)).count, Skin.all.count)
+    }
+
+    func testEveryStyleHasSkins() {
+        for style in Skin.Style.allCases { XCTAssertGreaterThan(style.skins.count, 1, style.rawValue) }
     }
 
     func testEveryPlayerFitsSmallAndLargePhones() {
