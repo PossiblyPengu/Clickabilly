@@ -42,7 +42,7 @@ struct Skin: Equatable, Identifiable, Sendable {
     enum Outline: Sendable { case rounded, egg, bean }
 
     /// Something that sticks out of the case, or is fixed to it.
-    enum Extra: Sendable { case disc, plug, antenna, caps, strap, stylus, bumpers, ridge }
+    enum Extra: Sendable { case disc, plug, antenna, caps, strap, bumpers, ridge }
 
     /// The physical buttons of a touchscreen player.
     enum TouchKeys: Sendable {
@@ -122,7 +122,7 @@ struct Skin: Equatable, Identifiable, Sendable {
         static let egg = Shape(controls: .joystick, aspect: 0.68, scale: 0.88, corner: 0, screenWidth: 0.62, screenHeight: 0.27, topInset: 0.36, keysBeside: true, outline: .egg, depth: 0.14)
         static let cube = Shape(controls: .keypad, aspect: 1, scale: 0.8, corner: 0.09, screenWidth: 0.82, screenHeight: 0.42, topInset: 0.08, keysBeside: true, depth: 0.24)
         static let watch = Shape(controls: .joystick, aspect: 0.88, scale: 0.8, corner: 0.2, screenWidth: 0.76, screenHeight: 0.4, topInset: 0.12, keysBeside: true, extra: .strap)
-        static let prism = Shape(controls: .joystick, aspect: 2.3, scale: 0.96, corner: 0.06, screenWidth: 0.46, screenHeight: 0.62, sideways: true, sideInset: 0.07, extra: .ridge, depth: 0.05)
+        static let prism = Shape(controls: .joystick, aspect: 2.3, scale: 0.96, corner: 0.06, screenWidth: 0.46, screenHeight: 0.62, sideways: true, sideInset: 0.07, keysBeside: true, extra: .ridge, depth: 0.05)
         static let zune = Shape(controls: .pad, aspect: 0.546, scale: 0.84, corner: 0.06, screenWidth: 0.86, screenHeight: 0.5, topInset: 0.08, roundPad: true, depth: 0.08)
         static let rugged = Shape(controls: .brick, aspect: 0.72, scale: 0.88, corner: 0.09, screenWidth: 0.72, screenHeight: 0.32, topInset: 0.12, extra: .bumpers, depth: 0.14)
         static let pioneer = Shape(controls: .joystick, aspect: 0.71, scale: 0.86, corner: 0.06, screenWidth: 0.8, screenHeight: 0.27, topInset: 0.09, depth: 0.1)
@@ -132,7 +132,7 @@ struct Skin: Equatable, Identifiable, Sendable {
         static let touch = Shape(controls: .touch, aspect: 0.53, scale: 0.92, corner: 0.14, screenWidth: 0.88, screenHeight: 0.75, topInset: 0.17)
         static let tall = Shape(controls: .touch, aspect: 0.475, scale: 0.84, corner: 0.11, screenWidth: 0.89, screenHeight: 0.76, topInset: 0.18, depth: 0.045)
         static let slab = Shape(controls: .touch, aspect: 0.54, scale: 0.88, corner: 0.03, screenWidth: 0.92, screenHeight: 0.82, topInset: 0.08, touchKeys: .bar, depth: 0.05)
-        static let organiser = Shape(controls: .touch, aspect: 0.64, scale: 0.88, corner: 0.07, screenWidth: 0.86, screenHeight: 0.72, topInset: 0.1, extra: .stylus, touchKeys: .trio, depth: 0.08)
+        static let organiser = Shape(controls: .touch, aspect: 0.64, scale: 0.88, corner: 0.07, screenWidth: 0.86, screenHeight: 0.72, topInset: 0.1, touchKeys: .trio, depth: 0.08)
         static let cinema = Shape(controls: .touch, aspect: 1.49, scale: 0.95, corner: 0.04, screenWidth: 0.78, screenHeight: 0.84, sideways: true, sideInset: 0.045, touchKeys: .trio, depth: 0.04)
         static let stamp = Shape(controls: .touch, aspect: 1, scale: 0.76, corner: 0.15, screenWidth: 0.84, screenHeight: 0.84, topInset: 0.08, touchKeys: .none, depth: 0.1)
     }
