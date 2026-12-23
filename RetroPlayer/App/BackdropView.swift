@@ -143,20 +143,21 @@ struct BackdropView: View {
         var random = Speckle()
         for vein in 0..<13 {
             // Each vein wanders diagonally across.
-            var point = CGPoint(x: random.next() * size.width * 1.6 - size.width * 0.8, y: -10)
+            let along = (Double(vein) + random.next()) / 13 * (size.width + size.height)
+            var point = along < size.height ? CGPoint(x: -10, y: size.height - along) : CGPoint(x: along - size.height, y: -10)
             var path = Path()
             path.move(to: point)
-            while point.y < size.height {
-                let next = CGPoint(x: point.x + 14 + (random.next() - 0.35) * 62, y: point.y + 14 + random.next() * 50)
+            while point.y < size.height, point.x < size.width {
+                let next = CGPoint(x: point.x + 26 + (random.next() - 0.3) * 44, y: point.y + 22 + random.next() * 46)
                 path.addQuadCurve(to: next, control: CGPoint(x: point.x + (random.next() - 0.3) * 40, y: (point.y + next.y) / 2))
                 point = next
             }
             let isMain = vein.isMultiple(of: 4)
             context.drawLayer { layer in
                 layer.addFilter(.blur(radius: isMain ? 5 : 3))
-                layer.stroke(path, with: .color(ink.opacity(isMain ? 0.3 : 0.14)), lineWidth: isMain ? 9 : 4)
+                layer.stroke(path, with: .color(ink.opacity(isMain ? 0.24 : 0.12)), lineWidth: isMain ? 9 : 4)
             }
-            context.stroke(path, with: .color(ink.opacity(isMain ? 0.42 : 0.2)), lineWidth: isMain ? 1.4 : 0.7)
+            context.stroke(path, with: .color(ink.opacity((isMain ? 0.3 : 0.16) * (isDark ? 0.7 : 1))), lineWidth: isMain ? 1.4 : 0.7)
         }
     }
 
