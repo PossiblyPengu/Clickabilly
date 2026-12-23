@@ -597,6 +597,14 @@ final class SkinTests: XCTestCase {
         }
     }
 
+    func testLongNamesRestThenSlideAndRepeat() {
+        XCTAssertEqual(Slide.offset(after: 1.9, width: 284), 0)
+        XCTAssertEqual(Slide.offset(after: 3, width: 284), 32)
+        XCTAssertEqual(Slide.offset(after: 11.99, width: 284), 320, accuracy: 0.5) // The second copy is now in place.
+        XCTAssertEqual(Slide.offset(after: 12.5, width: 284), 0)
+        XCTAssertEqual(Slide.offset(after: -1, width: 284), 0)
+    }
+
     func testSlideTracker() {
         var slide = SlideTracker()
         XCTAssertEqual([10, 23, 50, 21, -30].map { slide.move(distance: $0) }, [0, 1, 1, -2, -1])

@@ -56,6 +56,7 @@ Things the real players never had:
 - Hold Back to go Home, and hold Play to jump to Now Playing.
 - Scroll fast, or hold an arrow key, to skip through long lists.
 - A list opens where you left it for 15 minutes, and marks the song that is playing.
+- Names that are too long slide sideways, in Now Playing and on the highlighted row.
 - The title bar shows the time and the phone's battery.
 
 Each kind of control has its own haptics, set in `App/Haptics.swift`. **Settings > Haptics** changes the strength.

@@ -165,7 +165,8 @@ struct ScreenView: View {
                     .frame(width: isSmall ? 13 : 18, height: isSmall ? 13 : 18)
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.title).font(.system(size: isSmall ? 14 : 17, weight: .semibold, design: design))
+                let font = Font.system(size: isSmall ? 14 : 17, weight: .semibold, design: design)
+                if selected { SlidingText(text: row.title, font: font) } else { Text(row.title).font(font) }
                 if !row.detail.isEmpty, !isSmall {
                     Text(row.detail).font(.system(size: 12, design: design)).opacity(0.75)
                 }
@@ -225,9 +226,9 @@ struct ScreenView: View {
 
     private func details(_ track: Track) -> some View {
         VStack(alignment: isTouch && !isShortTouch ? .center : .leading, spacing: isSmall ? 1 : 4) {
-            Text(track.title).font(.system(size: isSmall ? 14 : 17, weight: .bold, design: design)).lineLimit(isSmall || isShortTouch ? 1 : 2)
-            Text(track.artist).font(.system(size: isSmall ? 12 : 14, design: design)).lineLimit(1)
-            Text(track.album).font(.system(size: isSmall ? 11 : 13, design: design)).lineLimit(1).opacity(0.75)
+            SlidingText(text: track.title, font: .system(size: isSmall ? 14 : 17, weight: .bold, design: design))
+            SlidingText(text: track.artist, font: .system(size: isSmall ? 12 : 14, design: design))
+            SlidingText(text: track.album, font: .system(size: isSmall ? 11 : 13, design: design)).opacity(0.75)
         }
     }
 
