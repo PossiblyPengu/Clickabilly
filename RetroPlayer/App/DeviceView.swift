@@ -143,7 +143,8 @@ private struct CaseView: View {
     /// Edges that curve away from the eye: lit towards the lamp at the top left, dark on the other side.
     private func bevel(_ outline: CaseOutline) -> some View {
         // A back in another colour shows as a wider rim.
-        let rim: CGFloat = skin.edge == nil ? 1.5 : 3.5
+        // Wider where the rim is what tells the colours apart.
+        let rim: CGFloat = skin.edge == nil ? 1.5 : skin.colour != nil && skin.swatch == skin.edge ? 6 : 3.5
         let roll = size.width * min(0.02 + skin.shape.depth * 0.45, 0.1)
         return ZStack {
             outline.strokeBorder(.black.opacity(0.22), lineWidth: roll * 0.6).blur(radius: roll * 0.4)
