@@ -25,8 +25,8 @@ struct WheelControl: View {
         let skin = model.skin
         ZStack {
             Circle()
-                .fill(Color(hex: skin.control))
-                .overlay { Circle().strokeBorder(.black.opacity(0.18), lineWidth: 1) }
+                .fill(Color(hex: skin.control).shadow(.inner(color: .black.opacity(0.4), radius: 3, y: 2)))
+                .overlay { Circle().strokeBorder(LinearGradient(colors: [.black.opacity(0.35), .white.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5) }
                 .overlay { GlowRing(color: skin.glow) }
                 .overlay { if showsLabels { labels } }
                 .contentShape(Circle())
@@ -44,7 +44,8 @@ struct WheelControl: View {
                 Circle()
                     .fill(LinearGradient(colors: [Color(hex: skin.bodyShade), Color(hex: skin.body)],
                                          startPoint: .top, endPoint: .bottom))
-                    .overlay { Circle().strokeBorder(.black.opacity(0.2), lineWidth: 1) }
+                    .overlay { Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1) }
+                    .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1.5)
                     .frame(width: size * 0.36, height: size * 0.36)
             }
             .buttonStyle(HardwareButtonStyle())
@@ -127,8 +128,9 @@ private struct Key<Outline: InsettableShape>: View {
                 .frame(maxWidth: width == nil ? .infinity : nil)
                 .frame(width: width, height: height)
                 .background {
+                    shape.fill(.black.opacity(0.45)).offset(y: height * 0.09).blur(radius: 1.5)
+                    shape.fill(Color(hex: skin.control).shaded(0.6)).offset(y: height * 0.06)
                     shape.fill(Color(hex: skin.control))
-                        .shadow(color: .black.opacity(0.35), radius: 0.5, y: 2)
                 }
                 .overlay {
                     shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .black.opacity(0.2)],
@@ -406,7 +408,10 @@ struct JoystickControl: View {
             base.fill(Color(hex: model.skin.control))
                 .overlay { base.strokeBorder(.white.opacity(0.2), lineWidth: 1) }
                 .overlay { if !isSquare { GlowRing(color: model.skin.glow) } }
-                .shadow(color: .black.opacity(0.35), radius: 1, y: 2)
+                .background {
+                    base.fill(.black.opacity(0.45)).offset(y: size * 0.05).blur(radius: 2)
+                    base.fill(Color(hex: model.skin.control).shaded(0.6)).offset(y: size * 0.03)
+                }
             VStack(spacing: 0) {
                 arrow("chevron.up", "Up", size, repeats: true) { model.scroll(-1) }
                 HStack(spacing: 0) {

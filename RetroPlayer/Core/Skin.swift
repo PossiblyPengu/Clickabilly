@@ -60,6 +60,8 @@ struct Skin: Equatable, Identifiable, Sendable {
         var keysBeside = false
         var outline = Outline.rounded
         var extra: Extra?
+        /// How thick the case is.
+        var depth = 0.06
 
         var isRound: Bool { corner == 0.5 && aspect == 1 }
 
@@ -70,38 +72,39 @@ struct Skin: Equatable, Identifiable, Sendable {
 
         /// The largest size that keeps the proportions and leaves some backdrop showing.
         func size(width: Double, height: Double) -> (width: Double, height: Double) {
-            let fitted = min(width * scale, width - 20, (height - 16) * aspect)
+            // The near end looks bigger on a tilted table, so allow for that.
+            let fitted = min(width * scale * 0.95, width * 0.9, height * 0.92 * aspect)
             return (max(fitted, 0), max(fitted, 0) / aspect)
         }
 
         static let classic = Shape(controls: .wheel, aspect: 0.6, scale: 0.9, corner: 0.08, screenWidth: 0.84, screenHeight: 0.4)
         static let keys = Shape(controls: .keysAndWheel, aspect: 0.59, scale: 0.9, corner: 0.08, screenWidth: 0.8, screenHeight: 0.35)
         static let mini = Shape(controls: .wheel, aspect: 0.56, scale: 0.8, corner: 0.16, screenWidth: 0.76, screenHeight: 0.35, topInset: 0.1)
-        static let slim = Shape(controls: .wheel, aspect: 0.46, scale: 0.72, corner: 0.07, screenWidth: 0.86, screenHeight: 0.42)
+        static let slim = Shape(controls: .wheel, aspect: 0.46, scale: 0.72, corner: 0.07, screenWidth: 0.86, screenHeight: 0.42, depth: 0.05)
         static let squat = Shape(controls: .wheel, aspect: 0.82, scale: 0.94, corner: 0.08, screenWidth: 0.84, screenHeight: 0.42, topInset: 0.06)
         static let pad = Shape(controls: .pad, aspect: 0.58, scale: 0.88, corner: 0.05, screenWidth: 0.88, screenHeight: 0.55, topInset: 0.06)
         static let strip = Shape(controls: .strip, aspect: 0.6, scale: 0.86, corner: 0.09, screenWidth: 0.82, screenHeight: 0.44, topInset: 0.09)
-        static let brick = Shape(controls: .brick, aspect: 0.64, scale: 0.86, corner: 0.09, screenWidth: 0.82, screenHeight: 0.36, topInset: 0.09)
-        static let stick = Shape(controls: .joystick, aspect: 1.95, scale: 0.96, corner: 0.12, screenWidth: 0.5, screenHeight: 0.74, sideways: true)
+        static let brick = Shape(controls: .brick, aspect: 0.64, scale: 0.86, corner: 0.09, screenWidth: 0.82, screenHeight: 0.36, topInset: 0.09, depth: 0.1)
+        static let stick = Shape(controls: .joystick, aspect: 1.95, scale: 0.96, corner: 0.12, screenWidth: 0.5, screenHeight: 0.74, sideways: true, depth: 0.045)
         static let halo = Shape(controls: .wheel, aspect: 0.52, scale: 0.8, corner: 0.13, screenWidth: 0.74, screenHeight: 0.43, topInset: 0.1)
         static let card = Shape(controls: .wheel, aspect: 0.62, scale: 0.84, corner: 0.06, screenWidth: 0.8, screenHeight: 0.41, topInset: 0.08)
         static let clip = Shape(controls: .joystick, aspect: 0.66, scale: 0.76, corner: 0.09, screenWidth: 0.78, screenHeight: 0.31, topInset: 0.1)
-        static let tablet = Shape(controls: .joystick, aspect: 1.68, scale: 0.9, corner: 0.07, screenWidth: 0.52, screenHeight: 0.74, sideways: true)
+        static let tablet = Shape(controls: .joystick, aspect: 1.68, scale: 0.9, corner: 0.07, screenWidth: 0.52, screenHeight: 0.74, sideways: true, depth: 0.045)
         static let round = Shape(controls: .joystick, aspect: 1, scale: 0.96, corner: 0.5, screenWidth: 0.6, screenHeight: 0.36, topInset: 0.12, keysBeside: true)
         static let disc = Shape(controls: .joystick, aspect: 1, scale: 1, corner: 0.5, screenWidth: 0.6, screenHeight: 0.36, topInset: 0.12, keysBeside: true, extra: .disc)
         static let zip = Shape(controls: .keypad, aspect: 0.66, scale: 0.76, corner: 0.07, screenWidth: 0.78, screenHeight: 0.33, topInset: 0.09)
         static let sport = Shape(controls: .keypad, aspect: 0.58, scale: 0.8, corner: 0.11, screenWidth: 0.8, screenHeight: 0.4, topInset: 0.1)
         static let vista = Shape(controls: .wheel, aspect: 0.58, scale: 0.86, corner: 0.05, screenWidth: 0.88, screenHeight: 0.49, topInset: 0.06)
         static let antenna = Shape(controls: .wheel, aspect: 0.56, scale: 0.8, corner: 0.1, screenWidth: 0.78, screenHeight: 0.4, topInset: 0.1, extra: .antenna)
-        static let plug = Shape(controls: .joystick, aspect: 2.3, scale: 0.82, corner: 0.05, screenWidth: 0.42, screenHeight: 0.74, sideways: true, keysBeside: true, extra: .plug)
-        static let nugget = Shape(controls: .joystick, aspect: 1.75, scale: 0.92, corner: 0.27, screenWidth: 0.44, screenHeight: 0.62, sideways: true, sideInset: 0.09)
-        static let shaker = Shape(controls: .joystick, aspect: 0.56, scale: 0.8, corner: 0.5, screenWidth: 0.7, screenHeight: 0.27, topInset: 0.26, extra: .caps)
-        static let bean = Shape(controls: .joystick, aspect: 0.72, scale: 0.92, corner: 0, screenWidth: 0.66, screenHeight: 0.29, topInset: 0.26, keysBeside: true, outline: .ellipse)
-        static let egg = Shape(controls: .joystick, aspect: 0.77, scale: 0.94, corner: 0, screenWidth: 0.6, screenHeight: 0.29, topInset: 0.32, keysBeside: true, outline: .egg)
-        static let cube = Shape(controls: .keypad, aspect: 1, scale: 0.8, corner: 0.09, screenWidth: 0.82, screenHeight: 0.42, topInset: 0.08, keysBeside: true, extra: .cube)
+        static let plug = Shape(controls: .joystick, aspect: 2.3, scale: 0.82, corner: 0.05, screenWidth: 0.42, screenHeight: 0.74, sideways: true, keysBeside: true, extra: .plug, depth: 0.045)
+        static let nugget = Shape(controls: .joystick, aspect: 1.75, scale: 0.92, corner: 0.27, screenWidth: 0.44, screenHeight: 0.62, sideways: true, sideInset: 0.09, depth: 0.045)
+        static let shaker = Shape(controls: .joystick, aspect: 0.56, scale: 0.8, corner: 0.5, screenWidth: 0.7, screenHeight: 0.27, topInset: 0.26, extra: .caps, depth: 0.16)
+        static let bean = Shape(controls: .joystick, aspect: 0.72, scale: 0.92, corner: 0, screenWidth: 0.66, screenHeight: 0.29, topInset: 0.26, keysBeside: true, outline: .ellipse, depth: 0.12)
+        static let egg = Shape(controls: .joystick, aspect: 0.77, scale: 0.94, corner: 0, screenWidth: 0.6, screenHeight: 0.29, topInset: 0.32, keysBeside: true, outline: .egg, depth: 0.14)
+        static let cube = Shape(controls: .keypad, aspect: 1, scale: 0.8, corner: 0.09, screenWidth: 0.82, screenHeight: 0.42, topInset: 0.08, keysBeside: true, extra: .cube, depth: 0.34)
         static let watch = Shape(controls: .joystick, aspect: 0.88, scale: 0.8, corner: 0.2, screenWidth: 0.76, screenHeight: 0.4, topInset: 0.12, keysBeside: true, extra: .strap)
-        static let cat = Shape(controls: .joystick, aspect: 1, scale: 0.94, corner: 0.5, screenWidth: 0.6, screenHeight: 0.36, topInset: 0.13, keysBeside: true, extra: .ears)
-        static let prism = Shape(controls: .joystick, aspect: 2.05, scale: 0.96, corner: 0, screenWidth: 0.42, screenHeight: 0.7, sideways: true, sideInset: 0.12, outline: .hexagon)
+        static let cat = Shape(controls: .joystick, aspect: 1, scale: 0.94, corner: 0.5, screenWidth: 0.6, screenHeight: 0.36, topInset: 0.13, keysBeside: true, extra: .ears, depth: 0.1)
+        static let prism = Shape(controls: .joystick, aspect: 2.05, scale: 0.96, corner: 0, screenWidth: 0.42, screenHeight: 0.7, sideways: true, sideInset: 0.12, outline: .hexagon, depth: 0.06)
         static let touch = Shape(controls: .touch, aspect: 0.53, scale: 0.92, corner: 0.14, screenWidth: 0.88, screenHeight: 0.75, topInset: 0.17)
     }
 
@@ -149,21 +152,23 @@ struct Skin: Equatable, Identifiable, Sendable {
     var backdrop: Backdrop
     /// Lights up the edge of the wheel or direction pad.
     var glow: UInt32?
+    /// Colour of the sides, where they differ from the front.
+    var edge: UInt32?
 
     static let all: [Skin] = [
         // Scroll wheels
         Skin(id: "pearl", name: "Pearl", style: .classic, shape: .classic, finish: .gloss, body: 0xF6F5F1, bodyShade: 0xD6D4CC,
              control: 0xE4E3DD, controlText: 0x6F6D67, display: .day,
-             backdrop: .init(pattern: .plain, top: 0x8FB8C9, bottom: 0x4B7488)),
+             backdrop: .init(pattern: .plain, top: 0x8FB8C9, bottom: 0x4B7488), edge: 0xC4C9D0),
         Skin(id: "midnight", name: "Midnight", style: .classic, shape: .classic, finish: .metal, body: 0x3A3D45, bodyShade: 0x1B1D22,
              control: 0x121317, controlText: 0xC9CCD4, display: .night,
-             backdrop: .init(pattern: .wood, top: 0x8A5A35, bottom: 0x54331C)),
+             backdrop: .init(pattern: .wood, top: 0x8A5A35, bottom: 0x54331C), edge: 0xC4C9D0),
         Skin(id: "encore", name: "Encore", style: .classic, shape: .classic, finish: .gloss, body: 0x1D1D20, bodyShade: 0x0B0B0D,
              control: 0xB3212B, controlText: 0xFFE9E6, display: .day,
-             backdrop: .init(pattern: .rays, top: 0xD9A441, bottom: 0xB5762A)),
+             backdrop: .init(pattern: .rays, top: 0xD9A441, bottom: 0xB5762A), edge: 0xC4C9D0),
         Skin(id: "ember", name: "Ember", style: .classic, shape: .keys, finish: .gloss, body: 0xF3F2EE, bodyShade: 0xD2D0C9,
              control: 0xDEDCD5, controlText: 0xB8391B, display: .paper,
-             backdrop: .init(pattern: .stripes, top: 0x51606B, bottom: 0x35414A)),
+             backdrop: .init(pattern: .stripes, top: 0x51606B, bottom: 0x35414A), edge: 0xC4C9D0),
         // Small metal wheels
         Skin(id: "rosette", name: "Rosette", style: .mini, shape: .mini, finish: .metal, body: 0xE79BB4, bodyShade: 0xC26D8A,
              control: 0xF4F1F0, controlText: 0xA84468, display: .paper,
@@ -180,10 +185,10 @@ struct Skin: Equatable, Identifiable, Sendable {
         // Tall and thin
         Skin(id: "frost", name: "Frost", style: .mini, shape: .slim, finish: .gloss, body: 0xFBFBFA, bodyShade: 0xDEDFE0,
              control: 0xE6E7E8, controlText: 0x696C70, display: .day,
-             backdrop: .init(pattern: .dots, top: 0xE58C6A, bottom: 0xCB6A48)),
+             backdrop: .init(pattern: .dots, top: 0xE58C6A, bottom: 0xCB6A48), edge: 0xC4C9D0),
         Skin(id: "onyx", name: "Onyx", style: .mini, shape: .slim, finish: .gloss, body: 0x232427, bodyShade: 0x08080A,
              control: 0x36383D, controlText: 0xE0E2E6, display: .day,
-             backdrop: .init(pattern: .plain, top: 0xB9BEC6, bottom: 0x7C838E)),
+             backdrop: .init(pattern: .plain, top: 0xB9BEC6, bottom: 0x7C838E), edge: 0xC4C9D0),
         Skin(id: "plum", name: "Plum", style: .mini, shape: .slim, finish: .metal, body: 0x8D5BB0, bodyShade: 0x5B3379,
              control: 0x1C1622, controlText: 0xE6D8F0, display: .night,
              backdrop: .init(pattern: .rays, top: 0xF2C6D8, bottom: 0xDFA3BE)),
@@ -236,7 +241,7 @@ struct Skin: Equatable, Identifiable, Sendable {
              backdrop: .init(pattern: .stripes, top: 0xC4502E, bottom: 0x9C3719)),
         Skin(id: "vista", name: "Vista", style: .flash, shape: .vista, finish: .gloss, body: 0x1E2023, bodyShade: 0x08090A,
              control: 0x26292E, controlText: 0xDDE2E8, display: .azure,
-             backdrop: .init(pattern: .wood, top: 0xA98263, bottom: 0x75543A), glow: 0xF2F6FF),
+             backdrop: .init(pattern: .wood, top: 0xA98263, bottom: 0x75543A), glow: 0xF2F6FF, edge: 0xC4C9D0),
         Skin(id: "relay", name: "Relay", style: .flash, shape: .antenna, finish: .matte, body: 0x34373C, bodyShade: 0x1C1E21,
              control: 0x141518, controlText: 0xFFB37A, display: .night,
              backdrop: .init(pattern: .rays, top: 0x5F9E8F, bottom: 0x417A6D), glow: 0xFF7A2E),
@@ -287,9 +292,9 @@ struct Skin: Equatable, Identifiable, Sendable {
         // Early touchscreens
         Skin(id: "slate", name: "Slate", style: .touch, shape: .touch, finish: .gloss, body: 0x18191B, bodyShade: 0x050506,
              control: 0x1F2023, controlText: 0x9A9DA3, display: .day,
-             backdrop: .init(pattern: .plain, top: 0x9FB6C6, bottom: 0x5F7A8E)),
+             backdrop: .init(pattern: .plain, top: 0x9FB6C6, bottom: 0x5F7A8E), edge: 0xC4C9D0),
         Skin(id: "glacier", name: "Glacier", style: .touch, shape: .touch, finish: .gloss, body: 0xFAFAF9, bodyShade: 0xE0E1E2,
              control: 0xF0F0EF, controlText: 0x7A7D82, display: .night,
-             backdrop: .init(pattern: .rays, top: 0x6FA8C9, bottom: 0x4F87A9)),
+             backdrop: .init(pattern: .rays, top: 0x6FA8C9, bottom: 0x4F87A9), edge: 0xC4C9D0),
     ]
 }

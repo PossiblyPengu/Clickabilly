@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The surface behind the player.
+/// The table top, seen square on. TableTilt puts it in perspective.
 struct BackdropView: View {
     let backdrop: Skin.Backdrop
 
@@ -9,8 +9,9 @@ struct BackdropView: View {
                        startPoint: .top, endPoint: .bottom)
             .overlay { Canvas { context, size in draw(in: &context, size: size) } }
             .overlay {
-                RadialGradient(colors: [.clear, .black.opacity(0.22)], center: .center,
-                               startRadius: 180, endRadius: 560)
+                // A lamp up and to the left.
+                RadialGradient(colors: [.white.opacity(0.2), .clear, .black.opacity(0.4)],
+                               center: UnitPoint(x: 0.42, y: 0.4), startRadius: 40, endRadius: 820)
             }
             .accessibilityHidden(true)
     }
@@ -20,7 +21,16 @@ struct BackdropView: View {
         let dark = GraphicsContext.Shading.color(.black.opacity(0.13))
         switch backdrop.pattern {
         case .plain:
-            break
+            // Felt: a scatter of tiny fibres.
+            var seed: UInt64 = 7
+            func random() -> Double {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                return Double(seed >> 40) / Double(1 << 24)
+            }
+            for fibre in 0..<5000 {
+                let spot = CGRect(x: random() * size.width, y: random() * size.height, width: 2.5, height: 1.2)
+                context.fill(Path(ellipseIn: spot), with: fibre.isMultiple(of: 2) ? light : dark)
+            }
         case .stripes:
             for x in stride(from: -size.height, to: size.width, by: 44) {
                 var stripe = Path()

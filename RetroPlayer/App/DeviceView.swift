@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The player lying on its backdrop.
+/// The player lying on a table, seen by someone leaning over it.
 struct DeviceView: View {
     let model: PlayerModel
 
@@ -10,16 +10,27 @@ struct DeviceView: View {
         GeometryReader { space in
             let fitted = skin.shape.size(width: space.size.width, height: space.size.height)
             let size = fills ? space.size : CGSize(width: fitted.width, height: fitted.height)
-            player(skin, size: size)
-                .frame(width: size.width, height: size.height)
-                .background { if !fills { CaseView(skin: skin, size: size) } }
-                .position(x: space.size.width / 2, y: space.size.height / 2)
-                .id("\(skin.id) \(fills)")
-                .transition(.scale(scale: 0.92).combined(with: .opacity))
+            let table = max(space.size.width, space.size.height) * 2.4
+            // The table and player tilt as one, so they share a vanishing point.
+            ZStack {
+                if !fills {
+                    BackdropView(backdrop: skin.backdrop)
+                        .frame(width: table, height: table)
+                        .allowsHitTesting(false)
+                }
+                player(skin, size: size)
+                    .frame(width: size.width, height: size.height)
+                    .background { if !fills { CaseView(skin: skin, size: size) } }
+                    .offset(y: fills ? 0 : -size.width * skin.shape.depth / 2)
+                    .id("\(skin.id) \(fills)")
+                    .transition(.scale(scale: 0.92).combined(with: .opacity))
+            }
+            .frame(width: space.size.width, height: space.size.height)
+            .modifier(TableTilt(isOn: !fills))
         }
         .background {
             Group {
-                if fills { CaseView(skin: skin, size: .zero, fills: true) } else { BackdropView(backdrop: skin.backdrop) }
+                if fills { CaseView(skin: skin, size: .zero, fills: true) } else { Color(hex: skin.backdrop.bottom) }
             }
             .ignoresSafeArea()
         }
@@ -62,7 +73,23 @@ struct DeviceView: View {
             .frame(width: screen.width, height: screen.height)
             .clipShape(RoundedRectangle(cornerRadius: corner))
             .overlay {
-                RoundedRectangle(cornerRadius: corner).strokeBorder(Color.black.opacity(0.7), lineWidth: 2)
+                // Glass, set slightly below the case.
+                RoundedRectangle(cornerRadius: corner)
+                    .fill(LinearGradient(stops: [.init(color: .white.opacity(0.13), location: 0), .init(color: .white.opacity(0.03), location: 0.38),
+                                                 .init(color: .clear, location: 0.381)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: corner).strokeBorder(Color.black.opacity(0.75), lineWidth: 2)
+                    .shadow(color: .black.opacity(0.6), radius: 3, y: 2)
+                    .clipShape(RoundedRectangle(cornerRadius: corner))
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: corner + 1.5).strokeBorder(
+                    LinearGradient(colors: [.black.opacity(0.35), .white.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
+                    .padding(-1.5)
+                    .allowsHitTesting(false)
             }
     }
 
@@ -109,11 +136,57 @@ private struct CaseView: View {
                 outline.strokeBorder(LinearGradient(colors: [.white.opacity(0.65), .black.opacity(0.35)],
                                                     startPoint: .top, endPoint: .bottom), lineWidth: fills ? 0 : 1.5)
             }
-            .background { if !fills, let extra = skin.shape.extra { ExtraView(extra: extra, skin: skin, size: size) } }
-            .compositingGroup()
-            .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
-            .shadow(color: .black.opacity(0.4), radius: 22, y: 16)
+            .background {
+                if !fills {
+                    if let extra = skin.shape.extra {
+                        ExtraView(extra: extra, skin: skin, size: size)
+                            .brightness(-0.25)
+                            .offset(y: size.width * min(skin.shape.depth, 0.08) * 0.6)
+                        ExtraView(extra: extra, skin: skin, size: size)
+                    }
+                }
+            }
+            .background { if !fills { sides(outline) } }
+            .background { if !fills { shadows(outline) } }
             .accessibilityHidden(true)
+    }
+
+    /// The near side of the case, built from slices of its outline.
+    private func sides(_ outline: CaseOutline) -> some View {
+        let depth = size.width * skin.shape.depth
+        let color = Color(hex: skin.edge ?? skin.bodyShade)
+        return Canvas { context, _ in
+            let front = outline.path(in: CGRect(origin: .zero, size: size))
+            let slices = Int(depth.rounded(.up))
+            for slice in stride(from: slices, through: 1, by: -1) {
+                // The case narrows a little towards the table.
+                let down = Double(slice) / Double(slices)
+                let taper = 1 - 0.012 * down * down
+                let path = front.applying(CGAffineTransform(translationX: size.width * (1 - taper) / 2, y: Double(slice))
+                    .scaledBy(x: taper, y: 1))
+                context.fill(path, with: .linearGradient(
+                    Gradient(stops: [.init(color: color.shaded(0.45), location: 0), .init(color: color.shaded(0.95), location: 0.18),
+                                     .init(color: color.shaded(0.7), location: 0.5), .init(color: color.shaded(0.9), location: 0.8),
+                                     .init(color: color.shaded(0.4), location: 1)]),
+                    startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)))
+                context.fill(path, with: .color(.black.opacity(0.5 * down * down)))
+            }
+            // Where the front meets the back.
+            context.stroke(front.applying(CGAffineTransform(translationX: 0, y: min(depth * 0.3, 6))),
+                           with: .color(.black.opacity(0.35)), lineWidth: 1)
+        }
+        .frame(width: size.width, height: size.height + depth + 2)
+        .offset(y: depth / 2 + 1)
+    }
+
+    /// A dark line where it touches the table, and a long soft shadow away from the light.
+    private func shadows(_ outline: CaseOutline) -> some View {
+        let depth = size.width * skin.shape.depth
+        return ZStack {
+            outline.fill(.black.opacity(0.45)).blur(radius: 26).offset(x: 16 + depth * 0.4, y: depth + 24)
+            outline.fill(.black.opacity(0.5)).blur(radius: 9).offset(x: 5, y: depth + 7)
+            outline.fill(.black.opacity(0.6)).blur(radius: 2.5).offset(y: depth + 1)
+        }
     }
 
     @ViewBuilder private var sheen: some View {

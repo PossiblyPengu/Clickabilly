@@ -51,8 +51,8 @@ struct ExtraView: View {
 
     var body: some View {
         switch extra {
-        case .disc, .caps:
-            EmptyView() // Drawn on the case itself.
+        case .disc, .caps, .cube:
+            EmptyView() // Part of the case itself.
         case .plug:
             RoundedRectangle(cornerRadius: 3)
                 .fill(LinearGradient(colors: [Color(white: 0.92), Color(white: 0.6)], startPoint: .top, endPoint: .bottom))
@@ -72,38 +72,6 @@ struct ExtraView: View {
                 .overlay { Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 1) }
                 .frame(width: size.width * 0.15, height: size.width * 0.36)
                 .position(x: size.width * 0.8, y: size.width * 0.06)
-        case .cube:
-            let depth = size.width * 0.09
-            ZStack {
-                Path { path in
-                    path.addLines([CGPoint(x: size.width * 0.05, y: size.width * 0.06), CGPoint(x: size.width * 0.05 + depth, y: -depth),
-                                   CGPoint(x: size.width + depth, y: -depth), CGPoint(x: size.width * 0.94, y: size.width * 0.06)])
-                    path.closeSubpath()
-                }
-                .fill(light).overlay {
-                    Path { path in
-                        path.addLines([CGPoint(x: size.width * 0.05, y: size.width * 0.06), CGPoint(x: size.width * 0.05 + depth, y: -depth),
-                                       CGPoint(x: size.width + depth, y: -depth), CGPoint(x: size.width * 0.94, y: size.width * 0.06)])
-                        path.closeSubpath()
-                    }
-                    .fill(.white.opacity(0.25))
-                }
-                Path { path in
-                    path.addLines([CGPoint(x: size.width * 0.94, y: size.width * 0.06), CGPoint(x: size.width + depth, y: -depth),
-                                   CGPoint(x: size.width + depth, y: size.height * 0.95 - depth),
-                                   CGPoint(x: size.width * 0.94, y: size.height * 0.98)])
-                    path.closeSubpath()
-                }
-                .fill(dark).overlay {
-                    Path { path in
-                        path.addLines([CGPoint(x: size.width * 0.94, y: size.width * 0.06), CGPoint(x: size.width + depth, y: -depth),
-                                       CGPoint(x: size.width + depth, y: size.height * 0.95 - depth),
-                                       CGPoint(x: size.width * 0.94, y: size.height * 0.98)])
-                        path.closeSubpath()
-                    }
-                    .fill(.black.opacity(0.25))
-                }
-            }
         case .strap:
             // Long enough to run off both ends of the phone.
             Rectangle()
