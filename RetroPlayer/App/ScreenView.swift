@@ -51,13 +51,15 @@ struct ScreenView: View {
                 .padding(.horizontal, 64)
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
+                .overlay(alignment: .trailing) {
+                    StatusView(isStacked: true).foregroundStyle(text.opacity(0.75)).padding(.trailing, 10)
+                }
                 .overlay(alignment: .leading) {
                     if model.canGoBack {
-                        Button { model.back() } label: {
+                        HoldButton(action: { model.back() }, hold: { model.goHome() }, holdLabel: "Home") {
                             Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold)).frame(width: 52, height: 44)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(HardwareButtonStyle())
                         .accessibilityLabel("Back")
                     }
                 }
@@ -66,10 +68,13 @@ struct ScreenView: View {
             HStack {
                 Image(systemName: model.playback?.isPlaying == true ? "play.fill" : "pause.fill")
                     .opacity(model.playback?.track == nil ? 0 : 1)
-                Spacer()
-                Text(model.screen.title).lineLimit(1)
-                Spacer()
                 Image(systemName: "shuffle").opacity(model.playback?.shuffle == true ? 1 : 0)
+                Spacer(minLength: 4)
+                Text(model.screen.title).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+                Spacer(minLength: 4)
+                if size.width >= 215 {
+                    StatusView().font(.system(size: isSmall ? 11 : 12, weight: .semibold, design: design))
+                }
             }
             .font(.system(size: isSmall ? 12 : 14, weight: .semibold, design: design))
             .padding(.horizontal, 10)
@@ -81,19 +86,20 @@ struct ScreenView: View {
     private var transport: some View {
         HStack {
             transportButton("backward.end.fill", "Previous track") { model.previous() }
-            transportButton(model.playback?.isPlaying == true ? "pause.fill" : "play.fill", "Play or pause") { model.playPause() }
+            transportButton(model.playback?.isPlaying == true ? "pause.fill" : "play.fill", "Play or pause",
+                            hold: { model.showNowPlaying() }) { model.playPause() }
             transportButton("forward.end.fill", "Next track") { model.next() }
         }
         .frame(height: 54)
         .background { LinearGradient(colors: [text.opacity(0.2), text.opacity(0.06)], startPoint: .top, endPoint: .bottom) }
     }
 
-    private func transportButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func transportButton(_ symbol: String, _ label: String, hold: (() -> Void)? = nil,
+                                 action: @escaping () -> Void) -> some View {
+        HoldButton(action: action, hold: hold, holdLabel: "Now Playing") {
             Image(systemName: symbol).font(.system(size: 22)).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(HardwareButtonStyle())
         .accessibilityLabel(label)
     }
 
@@ -117,6 +123,10 @@ struct ScreenView: View {
                                     Haptics.shared.click()
                                     model.select(row: index)
                                 }
+                                .onLongPressGesture {
+                                    Haptics.shared.click()
+                                    model.hold(row: index)
+                                }
                                 .onAppear { model.rowAppeared(index) }
                         }
                     }
@@ -124,6 +134,16 @@ struct ScreenView: View {
                 .scrollIndicators(.hidden)
                 .onAppear { scroller.scrollTo(screen.selection, anchor: .center) }
                 .onChange(of: screen.selection) { _, selection in scroller.scrollTo(selection) }
+            }
+            .overlay {
+                if let place = model.shownPlace {
+                    Text("\(place)")
+                        .font(.system(size: isSmall ? 26 : 40, weight: .bold, design: design)).monospacedDigit()
+                        .padding(.horizontal, isSmall ? 12 : 20).padding(.vertical, isSmall ? 4 : 10)
+                        .foregroundStyle(Color(hex: model.skin.display.back))
+                        .background(text.opacity(0.88), in: RoundedRectangle(cornerRadius: 10))
+                        .accessibilityHidden(true)
+                }
             }
             .id(screen.id)
         }
@@ -151,6 +171,9 @@ struct ScreenView: View {
             }
             .lineLimit(1)
             Spacer(minLength: 8)
+            if case .play(let track) = row.action, let current = model.playback?.track, track.isSame(as: current) {
+                Image(systemName: "speaker.wave.2.fill").font(.system(size: 12)).accessibilityLabel("Now playing")
+            }
             if row.opensScreen { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)) }
         }
         .padding(.horizontal, 12)

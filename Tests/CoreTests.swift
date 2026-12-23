@@ -189,6 +189,8 @@ actor SleepySpotify: MusicService {
     func seek(to position: TimeInterval) {}
     func setShuffle(_ on: Bool) {}
     func setVolume(_ level: Double) {}
+    func addToQueue(_ track: Track) { added.append(track.uri) }
+    var added: [String] = []
 }
 
 /// Like the real thing: accepts commands at once, but reports the old state for the next few questions.
@@ -228,6 +230,8 @@ actor LaggySpotify: MusicService {
     func seek(to position: TimeInterval) async { await change("seek") { $0.progress = position } }
     func setShuffle(_ on: Bool) async { await change("shuffle") { $0.shuffle = on } }
     func setVolume(_ level: Double) {}
+    func addToQueue(_ track: Track) { added.append(track.uri) }
+    var added: [String] = []
 }
 
 @MainActor
@@ -417,6 +421,73 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(felt, [.edge])
         m.scroll(1); m.scroll(-1); m.scroll(-1)
         XCTAssertEqual(felt, [.edge, .step, .step, .edge])
+    }
+
+    func testHoldingAddsToTheQueue() async {
+        let service = LaggySpotify()
+        let m = model(service)
+        await m.refresh()
+        m.scroll(2); m.select()
+        await wait("songs") { m.screen.rows.count == 5 }
+        m.scroll(3); m.hold()
+        await wait("queued") { m.notice?.contains("S3") == true }
+        let added = await service.added
+        XCTAssertEqual(added, ["s3"])
+        XCTAssertEqual(m.playback?.track?.title, "S0")
+        m.next()
+        XCTAssertEqual(m.playback?.track?.title, "S3") // The queue comes first.
+    }
+
+    func testQueueInTheDemo() async throws {
+        let demo = DemoService()
+        let songs = await demo.likedTracks(offset: 0).items
+        await demo.play(.tracks(songs.prefix(3).map(\.uri)))
+        try await demo.addToQueue(songs[8])
+        try await demo.addToQueue(songs[9])
+        var heard: [String?] = []
+        for _ in 0..<3 { await demo.next(); heard.append(await demo.playbackState()?.track?.uri) }
+        XCTAssertEqual(heard, [songs[8].uri, songs[9].uri, songs[1].uri])
+    }
+
+    func testShortcutsJumpAround() async {
+        let m = model(SleepySpotify())
+        m.scroll(2); m.select()
+        m.showNowPlaying()
+        XCTAssertEqual(m.screen.kind, .nowPlaying)
+        m.back()
+        XCTAssertEqual(m.screen.title, "Liked Songs")
+        m.hold() // Nothing to queue while loading.
+        m.goHome()
+        XCTAssertFalse(m.canGoBack)
+    }
+
+    func testListsReopenAtTheSamePlace() async {
+        let m = model(SleepySpotify())
+        m.scroll(2); m.select()
+        await wait("songs") { m.screen.rows.count == 50 }
+        m.scroll(12)
+        m.goHome()
+        m.scroll(2); m.select()
+        XCTAssertEqual(m.screen.selection, 12)
+        XCTAssertEqual(m.screen.rows.count, 50)
+        m.scroll(30) // It can still load the rest.
+        await wait("second page") { m.screen.rows.count == 100 }
+    }
+
+    func testFastSpinsSkipAhead() async {
+        let m = model(SleepySpotify())
+        m.scroll(2); m.select()
+        await wait("songs") { m.screen.rows.count == 50 }
+        var now = Date()
+        for _ in 0..<10 { now += 0.2; m.scroll(1, at: now) } // Unhurried
+        XCTAssertEqual(m.screen.selection, 10)
+        XCTAssertNil(m.shownPlace)
+        for _ in 0..<12 { now += 0.03; m.scroll(1, at: now) }
+        XCTAssertGreaterThan(m.screen.selection, 35)
+        XCTAssertEqual(m.shownPlace, m.screen.selection + 1)
+        let place = m.screen.selection
+        now += 0.03; m.scroll(-1, at: now) // Turning back is exact at once.
+        XCTAssertEqual(m.screen.selection, place - 1)
     }
 
     func testStayAwake() {

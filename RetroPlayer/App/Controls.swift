@@ -19,6 +19,8 @@ struct RaisedEdge<Outline: InsettableShape>: View {
 
 /// Moves and clicks like a physical button: once going down and again coming up.
 struct HardwareButtonStyle: ButtonStyle {
+    var onPress: ((Bool) -> Void)?
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .brightness(configuration.isPressed ? -0.08 : 0)
@@ -26,7 +28,56 @@ struct HardwareButtonStyle: ButtonStyle {
             .animation(.easeOut(duration: 0.06), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, isPressed in
                 isPressed ? Haptics.shared.press() : Haptics.shared.release()
+                onPress?(isPressed)
             }
+    }
+}
+
+/// Tells a hold from a tap.
+@MainActor
+final class HoldTimer {
+    private var task: Task<Void, Never>?
+    private(set) var didFire = false
+
+    /// Starts counting, unless it already is.
+    func begin(_ action: @escaping () -> Void) {
+        guard task == nil else { return }
+        didFire = false
+        task = Task {
+            try? await Task.sleep(for: .milliseconds(550))
+            guard !Task.isCancelled else { return }
+            didFire = true
+            Haptics.shared.click()
+            action()
+        }
+    }
+
+    /// The finger moved, so this isn't a hold.
+    func cancel() { task?.cancel() }
+
+    /// The finger lifted. Returns whether it was a hold.
+    @discardableResult func end() -> Bool {
+        task?.cancel()
+        task = nil
+        return didFire
+    }
+}
+
+/// A button that does something else when held down.
+struct HoldButton<Label: View>: View {
+    let action: () -> Void
+    var hold: (() -> Void)?
+    var holdLabel = ""
+    @ViewBuilder let label: Label
+    @State private var timer = HoldTimer()
+
+    var body: some View {
+        let button = Button { if !timer.didFire { action() } } label: { label }
+            .buttonStyle(HardwareButtonStyle { isPressed in
+                guard let hold else { return }
+                if isPressed { timer.begin(hold) } else { timer.end() }
+            })
+        if let hold { button.accessibilityAction(named: holdLabel, hold) } else { button }
     }
 }
 
@@ -37,6 +88,7 @@ struct WheelControl: View {
     var showsLabels = true
     @State private var tracker = WheelTracker()
     @State private var didScroll = false
+    @State private var holdTimer = HoldTimer()
 
     var body: some View {
         let skin = model.skin
@@ -54,10 +106,12 @@ struct WheelControl: View {
                     model.scroll(direction == .increment ? 1 : -1)
                 }
                 .accessibilityAction(named: "Menu") { model.back() }
+                .accessibilityAction(named: "Home") { model.goHome() }
+                .accessibilityAction(named: "Now Playing") { model.showNowPlaying() }
                 .accessibilityAction(named: "Play or pause") { model.playPause() }
                 .accessibilityAction(named: "Next track") { model.next() }
                 .accessibilityAction(named: "Previous track") { model.previous() }
-            Button { model.select() } label: {
+            HoldButton(action: { model.select() }, hold: { model.hold() }, holdLabel: "Add to queue") {
                 Circle()
                     .fill(LinearGradient(colors: [Color(hex: skin.bodyShade), Color(hex: skin.body)],
                                          startPoint: .top, endPoint: .bottom))
@@ -65,7 +119,6 @@ struct WheelControl: View {
                     .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1.5)
                     .frame(width: size * 0.36, height: size * 0.36)
             }
-            .buttonStyle(HardwareButtonStyle())
             .accessibilityLabel("Select")
         }
         .frame(width: size, height: size)
@@ -92,10 +145,16 @@ struct WheelControl: View {
                     didScroll = true
                     model.scroll(steps)
                 }
+                if didScroll || hypot(touch.translation.width, touch.translation.height) >= 12 { return holdTimer.cancel() }
+                let x = touch.startLocation.x - size / 2, y = touch.startLocation.y - size / 2
+                if showsLabels, abs(y) > abs(x) {
+                    holdTimer.begin { y < 0 ? model.goHome() : model.showNowPlaying() }
+                }
             }
             .onEnded { touch in
                 let moved = hypot(touch.translation.width, touch.translation.height)
-                if !didScroll, moved < 12 {
+                let wasHeld = holdTimer.end()
+                if !didScroll, !wasHeld, moved < 12 {
                     press(x: touch.location.x - size / 2, y: touch.location.y - size / 2)
                 }
                 didScroll = false
@@ -126,9 +185,20 @@ private struct GlowRing: View {
     }
 }
 
+/// What holding a key does, going by its label.
+@MainActor
+private func holdAction(_ label: String, _ model: PlayerModel) -> (label: String, action: () -> Void)? {
+    switch label {
+    case "Back", "Menu": ("Home", { model.goHome() })
+    case "Play or pause": ("Now Playing", { model.showNowPlaying() })
+    case "Select": ("Add to queue", { model.hold() })
+    default: nil
+    }
+}
+
 /// One physical button.
 private struct Key<Outline: InsettableShape>: View {
-    let skin: Skin
+    let model: PlayerModel
     let symbol: String
     let label: String
     let shape: Outline
@@ -138,7 +208,9 @@ private struct Key<Outline: InsettableShape>: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        let skin = model.skin
+        let hold = holdAction(label, model)
+        HoldButton(action: action, hold: hold?.action, holdLabel: hold?.label ?? "") {
             Group { if symbol.isEmpty { Color.clear } else { Image(systemName: symbol) } }
                 .font(.system(size: min(height * 0.36, 20), weight: .bold))
                 .foregroundStyle(Color(hex: skin.controlText))
@@ -151,7 +223,6 @@ private struct Key<Outline: InsettableShape>: View {
                 .overlay { RaisedEdge(shape: shape, width: height * 0.12) }
                 .contentShape(shape)
         }
-        .buttonStyle(HardwareButtonStyle())
         .buttonRepeatBehavior(repeats ? .enabled : .disabled)
         .accessibilityLabel(label)
     }
@@ -175,7 +246,7 @@ struct KeysAndWheelControl: View {
     }
 
     private func key(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Key(skin: model.skin, symbol: symbol, label: label, shape: Circle(),
+        Key(model: model, symbol: symbol, label: label, shape: Circle(),
             width: width * 0.135, height: width * 0.135, action: action)
     }
 }
@@ -186,6 +257,7 @@ struct PadControl: View {
     let width: CGFloat
     @State private var tracker = SlideTracker()
     @State private var didScroll = false
+    @State private var holdTimer = HoldTimer()
 
     var body: some View {
         HStack(spacing: width * 0.07) {
@@ -196,7 +268,7 @@ struct PadControl: View {
     }
 
     private func key(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Key(skin: model.skin, symbol: symbol, label: label, shape: Circle(),
+        Key(model: model, symbol: symbol, label: label, shape: Circle(),
             width: width * 0.15, height: width * 0.15, action: action)
     }
 
@@ -230,10 +302,15 @@ struct PadControl: View {
                             didScroll = true
                             model.scroll(steps)
                         }
+                        if didScroll || hypot(touch.translation.width, touch.translation.height) >= 12 { return holdTimer.cancel() }
+                        if max(abs(touch.startLocation.x / size - 0.5), abs(touch.startLocation.y / size - 0.5)) < 0.22 {
+                            holdTimer.begin { model.hold() }
+                        }
                     }
                     .onEnded { touch in
                         let moved = hypot(touch.translation.width, touch.translation.height)
-                        if !didScroll, moved < 12 {
+                        let wasHeld = holdTimer.end()
+                        if !didScroll, !wasHeld, moved < 12 {
                             press(x: touch.location.x / size - 0.5, y: touch.location.y / size - 0.5)
                         }
                         didScroll = false
@@ -244,6 +321,7 @@ struct PadControl: View {
             .accessibilityLabel("Touch pad")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.select() }
+            .accessibilityAction(named: "Add to queue") { model.hold() }
             .accessibilityAdjustableAction { model.adjust(more: $0 == .increment) }
             .accessibilityAction(named: "Next track") { model.next() }
             .accessibilityAction(named: "Previous track") { model.previous() }
@@ -268,6 +346,7 @@ struct StripControl: View {
     let height: CGFloat
     @State private var tracker = SlideTracker()
     @State private var didScroll = false
+    @State private var holdTimer = HoldTimer()
 
     var body: some View {
         HStack(spacing: width * 0.08) {
@@ -290,7 +369,7 @@ struct StripControl: View {
     }
 
     private func key(_ entry: Entry) -> some View {
-        Key(skin: model.skin, symbol: entry.symbol, label: entry.label,
+        Key(model: model, symbol: entry.symbol, label: entry.label,
             shape: RoundedRectangle(cornerRadius: 12), height: height * 0.3, action: entry.action)
     }
 
@@ -321,9 +400,12 @@ struct StripControl: View {
                             didScroll = true
                             model.scroll(steps)
                         }
+                        if didScroll || hypot(touch.translation.width, touch.translation.height) >= 12 { return holdTimer.cancel() }
+                        holdTimer.begin { model.hold() }
                     }
                     .onEnded { _ in
-                        if !didScroll {
+                        let wasHeld = holdTimer.end()
+                        if !didScroll, !wasHeld {
                             Haptics.shared.click()
                             model.select()
                         }
@@ -335,6 +417,7 @@ struct StripControl: View {
             .accessibilityLabel("Touch strip")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.select() }
+            .accessibilityAction(named: "Add to queue") { model.hold() }
             .accessibilityAdjustableAction { model.adjust(more: $0 == .increment) }
     }
 }
@@ -375,7 +458,7 @@ struct BrickControl: View {
 
     private func key(_ symbol: String, _ label: String, repeats: Bool = false,
                      action: @escaping () -> Void) -> some View {
-        Key(skin: model.skin, symbol: symbol, label: label, shape: RoundedRectangle(cornerRadius: 12),
+        Key(model: model, symbol: symbol, label: label, shape: RoundedRectangle(cornerRadius: 12),
             height: height * 0.19, repeats: repeats, action: action)
     }
 }
@@ -406,12 +489,12 @@ struct JoystickControl: View {
     }
 
     private func back(_ size: CGFloat) -> some View {
-        Key(skin: model.skin, symbol: "arrow.uturn.backward", label: "Back", shape: Circle(),
+        Key(model: model, symbol: "arrow.uturn.backward", label: "Back", shape: Circle(),
             width: size, height: size) { model.back() }
     }
 
     private func play(_ size: CGFloat) -> some View {
-        Key(skin: model.skin, symbol: "playpause.fill", label: "Play or pause", shape: Circle(),
+        Key(model: model, symbol: "playpause.fill", label: "Play or pause", shape: Circle(),
             width: size, height: size) { model.playPause() }
     }
 
@@ -428,14 +511,13 @@ struct JoystickControl: View {
                 arrow("chevron.up", "Up", size, repeats: true) { model.scroll(-1) }
                 HStack(spacing: 0) {
                     arrow("backward.end.fill", "Previous track", size) { model.previous() }
-                    Button { model.select() } label: {
+                    HoldButton(action: { model.select() }, hold: { model.hold() }, holdLabel: "Add to queue") {
                         Circle()
                             .fill(LinearGradient(colors: [Color(hex: model.skin.bodyShade), Color(hex: model.skin.body)],
                                                  startPoint: .top, endPoint: .bottom))
                             .padding(size * 0.02)
                             .frame(width: size * 0.34, height: size * 0.34)
                     }
-                    .buttonStyle(HardwareButtonStyle())
                     .accessibilityLabel("Select")
                     arrow("forward.end.fill", "Next track", size) { model.next() }
                 }
@@ -491,7 +573,7 @@ struct TouchKeysView: View {
     }
 
     private func key(_ symbol: String, _ label: String, width: CGFloat, height: CGFloat, action: @escaping () -> Void) -> some View {
-        Key(skin: model.skin, symbol: symbol, label: label, shape: RoundedRectangle(cornerRadius: height * 0.35),
+        Key(model: model, symbol: symbol, label: label, shape: RoundedRectangle(cornerRadius: height * 0.35),
             width: width, height: height, action: action)
     }
 }

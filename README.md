@@ -50,6 +50,14 @@ except for the round, square and odd-shaped ones. Wide players turn the app to l
 In Now Playing, press Select to scroll through the song, and again to go back to volume. On touchscreens, drag the bar
 to move through the song and use the phone's side buttons for volume.
 
+Things the real players never had:
+
+- Hold Select on a song, or hold the song on a touchscreen, to add it to the queue.
+- Hold Back to go Home, and hold Play to jump to Now Playing.
+- Scroll fast, or hold an arrow key, to skip through long lists.
+- A list opens where you left it for 15 minutes, and marks the song that is playing.
+- The title bar shows the time and the phone's battery.
+
 Each kind of control has its own haptics, set in `App/Haptics.swift`. **Settings > Haptics** changes the strength.
 **Settings > Stay Awake** stops the phone from locking itself while the app is open.
 

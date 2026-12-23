@@ -15,6 +15,7 @@ final class PlayerModel {
         case skin(String)
         /// Repaints the player in use.
         case colour(String), colours
+        case shortcuts, nothing
         case play(Track)
     }
 
@@ -81,6 +82,8 @@ final class PlayerModel {
     private(set) var shownVolume: Double?
     /// In Now Playing, whether scrolling moves through the song and not the volume.
     private(set) var isScrubbing = false
+    /// The row number to show while racing through a long list.
+    private(set) var shownPlace: Int?
 
     @ObservationIgnored private var service: MusicService?
     @ObservationIgnored let host: Host
@@ -105,6 +108,12 @@ final class PlayerModel {
     @ObservationIgnored private var hideVolumeTask: Task<Void, Never>?
     @ObservationIgnored private var stopScrubbingTask: Task<Void, Never>?
     @ObservationIgnored private var lastVolumeStep = Date.distantPast
+    @ObservationIgnored private var accelerator = ScrollAccelerator()
+    @ObservationIgnored private var hidePlaceTask: Task<Void, Never>?
+    /// Songs added to the queue here that haven't played yet.
+    @ObservationIgnored private var queued: [Track] = []
+    /// Lists that were left recently, to come back to the same place.
+    @ObservationIgnored private var visited: [(list: Screen, left: Date)] = []
     /// Pushing on at the end of a list is felt once, not on every step.
     @ObservationIgnored private var isAtEdge = false
 
@@ -125,7 +134,7 @@ final class PlayerModel {
 
     // MARK: Buttons
 
-    func scroll(_ steps: Int) {
+    func scroll(_ steps: Int, at now: Date = Date()) {
         guard steps != 0 else { return }
         notice = nil
         if screen.kind == .nowPlaying {
@@ -137,17 +146,32 @@ final class PlayerModel {
             return isScrubbing ? scrub(more) : changeVolume(more)
         }
         let top = stack.count - 1
-        let target = min(max(stack[top].selection + steps, 0), max(stack[top].rows.count - 1, 0))
-        guard target != stack[top].selection else { return bump() }
+        var distance = steps
+        if stack[top].rows.count > 30 {
+            let isKey = switch skin.shape.controls {
+            case .brick, .joystick, .keypad: true
+            default: false
+            }
+            let speed = accelerator.rowsPerStep(steps, at: now, isKey: isKey)
+            distance *= speed
+            if speed > 1 { showPlace() }
+        }
+        let target = min(max(stack[top].selection + distance, 0), max(stack[top].rows.count - 1, 0))
+        guard target != stack[top].selection else {
+            // Not the real end if more is on its way.
+            if steps < 0 || stack[top].nextOffset == nil { bump() }
+            return
+        }
         isAtEdge = false
         stack[top].selection = target
+        if shownPlace != nil { shownPlace = target + 1 }
         host.feel(.step)
         rowAppeared(target)
     }
 
     /// Fetches the next page when the end of the list is getting close.
     func rowAppeared(_ row: Int) {
-        if screen.nextOffset != nil, row >= screen.rows.count - 15 { loadMore(screen.id) }
+        if screen.nextOffset != nil, row >= screen.rows.count - 30 { loadMore(screen.id) }
     }
 
     func select() {
@@ -168,14 +192,81 @@ final class PlayerModel {
         select()
     }
 
+    /// Holding Select adds a song to the queue. On anything else it does the same as a press.
+    func hold() {
+        guard screen.rows.indices.contains(screen.selection), case .play(let track) = screen.rows[screen.selection].action else { return select() }
+        addToQueue(track)
+    }
+
+    func hold(row: Int) {
+        guard screen.rows.indices.contains(row) else { return }
+        stack[stack.count - 1].selection = row
+        hold()
+    }
+
+    /// Jumps straight to Now Playing from anywhere.
+    func showNowPlaying() {
+        notice = nil
+        if let index = stack.firstIndex(where: { $0.kind == .nowPlaying }) {
+            stack.removeSubrange((index + 1)...)
+        } else {
+            perform(.nowPlaying)
+        }
+    }
+
+    private func addToQueue(_ track: Track) {
+        guard let service else { return }
+        notice = nil
+        // Waits its turn, but doesn't change what is playing, so there is nothing to settle.
+        let previous = lastCommand
+        lastCommand = Task {
+            await previous?.value
+            do {
+                try await service.addToQueue(track)
+                queued.append(track)
+                notice = "Added to queue: \(track.title)"
+            } catch MusicError.noDevice {
+                notice = "Play something first, then add to the queue."
+                host.feel(.problem)
+            } catch { report(error) }
+        }
+    }
+
+    private func showPlace() {
+        shownPlace = screen.selection + 1
+        hidePlaceTask?.cancel()
+        hidePlaceTask = Task {
+            try? await Task.sleep(for: .seconds(0.7))
+            if !Task.isCancelled { shownPlace = nil }
+        }
+    }
+
+    /// Keeps a list for a while, so it opens at the same place without loading again.
+    private func remember(_ screen: Screen) {
+        guard case .list(let source) = screen.kind, !screen.rows.isEmpty else { return }
+        var screen = screen
+        screen.isLoading = false
+        visited.removeAll { $0.list.kind == .list(source) }
+        visited.append((screen, Date()))
+        if visited.count > 12 { visited.removeFirst() }
+    }
+
+    private func recall(_ source: Source) -> Screen? {
+        visited.removeAll { Date().timeIntervalSince($0.left) > 15 * 60 }
+        return visited.first { $0.list.kind == .list(source) }?.list
+    }
+
     func back() {
         notice = nil
-        if stack.count > 1 { stack.removeLast() }
+        shownPlace = nil
+        if stack.count > 1 { remember(stack.removeLast()) }
         leaveNowPlaying()
     }
 
     func goHome() {
         notice = nil
+        shownPlace = nil
+        stack.forEach(remember)
         stack = [home()]
         leaveNowPlaying()
     }
@@ -199,7 +290,14 @@ final class PlayerModel {
 
     func next() {
         let old = playback?.track
-        if let old, playback?.shuffle != true, let index = queue.firstIndex(where: { $0.isSame(as: old) }), index + 1 < queue.count {
+        if old != nil, let first = queued.first {
+            queued.removeFirst()
+            rebase {
+                $0.track = first
+                $0.progress = 0
+                $0.isPlaying = true
+            }
+        } else if let old, playback?.shuffle != true, let index = queue.firstIndex(where: { $0.isSame(as: old) }), index + 1 < queue.count {
             rebase {
                 $0.track = queue[index + 1]
                 $0.progress = 0
@@ -226,7 +324,7 @@ final class PlayerModel {
         guard let track = playback?.track, service != nil else { return }
         let target = min(max(position, 0), max(track.duration - 1, 0))
         rebase { $0.progress = target }
-        hold()
+        settleLater()
         seekTask?.cancel()
         seekTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
@@ -261,7 +359,7 @@ final class PlayerModel {
             }
         } else {
             playback?.volume = .remote(target)
-            hold()
+            settleLater()
             volumeTask?.cancel()
             volumeTask = Task {
                 try? await Task.sleep(for: .milliseconds(250))
@@ -385,7 +483,11 @@ final class PlayerModel {
     }
 
     private func accept(_ state: PlaybackState?) {
-        if let track = state?.track { reportedTrack = track }
+        if let track = state?.track {
+            reportedTrack = track
+            // Songs leave the queue when they start.
+            if playback?.track?.isSame(as: track) != true, let index = queued.firstIndex(where: { $0.isSame(as: track) }) { queued.removeSubrange(...index) }
+        }
         guard let current = playback, let track = current.track else {
             playback = state
             return
@@ -405,7 +507,7 @@ final class PlayerModel {
     }
 
     /// Ignores updates from before a change that is about to be sent.
-    private func hold() {
+    private func settleLater() {
         commandCount += 1
         isSettling = true
         lastActivity = Date()
@@ -457,6 +559,7 @@ final class PlayerModel {
             Row(title: "Full Screen: \(wantsFullScreen ? "On" : "Off")", action: .fullScreen),
             Row(title: "Haptics: \(haptics.rawValue)", action: .haptics),
             Row(title: "Stay Awake: \(staysAwake ? "On" : "Off")", action: .stayAwake),
+            Row(title: "Shortcuts", action: .shortcuts, opensScreen: true),
             Row(title: "Open Spotify", action: .openSpotify),
             Row(title: "Sign Out", action: .signOut),
         ]
@@ -485,6 +588,7 @@ final class PlayerModel {
     private func perform(_ action: Action) {
         switch action {
         case .open(let title, let source):
+            if let old = recall(source) { return stack.append(old) }
             let new = Screen(title: title, kind: .list(source), nextOffset: 0)
             stack.append(new)
             loadMore(new.id)
@@ -499,6 +603,14 @@ final class PlayerModel {
             host.saveFullScreen(wantsFullScreen)
             stack[stack.count - 1].rows = settingsRows()
             if wantsFullScreen, !fillsScreen { notice = "\(skin.name) keeps its own shape. Other skins will fill the screen." }
+        case .nothing: break
+        case .shortcuts:
+            let isTouch = skin.shape.controls == .touch
+            stack.append(Screen(title: "Shortcuts", rows: [
+                Row(title: isTouch ? "Hold a song: Queue it" : "Hold Select: Queue song", detail: "It plays after the current song", action: .nothing),
+                Row(title: "Hold Back: Home", detail: "From any screen", action: .nothing),
+                Row(title: "Hold Play: Now Playing", detail: "From any screen", action: .nothing),
+            ] + (isTouch ? [] : [Row(title: "Scroll fast: Skip ahead", detail: "In lists of more than 30", action: .nothing)])))
         case .stayAwake:
             staysAwake.toggle()
             host.saveStayAwake(staysAwake)
@@ -538,6 +650,7 @@ final class PlayerModel {
         case .demo:
             service = DemoService()
             goHome()
+            visited = []
         case .signIn:
             guard !isSigningIn else { return }
             isSigningIn = true
@@ -546,6 +659,7 @@ final class PlayerModel {
                 do {
                     service = try await host.signIn()
                     goHome()
+                    visited = []
                     await refresh()
                 } catch is CancellationError {
                 } catch { report(error) }
@@ -554,9 +668,11 @@ final class PlayerModel {
             service = nil
             playback = nil
             pendingCommand = nil
-            hold()
+            queued = []
+            settleLater()
             isSettling = false
             goHome()
+            visited = []
             Task { await host.signOut() }
         }
     }
@@ -585,7 +701,7 @@ final class PlayerModel {
         guard let service else { return }
         notice = notice?.hasPrefix("Shuffle") == true ? notice : nil
         pendingCommand = nil
-        hold()
+        settleLater()
         let id = commandCount, previous = lastCommand
         let sending = Task { () -> Bool in
             await previous?.value

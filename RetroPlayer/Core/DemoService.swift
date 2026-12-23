@@ -7,6 +7,7 @@ actor DemoService: MusicService {
 
     private var queue: [Track] = []
     private var index = 0
+    private var queued: [Track] = []
     private var state = PlaybackState(deviceName: "Demo")
 
     private static func tracks(_ name: String, seed: Int, count: Int) -> [Track] {
@@ -54,12 +55,18 @@ actor DemoService: MusicService {
     func pause() { settle(); state.isPlaying = false }
     func next() { start(index + 1) }
     func previous() { settle(); start(state.progress > 3 ? index : index - 1) }
+    func addToQueue(_ track: Track) throws {
+        guard state.track != nil else { throw MusicError.noDevice }
+        queued.append(track)
+        queue.insert(track, at: index + queued.count)
+    }
     func setVolume(_ level: Double) {}
     func seek(to position: TimeInterval) { state.progress = position; state.fetchedAt = Date() }
     func setShuffle(_ on: Bool) { state.shuffle = on }
 
     private func start(_ newIndex: Int) {
         guard !queue.isEmpty else { return }
+        if newIndex == index + 1, !queued.isEmpty { queued.removeFirst() } else { queued = [] }
         index = (newIndex + queue.count) % queue.count
         state.track = queue[index]
         state.progress = 0

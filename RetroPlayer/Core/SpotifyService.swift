@@ -107,6 +107,10 @@ actor SpotifyService: MusicService {
         _ = try await send("PUT", "me/player/shuffle", query: ["state": on ? "true" : "false"])
     }
 
+    func addToQueue(_ track: Track) async throws {
+        _ = try await send("POST", "me/player/queue", query: ["uri": track.uri])
+    }
+
     func setVolume(_ level: Double) async throws {
         _ = try await send("PUT", "me/player/volume", query: ["volume_percent": String(Int((level * 100).rounded()))])
     }

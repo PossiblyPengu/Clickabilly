@@ -25,7 +25,7 @@ struct RetroPlayerApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     /// Set by scripts/screenshots.sh, which photographs every skin in the Simulator.
-    private static var isScreenshot: Bool {
+    static var isScreenshot: Bool {
         #if DEBUG
         UserDefaults.standard.string(forKey: "screenshot") != nil
         #else
@@ -78,6 +78,16 @@ struct RetroPlayerApp: App {
                         model.select()
                         model.scroll(1)
                         return model.select()
+                    }
+                    if UserDefaults.standard.string(forKey: "screenshot") == "fast" {
+                        model.scroll(2) // Home > Liked Songs, racing through it.
+                        model.select()
+                        try? await Task.sleep(for: .milliseconds(250))
+                        while !Task.isCancelled {
+                            for _ in 0..<12 { model.scroll(1) }
+                            model.scroll(-12)
+                            try? await Task.sleep(for: .milliseconds(500))
+                        }
                     }
                     let shot = UserDefaults.standard.string(forKey: "screenshot")
                     // Home > Playlists > first playlist > first song.

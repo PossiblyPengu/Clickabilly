@@ -99,6 +99,8 @@ protocol MusicService: Sendable {
     func previous() async throws
     func seek(to position: TimeInterval) async throws
     func setShuffle(_ on: Bool) async throws
+    /// Plays a song after the current one, and after any others added this way.
+    func addToQueue(_ track: Track) async throws
     /// Only used when playback reports a remote volume.
     func setVolume(_ level: Double) async throws
 }
