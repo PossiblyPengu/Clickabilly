@@ -79,12 +79,12 @@ struct ExtraView: View {
                                      startPoint: .leading, endPoint: .trailing))
                 .overlay {
                     VStack(spacing: 26) {
-                        ForEach(0..<30) { _ in
+                        ForEach(0..<70) { _ in
                             Capsule().fill(.black.opacity(0.55)).frame(width: size.width * 0.12, height: 9)
                         }
                     }
                 }
-                .frame(width: size.width * 0.66, height: 1100)
+                .frame(width: size.width * 0.66, height: 2440)
                 .position(x: size.width / 2, y: size.height / 2)
         case .ears:
             ForEach([false, true], id: \.self) { isRight in

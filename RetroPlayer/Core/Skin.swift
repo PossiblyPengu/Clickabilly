@@ -101,7 +101,7 @@ struct Skin: Equatable, Identifiable, Sendable {
         static let shaker = Shape(controls: .joystick, aspect: 0.56, scale: 0.8, corner: 0.5, screenWidth: 0.7, screenHeight: 0.27, topInset: 0.26, extra: .caps, depth: 0.16)
         static let bean = Shape(controls: .joystick, aspect: 0.72, scale: 0.92, corner: 0, screenWidth: 0.66, screenHeight: 0.29, topInset: 0.26, keysBeside: true, outline: .ellipse, depth: 0.12)
         static let egg = Shape(controls: .joystick, aspect: 0.77, scale: 0.94, corner: 0, screenWidth: 0.6, screenHeight: 0.29, topInset: 0.32, keysBeside: true, outline: .egg, depth: 0.14)
-        static let cube = Shape(controls: .keypad, aspect: 1, scale: 0.8, corner: 0.09, screenWidth: 0.82, screenHeight: 0.42, topInset: 0.08, keysBeside: true, extra: .cube, depth: 0.34)
+        static let cube = Shape(controls: .keypad, aspect: 1, scale: 0.8, corner: 0.09, screenWidth: 0.82, screenHeight: 0.42, topInset: 0.08, keysBeside: true, extra: .cube, depth: 0.24)
         static let watch = Shape(controls: .joystick, aspect: 0.88, scale: 0.8, corner: 0.2, screenWidth: 0.76, screenHeight: 0.4, topInset: 0.12, keysBeside: true, extra: .strap)
         static let cat = Shape(controls: .joystick, aspect: 1, scale: 0.94, corner: 0.5, screenWidth: 0.6, screenHeight: 0.36, topInset: 0.13, keysBeside: true, extra: .ears, depth: 0.1)
         static let prism = Shape(controls: .joystick, aspect: 2.05, scale: 0.96, corner: 0, screenWidth: 0.42, screenHeight: 0.7, sideways: true, sideInset: 0.12, outline: .hexagon, depth: 0.06)
@@ -277,7 +277,7 @@ struct Skin: Equatable, Identifiable, Sendable {
         Skin(id: "yolk", name: "Yolk", style: .odd, shape: .egg, finish: .gloss, body: 0xFFFDF6, bodyShade: 0xE4DCC8,
              control: 0xF6B21B, controlText: 0x4F3500, display: .amber,
              backdrop: .init(pattern: .grid, top: 0x4C7FA8, bottom: 0x2F5C80)),
-        Skin(id: "dice", name: "Dice", style: .odd, shape: .cube, finish: .matte, body: 0x3B8F6B, bodyShade: 0x2A6E51,
+        Skin(id: "dice", name: "Dice", style: .odd, shape: .cube, finish: .matte, body: 0x3B8F6B, bodyShade: 0x31805E,
              control: 0xF3EFE4, controlText: 0x1F523C, display: .green,
              backdrop: .init(pattern: .wood, top: 0x7A4A35, bottom: 0x4E2B1D)),
         Skin(id: "wristy", name: "Wristy", style: .odd, shape: .watch, finish: .metal, body: 0x5B6068, bodyShade: 0x2D3036,
