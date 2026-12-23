@@ -139,7 +139,7 @@ struct Skin: Equatable, Identifiable, Sendable {
 
     /// Whatever the player is lying on.
     struct Backdrop: Equatable, Sendable {
-        enum Pattern: Sendable { case plain, stripes, dots, grid, wood, rays }
+        enum Pattern: Sendable { case plain, stripes, dots, grid, wood, rays, marble, concrete, cork, leather, denim, steel, gingham }
         var pattern: Pattern
         var top: UInt32
         var bottom: UInt32
@@ -581,5 +581,28 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Pink", 0xE0709C),
                  Paint("Red", 0xC2222F),
              ]),
+    ]
+}
+
+/// Something to lay the player on, whichever player it is.
+struct Surface: Equatable, Identifiable, Sendable {
+    var id: String
+    var name: String
+    var backdrop: Skin.Backdrop
+
+    static let all: [Surface] = [
+        .init(id: "oak", name: "Oak", backdrop: .init(pattern: .wood, top: 0xC99C68, bottom: 0x9A7040)),
+        .init(id: "walnut", name: "Walnut", backdrop: .init(pattern: .wood, top: 0x6B442C, bottom: 0x432818)),
+        .init(id: "marble", name: "White Marble", backdrop: .init(pattern: .marble, top: 0xF2F1EE, bottom: 0xD9D8D6)),
+        .init(id: "blackmarble", name: "Black Marble", backdrop: .init(pattern: .marble, top: 0x2E3034, bottom: 0x17181B)),
+        .init(id: "concrete", name: "Concrete", backdrop: .init(pattern: .concrete, top: 0xB4B3AF, bottom: 0x8E8D89)),
+        .init(id: "steel", name: "Brushed Steel", backdrop: .init(pattern: .steel, top: 0xC2C7CC, bottom: 0x8C9298)),
+        .init(id: "leather", name: "Leather", backdrop: .init(pattern: .leather, top: 0x8C5230, bottom: 0x5E331B)),
+        .init(id: "denim", name: "Denim", backdrop: .init(pattern: .denim, top: 0x44618C, bottom: 0x2B4165)),
+        .init(id: "cork", name: "Cork", backdrop: .init(pattern: .cork, top: 0xC99B66, bottom: 0xA87A48)),
+        .init(id: "felt", name: "Green Felt", backdrop: .init(pattern: .plain, top: 0x2F7D53, bottom: 0x1B5236)),
+        .init(id: "charcoal", name: "Charcoal Felt", backdrop: .init(pattern: .plain, top: 0x4A4D53, bottom: 0x2B2D31)),
+        .init(id: "cuttingmat", name: "Cutting Mat", backdrop: .init(pattern: .grid, top: 0x2C7F78, bottom: 0x1B5752)),
+        .init(id: "gingham", name: "Picnic Cloth", backdrop: .init(pattern: .gingham, top: 0xF7F3EC, bottom: 0xE4DFD6)),
     ]
 }

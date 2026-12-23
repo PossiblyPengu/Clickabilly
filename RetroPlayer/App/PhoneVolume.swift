@@ -16,8 +16,10 @@ final class PhoneVolume {
     func start(onChange: @escaping @MainActor (Double) -> Void) {
         let session = AVAudioSession.sharedInstance()
         // The volume is only kept up to date for an active session. This kind never interrupts the music.
-        try? session.setCategory(.ambient, options: .mixWithOthers)
-        try? session.setActive(true)
+        do {
+            try session.setCategory(.ambient)
+            try session.setActive(true)
+        } catch {} // Never activate the default kind, which would stop the music.
         guard observation == nil else { return }
         observation = session.observe(\.outputVolume, options: .new) { _, change in
             guard let level = change.newValue else { return }

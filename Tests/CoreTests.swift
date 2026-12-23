@@ -239,6 +239,7 @@ final class PlayerModelTests: XCTestCase {
     var opened = 0
     var savedFullScreen: Bool?
     var savedStayAwake: Bool?
+    var savedSurface: String?
     var felt: [PlayerModel.Feel] = []
     var phoneVolume = 0.5
     var savedSkin: String?
@@ -246,7 +247,7 @@ final class PlayerModelTests: XCTestCase {
     func model(_ service: MusicService?) -> PlayerModel {
         PlayerModel(service: service, skinID: nil, host: .init(
             signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { self.savedSkin = $0 }, saveFullScreen: { self.savedFullScreen = $0 },
-            saveHaptics: { _ in }, saveStayAwake: { self.savedStayAwake = $0 }, feel: { self.felt.append($0) },
+            saveHaptics: { _ in }, saveStayAwake: { self.savedStayAwake = $0 }, saveSurface: { self.savedSurface = $0 }, feel: { self.felt.append($0) },
             phoneVolume: { self.phoneVolume }, setPhoneVolume: { self.phoneVolume = $0; return true }))
     }
 
@@ -404,12 +405,12 @@ final class PlayerModelTests: XCTestCase {
     func testFullScreenOnlyAppliesWhereItFits() {
         let m = PlayerModel(service: SleepySpotify(), skinID: "dime", host: model(nil).host)
         m.scroll(5); m.select() // Settings
-        m.scroll(2); m.select() // Full Screen, after Skins and Colour
+        m.scroll(3); m.select() // Full Screen, after Skins, Colour and Surface
         XCTAssertEqual(savedFullScreen, true)
-        XCTAssertEqual(m.screen.rows[2].title, "Full Screen: On")
+        XCTAssertEqual(m.screen.rows[3].title, "Full Screen: On")
         XCTAssertFalse(m.fillsScreen)
         XCTAssertNotNil(m.notice)
-        m.scroll(-2); m.select() // Skins
+        m.scroll(-3); m.select() // Skins
         m.scroll(-99); m.select() // Full-Size Wheels
         m.scroll(-99); m.select() // Pearl
         XCTAssertTrue(m.fillsScreen)
@@ -490,23 +491,96 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(m.screen.selection, place - 1)
     }
 
+    func testSurface() {
+        let m = model(SleepySpotify())
+        XCTAssertEqual(m.backdrop, m.skin.backdrop)
+        m.scroll(5); m.select()
+        m.scroll(2); m.select()
+        XCTAssertEqual(m.screen.rows.count, Surface.all.count + 1)
+        m.scroll(2); m.select()
+        XCTAssertEqual(savedSurface, "walnut")
+        XCTAssertEqual(m.backdrop, Surface.all[1].backdrop)
+        m.back()
+        XCTAssertEqual(m.screen.rows[2].title, "Surface: Walnut")
+        m.select()
+        XCTAssertEqual(m.screen.selection, 2)
+        m.scroll(-99); m.select()
+        XCTAssertNil(savedSurface)
+        XCTAssertEqual(m.backdrop, m.skin.backdrop)
+        let restored = PlayerModel(service: nil, skinID: nil, surfaceID: "marble", host: m.host)
+        XCTAssertEqual(restored.surface?.name, "White Marble")
+    }
+
+    func testPauseSurvivesAQuickSeek() async {
+        let service = LaggySpotify()
+        let m = model(service)
+        await m.refresh()
+        m.seek(to: 120)
+        m.playPause()
+        for _ in 0..<250 {
+            XCTAssertEqual(m.playback?.isPlaying, false)
+            XCTAssertGreaterThan(m.playback!.progress, 110)
+            await m.tick()
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        let log = await service.log
+        XCTAssertEqual(log, ["pause", "seek"])
+    }
+
+    func testASeekNeverLandsOnTheNextSong() async {
+        let service = LaggySpotify()
+        let m = model(service)
+        await m.refresh()
+        m.seek(to: 120)
+        m.next()
+        try? await Task.sleep(for: .milliseconds(700))
+        let log = await service.log
+        XCTAssertEqual(log, ["next"])
+    }
+
+    func testPreviousRightAfterNext() async {
+        let m = model(LaggySpotify())
+        await m.refresh()
+        m.scroll(2); m.select()
+        await wait("songs") { m.screen.rows.count == 5 }
+        m.scroll(1); m.select() // S1
+        await wait("S1 settled") { m.playback?.track?.title == "S1" }
+        try? await Task.sleep(for: .seconds(2))
+        m.next(); m.previous()
+        await wait("back on S1") { m.playback?.track?.title == "S1" }
+    }
+
+    func testNothingIsLeftFromTheLastAccount() async {
+        let m = model(LaggySpotify())
+        await m.refresh()
+        m.scroll(2); m.select()
+        await wait("songs") { m.screen.rows.count == 5 }
+        m.hold()
+        m.goHome()
+        m.scroll(5); m.select(); m.scroll(99); m.select() // Sign Out
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(m.playback)
+        XCTAssertNil(m.notice)
+        XCTAssertEqual(m.screen.title, "Welcome")
+    }
+
     func testStayAwake() {
         let m = model(SleepySpotify())
         XCTAssertFalse(m.staysAwake)
         m.scroll(5); m.select()
-        m.scroll(4); m.select()
-        XCTAssertEqual(m.screen.rows[4].title, "Stay Awake: On")
+        m.scroll(5); m.select()
+        XCTAssertEqual(m.screen.rows[5].title, "Stay Awake: On")
         XCTAssertEqual(savedStayAwake, true)
         m.select()
-        XCTAssertEqual(m.screen.rows[4].title, "Stay Awake: Off")
+        XCTAssertEqual(m.screen.rows[5].title, "Stay Awake: Off")
         XCTAssertEqual(savedStayAwake, false)
     }
 
     func testHapticStrengthCycles() {
         let m = model(SleepySpotify())
         m.scroll(5); m.select()
-        m.scroll(3)
-        let seen = (0..<4).map { _ in m.select(); return m.screen.rows[3].title }
+        m.scroll(4)
+        let seen = (0..<4).map { _ in m.select(); return m.screen.rows[4].title }
         XCTAssertEqual(seen, ["Haptics: Medium", "Haptics: Light", "Haptics: Off", "Haptics: Strong"])
     }
 

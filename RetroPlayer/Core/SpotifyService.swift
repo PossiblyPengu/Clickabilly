@@ -188,6 +188,9 @@ actor SpotifyService: MusicService {
                 }
                 retries += 1
                 try await sleep(wait)
+            case 502...504 where method != "POST" && retries == 0: // Repeating a POST could skip two songs.
+                retries += 1
+                try await sleep(1)
             default:
                 throw MusicError.http(response.statusCode, message)
             }

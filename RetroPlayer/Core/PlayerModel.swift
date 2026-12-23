@@ -16,6 +16,8 @@ final class PlayerModel {
         /// Repaints the player in use.
         case colour(String), colours
         case shortcuts, nothing
+        /// What the player lies on. Nil goes with the player.
+        case surfaces, surface(String?)
         case play(Track)
     }
 
@@ -62,6 +64,7 @@ final class PlayerModel {
         var saveFullScreen: @MainActor (Bool) -> Void
         var saveHaptics: @MainActor (HapticStrength) -> Void
         var saveStayAwake: @MainActor (Bool) -> Void
+        var saveSurface: @MainActor (String?) -> Void
         var feel: @MainActor (Feel) -> Void
         /// The phone's own volume, from 0 to 1.
         var phoneVolume: @MainActor () -> Double
@@ -74,10 +77,23 @@ final class PlayerModel {
     private(set) var skin: Skin
     /// What the user asked for. Some players keep their own shape: see `fillsScreen`.
     private(set) var wantsFullScreen: Bool
-    private(set) var notice: String?
+    /// Goes away by itself, unless it is about losing touch with Spotify.
+    private(set) var notice: String? {
+        didSet {
+            hideNoticeTask?.cancel()
+            guard notice != nil, failures < 3 else { return }
+            hideNoticeTask = Task {
+                try? await Task.sleep(for: .seconds(6))
+                if !Task.isCancelled { notice = nil }
+            }
+        }
+    }
+    @ObservationIgnored private var hideNoticeTask: Task<Void, Never>?
     private(set) var haptics: HapticStrength
     /// Stops the phone from locking itself while the app is in front.
     private(set) var staysAwake: Bool
+    /// Nil lets each player choose its own.
+    private(set) var surface: Surface?
     /// The volume to show, for a moment after it changes.
     private(set) var shownVolume: Double?
     /// In Now Playing, whether scrolling moves through the song and not the volume.
@@ -87,6 +103,8 @@ final class PlayerModel {
 
     @ObservationIgnored private var service: MusicService?
     @ObservationIgnored let host: Host
+    /// Changes with every sign-in and sign-out, so late answers for the last account can be dropped.
+    @ObservationIgnored private var account = 0
     typealias Command = @MainActor (MusicService) async throws -> Void
     /// Waiting for the user to open Spotify.
     @ObservationIgnored private var pendingCommand: Command?
@@ -95,6 +113,9 @@ final class PlayerModel {
     @ObservationIgnored private var lastCommand: Task<Void, Never>?
     /// True from a button press until Spotify reports its effect. What's on screen is newer than what Spotify says.
     @ObservationIgnored private var isSettling = false
+    /// What each kind of button press is waiting to see. Several can be on their way together.
+    @ObservationIgnored private var unsettled: [Effect: @MainActor (PlaybackState?) -> Bool] = [:]
+    private enum Effect { case track, playing, position, volume, shuffle }
     @ObservationIgnored private var lastRefresh = Date.distantPast
     @ObservationIgnored private var lastActivity = Date()
     @ObservationIgnored private var failures = 0
@@ -119,15 +140,18 @@ final class PlayerModel {
 
     var screen: Screen { stack[stack.count - 1] }
     var fillsScreen: Bool { wantsFullScreen && skin.shape.fitsFullScreen }
+    var backdrop: Skin.Backdrop { surface?.backdrop ?? skin.backdrop }
     var canGoBack: Bool { stack.count > 1 }
 
     init(service: MusicService?, skinID: String?, fullScreen: Bool = false,
-         haptics: HapticStrength = .strong, stayAwake: Bool = false, host: Host) {
+         haptics: HapticStrength = .strong, stayAwake: Bool = false,
+         surfaceID: String? = nil, host: Host) {
         self.service = service
         self.host = host
         wantsFullScreen = fullScreen
         self.haptics = haptics
         staysAwake = stayAwake
+        surface = Surface.all.first { $0.id == surfaceID }
         skin = skinID.flatMap(Skin.find) ?? Skin.all[0]
         stack = [home()]
     }
@@ -218,11 +242,13 @@ final class PlayerModel {
         guard let service else { return }
         notice = nil
         // Waits its turn, but doesn't change what is playing, so there is nothing to settle.
-        let previous = lastCommand
+        let previous = lastCommand, account = account
         lastCommand = Task {
             await previous?.value
+            guard account == self.account else { return }
             do {
                 try await service.addToQueue(track)
+                guard account == self.account else { return }
                 queued.append(track)
                 notice = "Added to queue: \(track.title)"
             } catch MusicError.noDevice {
@@ -282,9 +308,9 @@ final class PlayerModel {
         let plays = playback?.isPlaying != true
         rebase { $0.isPlaying = plays }
         if plays {
-            command(until: { $0?.isPlaying == true }, opensSpotify: true) { try await $0.resume() }
+            command(.playing, until: { $0?.isPlaying == true }, opensSpotify: true) { try await $0.resume() }
         } else {
-            command(until: { $0?.isPlaying != true }) { try await $0.pause() }
+            command(.playing, until: { $0?.isPlaying != true }) { try await $0.pause() }
         }
     }
 
@@ -307,12 +333,17 @@ final class PlayerModel {
         skip(from: old) { try await $0.next() }
     }
 
-    func previous() { skip(from: playback?.track) { try await $0.previous() } }
+    func previous() {
+        // The song Spotify last reported is old news, unless it is the one to go back to.
+        let index = queue.firstIndex { track in playback?.track.map(track.isSame) ?? false }
+        let isOldNews = index.map { $0 == 0 || reportedTrack.map(queue[$0 - 1].isSame) != true } ?? false
+        skip(from: playback?.track, reportedIsOld: isOldNews) { try await $0.previous() }
+    }
 
-    private func skip(from old: Track?, _ run: @escaping Command) {
+    private func skip(from old: Track?, reportedIsOld: Bool = true, _ run: @escaping Command) {
         let progress = playback?.progress(at: Date()) ?? 0
-        let known = [old, reportedTrack].compactMap { $0 }
-        command(until: { state in
+        let known = [old, reportedIsOld ? reportedTrack : nil].compactMap { $0 }
+        command(.track, until: { state in
             guard let state, let track = state.track else { return false }
             // Skipping can also restart the same song.
             return !known.contains { track.isSame(as: $0) } || state.progress + 2 < progress
@@ -329,7 +360,7 @@ final class PlayerModel {
         seekTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            command(until: { abs(($0?.progress(at: Date()) ?? target) - target) < 6 }) { try await $0.seek(to: target) }
+            command(.position, until: { abs(($0?.progress(at: Date()) ?? target) - target) < 6 }) { try await $0.seek(to: target) }
         }
     }
 
@@ -364,7 +395,7 @@ final class PlayerModel {
             volumeTask = Task {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled else { return }
-                command(until: {
+                command(.volume, until: {
                     if case .remote(let level)? = $0?.volume { abs(level - target) < 0.03 } else { true }
                 }) { try await $0.setVolume(target) }
             }
@@ -377,7 +408,7 @@ final class PlayerModel {
     /// Call when the phone's volume changes, such as with its side buttons.
     func phoneVolumeChanged(to level: Double) {
         // Our own changes come back here too, rounded.
-        guard screen.kind == .nowPlaying, Date().timeIntervalSince(lastVolumeStep) > 0.5 else { return }
+        guard screen.kind == .nowPlaying, playback?.volume ?? .phone == .phone, Date().timeIntervalSince(lastVolumeStep) > 0.5 else { return }
         showVolume(level)
     }
 
@@ -418,15 +449,24 @@ final class PlayerModel {
         lastActivity = Date()
         if let pending = pendingCommand, let service {
             pendingCommand = nil
+            let id = commandCount
             // Spotify needs a few seconds after opening before it can be controlled.
             for attempt in 1...4 {
                 do {
                     try await pending(service)
+                    guard id == commandCount else { return }
                     notice = nil
                     rebase { $0.isPlaying = true }
-                    return await settle(commandCount) { $0?.isPlaying == true }
+                    unsettled = [.playing: { $0?.isPlaying == true }]
+                    return await settle(id)
+                } catch _ where id != commandCount {
+                    return // Another button was pressed meanwhile.
+                } catch _ where Task.isCancelled {
+                    pendingCommand = pending // The app went away again, so try next time.
+                    return
                 } catch MusicError.noDevice where attempt < 4 {
                     try? await Task.sleep(for: .seconds(1.5))
+                    guard id == commandCount else { return }
                 } catch {
                     report(error)
                     break
@@ -453,7 +493,7 @@ final class PlayerModel {
     func pollDelay(now: Date = Date()) -> Double {
         if failures > 0 { return min(5 * pow(2, Double(failures)), 60) }
         let isWatching = screen.kind == .nowPlaying && now.timeIntervalSince(lastActivity) < 120
-        guard let playback, playback.isPlaying, let track = playback.track else { return isWatching ? 5 : 20 }
+        guard let playback, playback.isPlaying, let track = playback.track, track.duration > 0 else { return isWatching ? 5 : 20 }
         let left = track.duration - playback.progress(at: now) + 0.5
         return min(isWatching ? 5 : 10, max(1, left))
     }
@@ -462,11 +502,14 @@ final class PlayerModel {
     private func fetch() async -> PlaybackState?? {
         guard let service else { return nil }
         lastRefresh = Date()
+        let account = account
         do {
             let state = try await service.playbackState()
+            guard account == self.account else { return nil }
             if failures >= 3 { notice = nil }
             failures = 0
             return .some(state)
+        } catch _ where account != self.account {
         } catch MusicError.signedOut {
             report(MusicError.signedOut)
         } catch is CancellationError {
@@ -514,7 +557,7 @@ final class PlayerModel {
     }
 
     /// Keeps asking until Spotify reports the effect of a command, because it answers with the old state for a while.
-    private func settle(_ id: Int, until isDone: (PlaybackState?) -> Bool) async {
+    private func settle(_ id: Int) async {
         guard id == commandCount else { return }
         isSettling = true
         var latest: PlaybackState??
@@ -525,10 +568,11 @@ final class PlayerModel {
             guard id == commandCount else { return }
             if let answer {
                 latest = answer
-                if isDone(answer) { break }
+                if unsettled.values.allSatisfy({ $0(answer) }) { break }
             } else if failures >= 3 { break }
         }
         isSettling = false
+        unsettled = [:]
         // If it never happened, show what Spotify says after all.
         if let latest { accept(latest) }
     }
@@ -556,6 +600,7 @@ final class PlayerModel {
     private func settingsRows() -> [Row] {
         var rows = [
             Row(title: "Skins", action: .skins, opensScreen: true),
+            Row(title: "Surface: \(surface?.name ?? "Automatic")", action: .surfaces, opensScreen: true),
             Row(title: "Full Screen: \(wantsFullScreen ? "On" : "Off")", action: .fullScreen),
             Row(title: "Haptics: \(haptics.rawValue)", action: .haptics),
             Row(title: "Stay Awake: \(staysAwake ? "On" : "Off")", action: .stayAwake),
@@ -572,7 +617,11 @@ final class PlayerModel {
     private func wear(_ new: Skin) {
         skin = new
         host.saveSkin(new.key)
-        // Settings names the colour, and may be further back.
+        updateSettings()
+    }
+
+    /// Settings names what is chosen, and may be further back.
+    private func updateSettings() {
         for index in stack.indices where stack[index].rows.contains(where: { $0.action == .haptics }) {
             stack[index].rows = settingsRows()
         }
@@ -604,11 +653,21 @@ final class PlayerModel {
             stack[stack.count - 1].rows = settingsRows()
             if wantsFullScreen, !fillsScreen { notice = "\(skin.name) keeps its own shape. Other skins will fill the screen." }
         case .nothing: break
+        case .surfaces:
+            let rows = [Row(title: "Automatic", detail: "Goes with the player", action: .surface(nil))]
+                + Surface.all.map { Row(title: $0.name, action: .surface($0.id), swatch: $0.backdrop.top) }
+            let current = surface.flatMap { Surface.all.firstIndex(of: $0) }
+            stack.append(Screen(title: "Surface", rows: rows, selection: current.map { $0 + 1 } ?? 0))
+        case .surface(let id):
+            surface = Surface.all.first { $0.id == id }
+            host.saveSurface(surface?.id)
+            updateSettings()
+            if fillsScreen { notice = "Turn off Full Screen to see the surface." }
         case .shortcuts:
             let isTouch = skin.shape.controls == .touch
             stack.append(Screen(title: "Shortcuts", rows: [
                 Row(title: isTouch ? "Hold a song: Queue it" : "Hold Select: Queue song", detail: "It plays after the current song", action: .nothing),
-                Row(title: "Hold Back: Home", detail: "From any screen", action: .nothing),
+                Row(title: skin.shape.controls == .wheel ? "Hold MENU: Home" : "Hold Back: Home", detail: "From any screen", action: .nothing),
                 Row(title: "Hold Play: Now Playing", detail: "From any screen", action: .nothing),
             ] + (isTouch ? [] : [Row(title: "Scroll fast: Skip ahead", detail: "In lists of more than 30", action: .nothing)])))
         case .stayAwake:
@@ -642,37 +701,26 @@ final class PlayerModel {
             let on = !(playback?.shuffle ?? false)
             rebase { $0.shuffle = on }
             notice = "Shuffle \(on ? "on" : "off")"
-            command(until: { $0?.shuffle ?? on == on }) { try await $0.setShuffle(on) }
+            command(.shuffle, until: { $0?.shuffle ?? on == on }) { try await $0.setShuffle(on) }
         case .play(let track):
             play(track)
         case .openSpotify:
             host.openSpotify()
         case .demo:
-            service = DemoService()
-            goHome()
-            visited = []
+            changeAccount(to: DemoService())
         case .signIn:
             guard !isSigningIn else { return }
             isSigningIn = true
             Task {
                 defer { isSigningIn = false }
                 do {
-                    service = try await host.signIn()
-                    goHome()
-                    visited = []
+                    changeAccount(to: try await host.signIn())
                     await refresh()
                 } catch is CancellationError {
                 } catch { report(error) }
             }
         case .signOut:
-            service = nil
-            playback = nil
-            pendingCommand = nil
-            queued = []
-            settleLater()
-            isSettling = false
-            goHome()
-            visited = []
+            changeAccount(to: nil)
             Task { await host.signOut() }
         }
     }
@@ -692,30 +740,40 @@ final class PlayerModel {
         playback = PlaybackState(track: track, isPlaying: true, shuffle: playback?.shuffle ?? false,
                                  deviceName: playback?.deviceName, volume: playback?.volume ?? .phone)
         stack.append(Screen(title: "Now Playing", kind: .nowPlaying))
-        command(until: { $0?.isPlaying == true && $0?.track?.isSame(as: track) == true }, opensSpotify: true) { try await $0.play(target) }
+        command(.track, until: { $0?.isPlaying == true && $0?.track?.isSame(as: track) == true }, opensSpotify: true) { try await $0.play(target) }
     }
 
     /// Sends a command, then waits for Spotify to report its effect.
-    private func command(until isDone: @escaping @MainActor (PlaybackState?) -> Bool, opensSpotify: Bool = false,
+    private func command(_ effect: Effect, until isDone: @escaping @MainActor (PlaybackState?) -> Bool, opensSpotify: Bool = false,
                          _ run: @escaping Command) {
         guard let service else { return }
         notice = notice?.hasPrefix("Shuffle") == true ? notice : nil
         pendingCommand = nil
         settleLater()
-        let id = commandCount, previous = lastCommand
+        if effect == .track {
+            // A seek or pause meant for the old song says nothing about the new one.
+            seekTask?.cancel()
+            unsettled[.position] = nil
+            unsettled[.playing] = nil
+        }
+        unsettled[effect] = isDone
+        let id = commandCount, previous = lastCommand, account = account
         let sending = Task { () -> Bool in
             await previous?.value
+            guard account == self.account else { return false }
             do {
                 try await run(service)
                 return true
             } catch {
+                guard account == self.account else { return false }
+                unsettled[effect] = nil
                 await failed(error, id: id, opensSpotify: opensSpotify, run)
                 return false
             }
         }
         lastCommand = Task { _ = await sending.value }
         Task {
-            if await sending.value { await settle(id, until: isDone) }
+            if await sending.value { await settle(id) }
         }
     }
 
@@ -765,12 +823,31 @@ final class PlayerModel {
 
     private func report(_ error: Error) {
         if error as? MusicError == .signedOut, service != nil {
-            service = nil
-            playback = nil
-            goHome()
+            changeAccount(to: nil)
         }
         notice = error.localizedDescription
         host.feel(.problem)
+    }
+
+    /// Starts afresh, so nothing from one account shows up in another.
+    private func changeAccount(to new: MusicService?) {
+        account += 1
+        service = new
+        playback = nil
+        commandCount += 1
+        pendingCommand = nil
+        lastCommand = nil
+        seekTask?.cancel()
+        volumeTask?.cancel()
+        unsettled = [:]
+        isSettling = false
+        failures = 0
+        lastRefresh = .distantPast
+        reportedTrack = nil
+        queue = []
+        queued = []
+        goHome()
+        visited = []
     }
 
     private func loadMore(_ id: UUID) {
@@ -779,6 +856,7 @@ final class PlayerModel {
               let offset = stack[index].nextOffset, !stack[index].isLoading else { return }
         stack[index].isLoading = true
         stack[index].error = nil
+        let account = account
         Task {
             var rows: [Row] = []
             var next: Int? = offset
@@ -804,9 +882,11 @@ final class PlayerModel {
                 }
             } catch { failure = error }
 
+            guard account == self.account else { return }
             if failure as? MusicError == .signedOut { return report(MusicError.signedOut) }
-            // The user may have left this screen while it loaded.
-            guard let index = stack.firstIndex(where: { $0.id == id }) else { return }
+            // The user may have left this screen while it loaded, and even come back and loaded this page again.
+            guard let index = stack.firstIndex(where: { $0.id == id }), stack[index].isLoading,
+                  stack[index].nextOffset == offset else { return }
             stack[index].rows += rows
             stack[index].nextOffset = next
             stack[index].isLoading = false

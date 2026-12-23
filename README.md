@@ -60,7 +60,7 @@ Things the real players never had:
 - The title bar shows the time and the phone's battery.
 
 Each kind of control has its own haptics, set in `App/Haptics.swift`. **Settings > Haptics** changes the strength.
-**Settings > Stay Awake** stops the phone from locking itself while the app is open.
+**Settings > Surface** changes what the player lies on. **Settings > Stay Awake** stops the phone from locking itself while the app is open.
 
 ## Layout
 

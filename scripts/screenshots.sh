@@ -1,6 +1,7 @@
 #!/bin/bash
 # Photographs every skin in the Simulator. Usage: scripts/screenshots.sh OUTPUT_FOLDER [PART PARTS]
 # Set SKINS to a list such as "pearl sorbet/green" to photograph only those.
+# Add a surface after an @, as in "pearl@oak".
 # PART (from 0) of PARTS splits the skins between several machines.
 set -euo pipefail
 out="$1"; part="${2:-0}"; parts="${3:-1}"; mkdir -p "$out"
@@ -13,10 +14,11 @@ xcrun simctl install "$phone" "$build/Debug-iphonesimulator/RetroPlayer.app"
 for skin in $( (echo "${SKINS:-}" | tr -s ' ' '\n' | grep . || grep -oE 'Skin\(id: "[a-z]+"' RetroPlayer/Core/Skin.swift | cut -d'"' -f2) | awk "NR % $parts == $part"); do
   for shot in ${SHOTS:-list playing full}; do
     [ $shot = list ] && screen=list || screen=playing
-    case $shot in styles|volume|scrub|colours|fast) screen=$shot;; esac
+    case $shot in styles|volume|scrub|colours|fast|surfaces) screen=$shot;; esac
     [ $shot = full ] && full=YES || full=NO
+    surface=""; case $skin in *@*) surface="-surface ${skin#*@}";; esac
     xcrun simctl launch --terminate-running-process "$phone" com.example.RetroPlayer \
-      -skin "$skin" -screenshot "$screen" -fullScreen $full >/dev/null
+      -skin "${skin%@*}" $surface -screenshot "$screen" -fullScreen $full >/dev/null
     sleep 2
     xcrun simctl io "$phone" screenshot "$out/${skin/\//_}-$shot.png" >/dev/null 2>&1
   done

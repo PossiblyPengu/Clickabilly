@@ -21,7 +21,7 @@ struct DeviceView: View {
         }
         .background {
             Group {
-                if fills { CaseView(skin: skin, size: .zero, fills: true) } else { BackdropView(backdrop: skin.backdrop) }
+                if fills { CaseView(skin: skin, size: .zero, fills: true) } else { BackdropView(backdrop: model.backdrop) }
             }
             .ignoresSafeArea()
         }

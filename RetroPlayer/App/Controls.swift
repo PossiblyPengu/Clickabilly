@@ -52,6 +52,12 @@ final class HoldTimer {
         }
     }
 
+    /// Returns whether it was a hold, once, so a later press isn't mistaken for one.
+    func takeHold() -> Bool {
+        defer { didFire = false }
+        return didFire
+    }
+
     /// The finger moved, so this isn't a hold.
     func cancel() { task?.cancel() }
 
@@ -72,7 +78,7 @@ struct HoldButton<Label: View>: View {
     @State private var timer = HoldTimer()
 
     var body: some View {
-        let button = Button { if !timer.didFire { action() } } label: { label }
+        let button = Button { if !timer.takeHold() { action() } } label: { label }
             .buttonStyle(HardwareButtonStyle { isPressed in
                 guard let hold else { return }
                 if isPressed { timer.begin(hold) } else { timer.end() }

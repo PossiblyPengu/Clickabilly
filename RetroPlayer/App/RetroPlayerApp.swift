@@ -41,6 +41,7 @@ struct RetroPlayerApp: App {
             fullScreen: UserDefaults.standard.bool(forKey: "fullScreen"),
             haptics: UserDefaults.standard.string(forKey: "haptics").flatMap(PlayerModel.HapticStrength.init) ?? .strong,
             stayAwake: UserDefaults.standard.bool(forKey: "stayAwake"),
+            surfaceID: UserDefaults.standard.string(forKey: "surface"),
             host: .init(
                 signIn: { try await login.signIn() },
                 signOut: { await login.signOut() },
@@ -55,6 +56,7 @@ struct RetroPlayerApp: App {
                     UserDefaults.standard.set($0, forKey: "stayAwake")
                     UIApplication.shared.isIdleTimerDisabled = $0
                 },
+                saveSurface: { UserDefaults.standard.set($0, forKey: "surface") },
                 feel: { Haptics.shared.play($0) },
                 phoneVolume: { Self.isScreenshot ? 0.6 : PhoneVolume.shared.level },
                 setPhoneVolume: { Self.isScreenshot || PhoneVolume.shared.set($0) }
@@ -77,6 +79,12 @@ struct RetroPlayerApp: App {
                         model.scroll(5) // Home > Settings > Colour.
                         model.select()
                         model.scroll(1)
+                        return model.select()
+                    }
+                    if UserDefaults.standard.string(forKey: "screenshot") == "surfaces" {
+                        model.scroll(5) // Home > Settings > Surface.
+                        model.select()
+                        model.scroll(model.skin.colour == nil ? 1 : 2)
                         return model.select()
                     }
                     if UserDefaults.standard.string(forKey: "screenshot") == "fast" {
