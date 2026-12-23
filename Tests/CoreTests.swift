@@ -180,10 +180,11 @@ actor SleepySpotify: MusicService {
 @MainActor
 final class PlayerModelTests: XCTestCase {
     var opened = 0
+    var savedFullScreen: Bool?
 
     func model(_ service: MusicService?) -> PlayerModel {
         PlayerModel(service: service, skinID: nil, host: .init(
-            signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { _ in }))
+            signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { _ in }, saveFullScreen: { self.savedFullScreen = $0 }))
     }
 
     func wait(_ what: String, _ condition: () async -> Bool) async {
@@ -253,6 +254,19 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(m.skin.id, "brick")
     }
 
+    func testFullScreenOnlyAppliesWhereItFits() {
+        let m = PlayerModel(service: SleepySpotify(), skinID: "dime", host: model(nil).host)
+        m.scroll(5); m.select() // Settings
+        m.scroll(1); m.select() // Full Screen
+        XCTAssertEqual(savedFullScreen, true)
+        XCTAssertEqual(m.screen.rows[1].title, "Full Screen: On")
+        XCTAssertFalse(m.fillsScreen)
+        XCTAssertNotNil(m.notice)
+        m.scroll(-1); m.select() // Skins
+        m.scroll(-99); m.select() // Pearl
+        XCTAssertTrue(m.fillsScreen)
+    }
+
     func testTouchScrollingLoadsMore() async {
         let m = model(SleepySpotify())
         m.scroll(2); m.select()
@@ -271,8 +285,9 @@ final class SkinTests: XCTestCase {
     }
 
     func testEveryPlayerFitsSmallAndLargePhones() {
-        for (width, height) in [(320.0, 548.0), (375, 647), (440, 860)] {
+        for (short, long) in [(320.0, 548.0), (375, 647), (440, 860)] {
             for skin in Skin.all {
+                let (width, height) = skin.shape.sideways ? (long, short) : (short, long)
                 let size = skin.shape.size(width: width, height: height)
                 XCTAssertLessThan(size.width, width, skin.id)
                 XCTAssertLessThan(size.height, height, skin.id)

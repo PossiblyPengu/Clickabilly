@@ -1,8 +1,27 @@
 import AudioToolbox
 import SwiftUI
 
+/// Holds the phone's orientation to whichever way round the player is.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    private static var orientations = UIInterfaceOrientationMask.portrait
+
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Self.orientations
+    }
+
+    @MainActor static func turn(sideways: Bool) {
+        orientations = sideways ? .landscape : .portrait
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.windows.forEach { $0.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations))
+        }
+    }
+}
+
 @main
 struct RetroPlayerApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model: PlayerModel
     @Environment(\.scenePhase) private var scenePhase
 
@@ -20,11 +39,13 @@ struct RetroPlayerApp: App {
         _model = State(initialValue: PlayerModel(
             service: Self.isScreenshot ? DemoService() : login.savedService,
             skinID: UserDefaults.standard.string(forKey: "skin"),
+            fullScreen: UserDefaults.standard.bool(forKey: "fullScreen"),
             host: .init(
                 signIn: { try await login.signIn() },
                 signOut: { await login.signOut() },
                 openSpotify: { UIApplication.shared.open(URL(string: "spotify:")!) },
-                saveSkin: { UserDefaults.standard.set($0, forKey: "skin") }
+                saveSkin: { UserDefaults.standard.set($0, forKey: "skin") },
+                saveFullScreen: { UserDefaults.standard.set($0, forKey: "fullScreen") }
             )
         ))
     }
@@ -43,8 +64,10 @@ struct RetroPlayerApp: App {
                         try? await Task.sleep(for: .milliseconds(250))
                     }
                 }
+                .onChange(of: model.skin.shape.sideways) { _, sideways in AppDelegate.turn(sideways: sideways) }
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
+                    AppDelegate.turn(sideways: model.skin.shape.sideways)
                     await model.becameActive()
                     while !Task.isCancelled {
                         try? await Task.sleep(for: .seconds(model.pollDelay()))

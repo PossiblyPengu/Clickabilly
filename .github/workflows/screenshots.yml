@@ -3,6 +3,9 @@ on:
   push:
     branches: ["claude/**"]
   workflow_dispatch:
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

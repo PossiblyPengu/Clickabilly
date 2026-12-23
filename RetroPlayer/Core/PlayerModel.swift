@@ -10,7 +10,7 @@ final class PlayerModel {
 
     enum Action: Equatable {
         case open(String, Source)
-        case nowPlaying, settings, skins, shuffle, signIn, demo, signOut, openSpotify
+        case nowPlaying, settings, skins, fullScreen, shuffle, signIn, demo, signOut, openSpotify
         case skin(String)
         case play(Track)
     }
@@ -40,28 +40,33 @@ final class PlayerModel {
         var signOut: @MainActor () async -> Void
         var openSpotify: @MainActor () -> Void
         var saveSkin: @MainActor (String) -> Void
+        var saveFullScreen: @MainActor (Bool) -> Void
     }
 
     private(set) var stack: [Screen] = []
     private(set) var playback: PlaybackState?
     private(set) var skin: Skin
+    /// What the user asked for. Some players keep their own shape: see `fillsScreen`.
+    private(set) var wantsFullScreen: Bool
     private(set) var notice: String?
     /// Goes up on every scroll step, so the interface can click and buzz.
     private(set) var ticks = 0
 
     @ObservationIgnored private var service: MusicService?
-    @ObservationIgnored private let host: Host
+    @ObservationIgnored let host: Host
     @ObservationIgnored private var pendingPlay: PlayTarget?
     @ObservationIgnored private var commandCount = 0
     @ObservationIgnored private var seekTask: Task<Void, Never>?
     @ObservationIgnored private var isSigningIn = false
 
     var screen: Screen { stack[stack.count - 1] }
+    var fillsScreen: Bool { wantsFullScreen && skin.shape.fitsFullScreen }
     var canGoBack: Bool { stack.count > 1 }
 
-    init(service: MusicService?, skinID: String?, host: Host) {
+    init(service: MusicService?, skinID: String?, fullScreen: Bool = false, host: Host) {
         self.service = service
         self.host = host
+        wantsFullScreen = fullScreen
         skin = Skin.all.first { $0.id == skinID } ?? Skin.all[0]
         stack = [home()]
     }
@@ -186,6 +191,15 @@ final class PlayerModel {
         ])
     }
 
+    private func settingsRows() -> [Row] {
+        [
+            Row(title: "Skins", action: .skins, opensScreen: true),
+            Row(title: "Full Screen: \(wantsFullScreen ? "On" : "Off")", action: .fullScreen),
+            Row(title: "Open Spotify", action: .openSpotify),
+            Row(title: "Sign Out", action: .signOut),
+        ]
+    }
+
     private func perform(_ action: Action) {
         switch action {
         case .open(let title, let source):
@@ -195,11 +209,12 @@ final class PlayerModel {
         case .nowPlaying:
             stack.append(Screen(title: "Now Playing", kind: .nowPlaying))
         case .settings:
-            stack.append(Screen(title: "Settings", rows: [
-                Row(title: "Skins", action: .skins, opensScreen: true),
-                Row(title: "Open Spotify", action: .openSpotify),
-                Row(title: "Sign Out", action: .signOut),
-            ]))
+            stack.append(Screen(title: "Settings", rows: settingsRows()))
+        case .fullScreen:
+            wantsFullScreen.toggle()
+            host.saveFullScreen(wantsFullScreen)
+            stack[stack.count - 1].rows = settingsRows()
+            if wantsFullScreen, !fillsScreen { notice = "\(skin.name) keeps its own shape. Other skins will fill the screen." }
         case .skins:
             stack.append(Screen(title: "Skins", rows: Skin.all.map { Row(title: $0.name, action: .skin($0.id)) },
                                 selection: Skin.all.firstIndex(of: skin) ?? 0))

@@ -6,19 +6,28 @@ struct DeviceView: View {
 
     var body: some View {
         let skin = model.skin
+        let fills = model.fillsScreen
         GeometryReader { space in
             let fitted = skin.shape.size(width: space.size.width, height: space.size.height)
-            let size = CGSize(width: fitted.width, height: fitted.height)
+            let size = fills ? space.size : CGSize(width: fitted.width, height: fitted.height)
             player(skin, size: size)
                 .frame(width: size.width, height: size.height)
-                .background { CaseView(skin: skin, size: size) }
+                .background { if !fills { CaseView(skin: skin, size: size) } }
                 .position(x: space.size.width / 2, y: space.size.height / 2)
-                .id(skin.id)
+                .id("\(skin.id) \(fills)")
                 .transition(.scale(scale: 0.92).combined(with: .opacity))
         }
-        .background { BackdropView(backdrop: skin.backdrop).ignoresSafeArea() }
+        .background {
+            Group {
+                if fills { CaseView(skin: skin, size: .zero, fills: true) } else { BackdropView(backdrop: skin.backdrop) }
+            }
+            .ignoresSafeArea()
+        }
         .animation(.easeInOut(duration: 0.25), value: skin.id)
+        .animation(.easeInOut(duration: 0.25), value: fills)
         .statusBarHidden()
+        .persistentSystemOverlays(.hidden)
+        .defersSystemGestures(on: .bottom)
     }
 
     @ViewBuilder private func player(_ skin: Skin, size: CGSize) -> some View {
@@ -80,9 +89,11 @@ struct DeviceView: View {
 private struct CaseView: View {
     let skin: Skin
     let size: CGSize
+    /// Covers the whole phone, so it has no visible edge.
+    var fills = false
 
     var body: some View {
-        let outline = RoundedRectangle(cornerRadius: size.width * skin.shape.corner,
+        let outline = RoundedRectangle(cornerRadius: fills ? 0 : size.width * skin.shape.corner,
                                        style: skin.shape.isRound ? .circular : .continuous)
         outline
             .fill(LinearGradient(colors: [Color(hex: skin.body), Color(hex: skin.bodyShade)],
@@ -91,7 +102,7 @@ private struct CaseView: View {
             .overlay { sheen.clipShape(outline) }
             .overlay {
                 outline.strokeBorder(LinearGradient(colors: [.white.opacity(0.65), .black.opacity(0.35)],
-                                                    startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
+                                                    startPoint: .top, endPoint: .bottom), lineWidth: fills ? 0 : 1.5)
             }
             .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
             .shadow(color: .black.opacity(0.4), radius: 22, y: 16)

@@ -34,7 +34,8 @@ you would then have to sign in to Spotify each time the app starts.
 
 ## Controls
 
-Change players under **Settings > Skins**. Every player can do the same things:
+Change players under **Settings > Skins**. **Settings > Full Screen** stretches a player over the whole phone,
+except for round and square ones. The stick players turn the app to landscape. Every player can do the same things:
 
 | | Scroll, or seek in Now Playing | Select | Back |
 | - | - | - | - |

@@ -31,11 +31,14 @@ struct Skin: Equatable, Identifiable, Sendable {
         var screenWidth: Double
         var screenHeight: Double
         var topInset = 0.07
-        /// Puts the controls beside the screen, not under it.
+        /// A wide player: controls beside the screen, and the phone held in landscape.
         var sideways = false
         var showsDisc = false
 
         var isRound: Bool { corner == 0.5 && aspect == 1 }
+
+        /// Whether the player can stretch over the whole phone without looking wrong.
+        var fitsFullScreen: Bool { sideways || aspect < 0.7 }
 
         /// The largest size that keeps the proportions and leaves some backdrop showing.
         func size(width: Double, height: Double) -> (width: Double, height: Double) {

@@ -10,11 +10,13 @@ phone=$(xcrun simctl list devices available | grep -E '^ +iPhone' | head -1 | gr
 xcrun simctl bootstatus "$phone" -b >/dev/null
 xcrun simctl install "$phone" "$build/Debug-iphonesimulator/RetroPlayer.app"
 for skin in $(grep -oE 'Skin\(id: "[a-z]+"' RetroPlayer/Core/Skin.swift | cut -d'"' -f2 | awk "NR % $parts == $part"); do
-  for screen in list playing; do
+  for shot in list playing full; do
+    [ $shot = list ] && screen=list || screen=playing
+    [ $shot = full ] && full=YES || full=NO
     xcrun simctl launch --terminate-running-process "$phone" com.example.RetroPlayer \
-      -skin "$skin" -screenshot "$screen" >/dev/null
+      -skin "$skin" -screenshot "$screen" -fullScreen $full >/dev/null
     sleep 2
-    xcrun simctl io "$phone" screenshot "$out/$skin-$screen.png" >/dev/null 2>&1
+    xcrun simctl io "$phone" screenshot "$out/$skin-$shot.png" >/dev/null 2>&1
   done
 done
 sips --resampleWidth 500 "$out"/*.png >/dev/null
