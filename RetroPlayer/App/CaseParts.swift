@@ -76,8 +76,8 @@ struct ExtraView: View {
             Capsule()
                 .fill(LinearGradient(colors: [Color(white: 0.55), Color(white: 0.92), Color(white: 0.5)], startPoint: .leading, endPoint: .trailing))
                 .overlay(alignment: .top) { Capsule().fill(Color(white: 0.15)).frame(height: size.width * 0.05) }
-                .frame(width: size.width * 0.045, height: size.width * 0.3)
-                .position(x: size.width * 0.88, y: size.width * 0.09)
+                .frame(width: size.width * 0.045, height: size.width * 0.34)
+                .position(x: size.width * 0.88, y: size.width * 0.04)
         case .strap:
             // Long enough to run off both ends of the phone.
             Rectangle()

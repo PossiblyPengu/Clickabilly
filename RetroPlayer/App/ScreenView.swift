@@ -7,7 +7,7 @@ struct ScreenView: View {
 
     /// Too short for artwork and full-height rows.
     private var isSmall: Bool { size.height < 185 }
-    private var showsDevice: Bool { size.height >= 235 }
+    private var showsDevice: Bool { size.height >= (isTouch ? 460 : 235) }
     private var isTouch: Bool { model.skin.shape.controls == .touch }
 
     /// A touchscreen too short to stack the artwork above the song.
@@ -163,7 +163,8 @@ struct ScreenView: View {
         if let playback = model.playback, let track = playback.track {
             VStack(spacing: isSmall ? 6 : 14) {
                 if isTouch, !isShortTouch {
-                    artwork(track, size: min(size.width * 0.72, size.height * 0.42))
+                    // Leaves room for the title, a two-line song name, the progress bar and the playback buttons.
+                    artwork(track, size: min(size.width * 0.72, size.height * 0.42, size.height - (showsDevice ? 292 : 264)))
                     details(track).multilineTextAlignment(.center)
                 } else {
                     HStack(spacing: 14) {
@@ -179,7 +180,7 @@ struct ScreenView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     progress(playback.progress(at: timeline.date), of: track.duration)
                 }
-                if let device = playback.deviceName, showsDevice, !isShortTouch {
+                if let device = playback.deviceName, showsDevice {
                     Text("On \(device)").font(.system(size: 11, design: design)).opacity(0.7).lineLimit(1)
                 }
             }
