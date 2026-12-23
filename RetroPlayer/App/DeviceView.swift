@@ -26,7 +26,7 @@ struct DeviceView: View {
             .ignoresSafeArea()
         }
         .background { if model.screen.kind == .nowPlaying { HiddenVolumeSlider().frame(width: 1, height: 1) } }
-        .animation(.easeInOut(duration: 0.25), value: skin.id)
+        .animation(.easeInOut(duration: 0.25), value: skin.key)
         .animation(.easeInOut(duration: 0.25), value: fills)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)

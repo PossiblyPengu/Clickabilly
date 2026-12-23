@@ -13,6 +13,8 @@ final class PlayerModel {
         case nowPlaying, settings, skins, fullScreen, haptics, shuffle, signIn, demo, signOut, openSpotify
         case style(Skin.Style)
         case skin(String)
+        /// Repaints the player in use.
+        case colour(String), colours
         case play(Track)
     }
 
@@ -21,6 +23,8 @@ final class PlayerModel {
         var detail = ""
         var action: Action
         var opensScreen = false
+        /// A dot of colour, as 0xRRGGBB.
+        var swatch: UInt32?
     }
 
     struct Screen: Identifiable, Equatable {
@@ -111,7 +115,7 @@ final class PlayerModel {
         self.host = host
         wantsFullScreen = fullScreen
         self.haptics = haptics
-        skin = Skin.all.first { $0.id == skinID } ?? Skin.all[0]
+        skin = skinID.flatMap(Skin.find) ?? Skin.all[0]
         stack = [home()]
     }
 
@@ -444,13 +448,33 @@ final class PlayerModel {
     }
 
     private func settingsRows() -> [Row] {
-        [
+        var rows = [
             Row(title: "Skins", action: .skins, opensScreen: true),
             Row(title: "Full Screen: \(wantsFullScreen ? "On" : "Off")", action: .fullScreen),
             Row(title: "Haptics: \(haptics.rawValue)", action: .haptics),
             Row(title: "Open Spotify", action: .openSpotify),
             Row(title: "Sign Out", action: .signOut),
         ]
+        if let colour = skin.colour {
+            rows.insert(Row(title: "Colour: \(colour)", action: .colours, opensScreen: true), at: 1)
+        }
+        return rows
+    }
+
+    private func wear(_ new: Skin) {
+        skin = new
+        host.saveSkin(new.key)
+        // Settings names the colour, and may be further back.
+        for index in stack.indices where stack[index].rows.contains(where: { $0.action == .haptics }) {
+            stack[index].rows = settingsRows()
+        }
+    }
+
+    private func openColours() {
+        let colours = skin.colours
+        stack.append(Screen(title: "\(skin.name) Colours", rows: colours.map {
+            Row(title: $0.colour ?? $0.name, action: .colour($0.key), swatch: $0.swatch)
+        }, selection: colours.firstIndex(of: skin) ?? 0))
     }
 
     private func perform(_ action: Action) {
@@ -482,11 +506,16 @@ final class PlayerModel {
                 Row(title: $0.rawValue, detail: "\($0.skins.count) players", action: .style($0), opensScreen: true)
             }, selection: styles.firstIndex(of: skin.style) ?? 0))
         case .style(let style):
-            stack.append(Screen(title: style.rawValue, rows: style.skins.map { Row(title: $0.name, detail: $0.basis, action: .skin($0.id)) },
-                                selection: style.skins.firstIndex(of: skin) ?? 0))
+            stack.append(Screen(title: style.rawValue, rows: style.skins.map { 
+                Row(title: $0.name, detail: $0.basis, action: .skin($0.id), opensScreen: $0.colour != nil)
+            }, selection: style.skins.firstIndex { $0.id == skin.id } ?? 0))
         case .skin(let id):
-            skin = Skin.all.first { $0.id == id } ?? skin
-            host.saveSkin(skin.id)
+            if id != skin.id, let new = Skin.find(id) { wear(new) }
+            if skin.colour != nil { openColours() }
+        case .colour(let key):
+            if let new = Skin.find(key) { wear(new) }
+        case .colours:
+            openColours()
         case .shuffle:
             let on = !(playback?.shuffle ?? false)
             rebase { $0.shuffle = on }

@@ -138,6 +138,11 @@ struct ScreenView: View {
 
     private func row(_ row: PlayerModel.Row, selected: Bool) -> some View {
         HStack {
+            if let swatch = row.swatch, !model.skin.display.monochrome {
+                Circle().fill(Color(hex: swatch))
+                    .overlay { Circle().strokeBorder((selected ? Color(hex: model.skin.display.highlightText) : text).opacity(0.5), lineWidth: 1) }
+                    .frame(width: isSmall ? 13 : 18, height: isSmall ? 13 : 18)
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title).font(.system(size: isSmall ? 14 : 17, weight: .semibold, design: design))
                 if !row.detail.isEmpty, !isSmall {

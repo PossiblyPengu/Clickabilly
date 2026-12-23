@@ -68,6 +68,12 @@ struct RetroPlayerApp: App {
                         model.select()
                         return model.select()
                     }
+                    if UserDefaults.standard.string(forKey: "screenshot") == "colours" {
+                        model.scroll(5) // Home > Settings > Colour.
+                        model.select()
+                        model.scroll(1)
+                        return model.select()
+                    }
                     let shot = UserDefaults.standard.string(forKey: "screenshot")
                     // Home > Playlists > first playlist > first song.
                     let presses = shot == "list" ? 2 : 3

@@ -236,10 +236,11 @@ final class PlayerModelTests: XCTestCase {
     var savedFullScreen: Bool?
     var felt: [PlayerModel.Feel] = []
     var phoneVolume = 0.5
+    var savedSkin: String?
 
     func model(_ service: MusicService?) -> PlayerModel {
         PlayerModel(service: service, skinID: nil, host: .init(
-            signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { _ in }, saveFullScreen: { self.savedFullScreen = $0 },
+            signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { self.savedSkin = $0 }, saveFullScreen: { self.savedFullScreen = $0 },
             saveHaptics: { _ in }, feel: { self.felt.append($0) },
             phoneVolume: { self.phoneVolume }, setPhoneVolume: { self.phoneVolume = $0; return true }))
     }
@@ -378,15 +379,32 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(m.screen.selection, Skin.Style.allCases.firstIndex(of: .keys))
     }
 
+    func testColours() {
+        let m = PlayerModel(service: SleepySpotify(), skinID: "limeade", host: model(nil).host) // Saved by an old version.
+        XCTAssertEqual(m.skin.key, "sorbet/green")
+        m.scroll(5); m.select() // Settings
+        XCTAssertEqual(m.screen.rows[1].title, "Colour: Green")
+        m.scroll(1); m.select()
+        XCTAssertEqual(m.screen.rows.map(\.title), ["Pink", "Green", "Blue", "Gold", "Silver"])
+        XCTAssertEqual(m.screen.selection, 1)
+        m.scroll(1); m.select()
+        XCTAssertEqual(savedSkin, "sorbet/blue")
+        m.back()
+        XCTAssertEqual(m.screen.rows[1].title, "Colour: Blue")
+        m.scroll(-1); m.select(); m.select(); m.select() // Skins > Small Wheels > the same player keeps its colour.
+        XCTAssertEqual(m.screen.title, "Sorbet Colours")
+        XCTAssertEqual(m.skin.colour, "Blue")
+    }
+
     func testFullScreenOnlyAppliesWhereItFits() {
         let m = PlayerModel(service: SleepySpotify(), skinID: "dime", host: model(nil).host)
         m.scroll(5); m.select() // Settings
-        m.scroll(1); m.select() // Full Screen
+        m.scroll(2); m.select() // Full Screen, after Skins and Colour
         XCTAssertEqual(savedFullScreen, true)
-        XCTAssertEqual(m.screen.rows[1].title, "Full Screen: On")
+        XCTAssertEqual(m.screen.rows[2].title, "Full Screen: On")
         XCTAssertFalse(m.fillsScreen)
         XCTAssertNotNil(m.notice)
-        m.scroll(-1); m.select() // Skins
+        m.scroll(-2); m.select() // Skins
         m.scroll(-99); m.select() // Full-Size Wheels
         m.scroll(-99); m.select() // Pearl
         XCTAssertTrue(m.fillsScreen)
@@ -403,8 +421,8 @@ final class PlayerModelTests: XCTestCase {
     func testHapticStrengthCycles() {
         let m = model(SleepySpotify())
         m.scroll(5); m.select()
-        m.scroll(2)
-        let seen = (0..<4).map { _ in m.select(); return m.screen.rows[2].title }
+        m.scroll(3)
+        let seen = (0..<4).map { _ in m.select(); return m.screen.rows[3].title }
         XCTAssertEqual(seen, ["Haptics: Medium", "Haptics: Light", "Haptics: Off", "Haptics: Strong"])
     }
 
@@ -423,6 +441,24 @@ final class SkinTests: XCTestCase {
     func testIDsAreUnique() {
         XCTAssertEqual(Set(Skin.all.map(\.id)).count, Skin.all.count)
         XCTAssertEqual(Set(Skin.all.map(\.name)).count, Skin.all.count)
+    }
+
+    func testEveryColourCanBeSavedAndToldApart() {
+        for skin in Skin.all {
+            let colours = skin.colours
+            XCTAssertEqual(colours.count > 1, skin.colour != nil, skin.id)
+            XCTAssertEqual(Set(colours.map(\.swatch)).count, colours.count, skin.id)
+            for colour in colours { XCTAssertEqual(Skin.find(colour.key), colour) }
+        }
+    }
+
+    func testPlayersStandOutFromTheBackdrop() {
+        func parts(_ hex: UInt32) -> [Double] { [16, 8, 0].map { Double(hex >> UInt32($0) & 0xFF) } }
+        for skin in Skin.all.flatMap(\.colours) {
+            let gap = zip(parts(skin.body), zip(parts(skin.backdrop.top), parts(skin.backdrop.bottom)))
+                .reduce(0) { $0 + pow($1.0 - ($1.1.0 + $1.1.1) / 2, 2) }.squareRoot()
+            XCTAssertGreaterThan(gap, 35, skin.key)
+        }
     }
 
     func testStylesMatchWhatYouSee() {
@@ -470,10 +506,10 @@ final class SkinTests: XCTestCase {
             let pair = [luminance(a), luminance(b)].sorted()
             return (pair[1] + 0.05) / (pair[0] + 0.05)
         }
-        for skin in Skin.all {
+        for skin in Skin.all.flatMap(\.colours) {
             XCTAssertGreaterThan(contrast(skin.display.text, skin.display.back), 4.5, skin.id)
             XCTAssertGreaterThan(contrast(skin.display.highlightText, skin.display.highlight), 4.5, skin.id)
-            XCTAssertGreaterThan(contrast(skin.controlText, skin.control), 3, skin.id)
+            XCTAssertGreaterThan(contrast(skin.controlText, skin.control), 3, skin.key)
         }
     }
 

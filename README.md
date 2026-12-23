@@ -35,7 +35,8 @@ you would then have to sign in to Spotify each time the app starts.
 ## Controls
 
 Change players under **Settings > Skins**, where they are grouped by style. Each one is modelled on a real
-player, which the menu names. Those names belong to their owners, who have nothing to do with this app. **Settings > Full Screen** stretches a player over the whole phone,
+player, which the menu names. If the real one came in several colours, picking it lists them; **Settings > Colour**
+gets back there. Those names belong to their owners, who have nothing to do with this app. **Settings > Full Screen** stretches a player over the whole phone,
 except for the round, square and odd-shaped ones. Wide players turn the app to landscape. Every player can do the same things:
 
 | | Scroll, or volume in Now Playing | Select | Back |
@@ -56,6 +57,7 @@ Each kind of control has its own haptics, set in `App/Haptics.swift`. **Settings
 - `RetroPlayer/Core`: menus, playback, Spotify. No UI, so `swift test` covers it.
 - `RetroPlayer/App`: SwiftUI views, sign-in, keychain.
 - New skin: add an entry in `Core/Skin.swift`. It lists the shapes, finishes, displays and backdrops to pick from.
+- New colour: add a `Paint` to a skin. Only add colours the real player was sold in.
 - New kind of control: add it to `App/Controls.swift` and `App/DeviceView.swift`.
 - `scripts/screenshots.sh` photographs every skin in the Simulator. The **Screenshots** workflow runs it,
   for every skin or only the ones you name.
