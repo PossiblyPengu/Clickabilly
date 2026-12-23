@@ -1,0 +1,18 @@
+name: Screenshots
+on:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/screenshots.sh shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots

@@ -3,45 +3,43 @@ import SwiftUI
 /// A touch ring: circle it to scroll, tap its edges for the four buttons, tap the middle to select.
 struct WheelControl: View {
     let model: PlayerModel
+    let size: CGFloat
+    var showsLabels = true
     @State private var tracker = WheelTracker()
     @State private var didScroll = false
 
     var body: some View {
-        GeometryReader { space in
-            let size = min(space.size.width, space.size.height)
-            let skin = model.skin
-            ZStack {
-                Circle()
-                    .fill(Color(hex: skin.control))
-                    .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
-                    .overlay { labels(size: size) }
-                    .contentShape(Circle())
-                    .gesture(ring(size: size))
-                    .accessibilityElement()
-                    .accessibilityLabel("Scroll wheel")
-                    .accessibilityAdjustableAction { direction in
-                        model.scroll(direction == .increment ? 1 : -1)
-                    }
-                    .accessibilityAction(named: "Menu") { model.back() }
-                    .accessibilityAction(named: "Play or pause") { model.playPause() }
-                    .accessibilityAction(named: "Next track") { model.next() }
-                    .accessibilityAction(named: "Previous track") { model.previous() }
-                Button { model.select() } label: {
-                    Circle()
-                        .fill(LinearGradient(colors: [Color(hex: skin.bodyShade), Color(hex: skin.body)],
-                                             startPoint: .top, endPoint: .bottom))
-                        .frame(width: size * 0.36, height: size * 0.36)
+        let skin = model.skin
+        ZStack {
+            Circle()
+                .fill(Color(hex: skin.control))
+                .overlay { Circle().strokeBorder(.black.opacity(0.18), lineWidth: 1) }
+                .overlay { if showsLabels { labels } }
+                .contentShape(Circle())
+                .gesture(ring)
+                .accessibilityElement()
+                .accessibilityLabel("Scroll wheel")
+                .accessibilityAdjustableAction { direction in
+                    model.scroll(direction == .increment ? 1 : -1)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Select")
+                .accessibilityAction(named: "Menu") { model.back() }
+                .accessibilityAction(named: "Play or pause") { model.playPause() }
+                .accessibilityAction(named: "Next track") { model.next() }
+                .accessibilityAction(named: "Previous track") { model.previous() }
+            Button { model.select() } label: {
+                Circle()
+                    .fill(LinearGradient(colors: [Color(hex: skin.bodyShade), Color(hex: skin.body)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .overlay { Circle().strokeBorder(.black.opacity(0.2), lineWidth: 1) }
+                    .frame(width: size * 0.36, height: size * 0.36)
             }
-            .frame(width: size, height: size)
-            .position(x: space.size.width / 2, y: space.size.height / 2)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Select")
         }
-        .aspectRatio(1, contentMode: .fit)
+        .frame(width: size, height: size)
     }
 
-    private func labels(size: CGFloat) -> some View {
+    private var labels: some View {
         let offset = size * 0.4
         return ZStack {
             Text("MENU").offset(y: -offset)
@@ -49,11 +47,11 @@ struct WheelControl: View {
             Image(systemName: "backward.end.fill").offset(x: -offset)
             Image(systemName: "forward.end.fill").offset(x: offset)
         }
-        .font(.system(size: size * 0.05, weight: .bold))
+        .font(.system(size: max(size * 0.055, 11), weight: .bold))
         .foregroundStyle(Color(hex: model.skin.controlText))
     }
 
-    private func ring(size: CGFloat) -> some Gesture {
+    private var ring: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { touch in
                 let steps = tracker.move(x: Double(touch.location.x - size / 2),
@@ -82,52 +80,347 @@ struct WheelControl: View {
     }
 }
 
-/// Chunky separate buttons around a direction pad.
-struct BrickControl: View {
-    let model: PlayerModel
+/// One physical button.
+private struct Key<Outline: InsettableShape>: View {
+    let skin: Skin
+    let symbol: String
+    let label: String
+    let shape: Outline
+    var width: CGFloat?
+    var height: CGFloat
+    var repeats = false
+    let action: () -> Void
 
     var body: some View {
-        VStack(spacing: 22) {
-            HStack(spacing: 14) {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: min(height * 0.36, 20), weight: .bold))
+                .foregroundStyle(Color(hex: skin.controlText))
+                .frame(maxWidth: width == nil ? .infinity : nil)
+                .frame(width: width, height: height)
+                .background {
+                    shape.fill(Color(hex: skin.control))
+                        .shadow(color: .black.opacity(0.35), radius: 0.5, y: 2)
+                }
+                .overlay {
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .black.opacity(0.2)],
+                                                      startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                }
+                .contentShape(shape)
+        }
+        .buttonRepeatBehavior(repeats ? .enabled : .disabled)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Four round keys in a row, above a plain wheel.
+struct KeysAndWheelControl: View {
+    let model: PlayerModel
+    let width: CGFloat
+
+    var body: some View {
+        VStack(spacing: width * 0.05) {
+            HStack(spacing: width * 0.05) {
+                key("backward.end.fill", "Previous track") { model.previous() }
+                key("list.bullet", "Menu") { model.back() }
+                key("playpause.fill", "Play or pause") { model.playPause() }
+                key("forward.end.fill", "Next track") { model.next() }
+            }
+            WheelControl(model: model, size: width * 0.64, showsLabels: false)
+        }
+    }
+
+    private func key(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Key(skin: model.skin, symbol: symbol, label: label, shape: Circle(),
+            width: width * 0.135, height: width * 0.135, action: action)
+    }
+}
+
+/// A square touch pad: slide to scroll, tap the middle to select, tap the sides to skip.
+struct PadControl: View {
+    let model: PlayerModel
+    let width: CGFloat
+    @State private var tracker = SlideTracker()
+    @State private var didScroll = false
+
+    var body: some View {
+        HStack(spacing: width * 0.07) {
+            key("arrow.uturn.backward", "Back") { model.back() }
+            pad
+            key("playpause.fill", "Play or pause") { model.playPause() }
+        }
+    }
+
+    private func key(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Key(skin: model.skin, symbol: symbol, label: label, shape: Circle(),
+            width: width * 0.15, height: width * 0.15, action: action)
+    }
+
+    private var pad: some View {
+        let size = width * 0.44
+        let text = Color(hex: model.skin.controlText)
+        return RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+            .fill(Color(hex: model.skin.control))
+            .overlay {
+                RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+                    .strokeBorder(text.opacity(0.35), lineWidth: 1.5)
+            }
+            .overlay {
+                ZStack {
+                    Circle().fill(text.opacity(0.75)).frame(width: 7, height: 7)
+                    Image(systemName: "chevron.up").offset(y: -size * 0.36)
+                    Image(systemName: "chevron.down").offset(y: size * 0.36)
+                    Image(systemName: "backward.end.fill").offset(x: -size * 0.36)
+                    Image(systemName: "forward.end.fill").offset(x: size * 0.36)
+                }
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(text)
+            }
+            .frame(width: size, height: size)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { touch in
+                        let steps = tracker.move(distance: Double(touch.translation.height))
+                        if steps != 0 {
+                            didScroll = true
+                            model.scroll(steps)
+                        }
+                    }
+                    .onEnded { touch in
+                        let moved = hypot(touch.translation.width, touch.translation.height)
+                        if !didScroll, moved < 12 {
+                            press(x: touch.location.x / size - 0.5, y: touch.location.y / size - 0.5)
+                        }
+                        didScroll = false
+                        tracker.end()
+                    }
+            )
+            .accessibilityElement()
+            .accessibilityLabel("Touch pad")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.select() }
+            .accessibilityAdjustableAction { model.scroll($0 == .increment ? 1 : -1) }
+            .accessibilityAction(named: "Next track") { model.next() }
+            .accessibilityAction(named: "Previous track") { model.previous() }
+    }
+
+    private func press(x: CGFloat, y: CGFloat) {
+        if max(abs(x), abs(y)) < 0.22 {
+            model.select()
+        } else if abs(y) > abs(x) {
+            model.scroll(y < 0 ? -1 : 1)
+        } else {
+            x < 0 ? model.previous() : model.next()
+        }
+    }
+}
+
+/// A vertical touch strip: slide to scroll, tap to select.
+struct StripControl: View {
+    let model: PlayerModel
+    let width: CGFloat
+    let height: CGFloat
+    @State private var tracker = SlideTracker()
+    @State private var didScroll = false
+
+    var body: some View {
+        HStack(spacing: width * 0.08) {
+            column(("arrow.uturn.backward", "Back", { model.back() }),
+                   ("backward.end.fill", "Previous track", { model.previous() }))
+            strip
+            column(("playpause.fill", "Play or pause", { model.playPause() }),
+                   ("forward.end.fill", "Next track", { model.next() }))
+        }
+        .frame(width: width, height: height)
+    }
+
+    private typealias Entry = (symbol: String, label: String, action: () -> Void)
+
+    private func column(_ top: Entry, _ bottom: Entry) -> some View {
+        VStack(spacing: height * 0.12) {
+            key(top)
+            key(bottom)
+        }
+    }
+
+    private func key(_ entry: Entry) -> some View {
+        Key(skin: model.skin, symbol: entry.symbol, label: entry.label,
+            shape: RoundedRectangle(cornerRadius: 12), height: height * 0.3, action: entry.action)
+    }
+
+    private var strip: some View {
+        let text = Color(hex: model.skin.controlText)
+        return Capsule()
+            .fill(Color(hex: model.skin.control))
+            .overlay { Capsule().strokeBorder(text.opacity(0.45), lineWidth: 1.5) }
+            .overlay {
+                VStack {
+                    Image(systemName: "chevron.up")
+                    Spacer()
+                    Circle().frame(width: 8, height: 8)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                }
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(text)
+                .padding(.vertical, 16)
+            }
+            .frame(width: width * 0.24)
+            .contentShape(Capsule())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { touch in
+                        let steps = tracker.move(distance: Double(touch.translation.height))
+                        if steps != 0 {
+                            didScroll = true
+                            model.scroll(steps)
+                        }
+                    }
+                    .onEnded { _ in
+                        if !didScroll { model.select() }
+                        didScroll = false
+                        tracker.end()
+                    }
+            )
+            .accessibilityElement()
+            .accessibilityLabel("Touch strip")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.select() }
+            .accessibilityAdjustableAction { model.scroll($0 == .increment ? 1 : -1) }
+    }
+}
+
+/// Rows of chunky keys.
+struct BrickControl: View {
+    let model: PlayerModel
+    let height: CGFloat
+
+    var body: some View {
+        let gap = height * 0.05
+        VStack(spacing: gap) {
+            HStack(spacing: gap) {
                 key("arrow.uturn.backward", "Back") { model.back() }
                 key("house.fill", "Home") { model.goHome() }
                 key("playpause.fill", "Play or pause") { model.playPause() }
             }
-            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                GridRow {
-                    Color.clear.frame(width: 1, height: 1)
-                    key("chevron.up", "Up", repeats: true) { model.scroll(-1) }
-                    Color.clear.frame(width: 1, height: 1)
-                }
-                GridRow {
-                    key("backward.end.fill", "Previous track") { model.previous() }
-                    key("circle.fill", "Select") { model.select() }
-                    key("forward.end.fill", "Next track") { model.next() }
-                }
-                GridRow {
-                    Color.clear.frame(width: 1, height: 1)
-                    key("chevron.down", "Down", repeats: true) { model.scroll(1) }
-                    Color.clear.frame(width: 1, height: 1)
+            .padding(.bottom, gap)
+            HStack(spacing: gap) {
+                blank
+                key("chevron.up", "Up", repeats: true) { model.scroll(-1) }
+                blank
+            }
+            HStack(spacing: gap) {
+                key("backward.end.fill", "Previous track") { model.previous() }
+                key("circle.fill", "Select") { model.select() }
+                key("forward.end.fill", "Next track") { model.next() }
+            }
+            HStack(spacing: gap) {
+                blank
+                key("chevron.down", "Down", repeats: true) { model.scroll(1) }
+                blank
+            }
+        }
+    }
+
+    private var blank: some View { Color.clear.frame(maxWidth: .infinity).frame(height: 1) }
+
+    private func key(_ symbol: String, _ label: String, repeats: Bool = false,
+                     action: @escaping () -> Void) -> some View {
+        Key(skin: model.skin, symbol: symbol, label: label, shape: RoundedRectangle(cornerRadius: 12),
+            height: height * 0.19, repeats: repeats, action: action)
+    }
+}
+
+/// A round direction pad, with Back and Play beside it or beneath it.
+struct JoystickControl: View {
+    let model: PlayerModel
+    let width: CGFloat
+    var keysBeside = false
+
+    var body: some View {
+        if keysBeside {
+            HStack(spacing: width * 0.06) {
+                back(width * 0.18)
+                pad(width * 0.5)
+                play(width * 0.18)
+            }
+        } else {
+            VStack(spacing: width * 0.04) {
+                pad(width * 0.88)
+                HStack(spacing: width * 0.1) {
+                    back(width * 0.27)
+                    play(width * 0.27)
                 }
             }
         }
     }
 
-    private func key(_ symbol: String, _ label: String, repeats: Bool = false,
-                     action: @escaping () -> Void) -> some View {
+    private func back(_ size: CGFloat) -> some View {
+        Key(skin: model.skin, symbol: "arrow.uturn.backward", label: "Back", shape: Circle(),
+            width: size, height: size) { model.back() }
+    }
+
+    private func play(_ size: CGFloat) -> some View {
+        Key(skin: model.skin, symbol: "playpause.fill", label: "Play or pause", shape: Circle(),
+            width: size, height: size) { model.playPause() }
+    }
+
+    private func pad(_ size: CGFloat) -> some View {
+        ZStack {
+            Circle()
+                .fill(Color(hex: model.skin.control))
+                .overlay { Circle().strokeBorder(.white.opacity(0.2), lineWidth: 1) }
+                .shadow(color: .black.opacity(0.35), radius: 1, y: 2)
+            VStack(spacing: 0) {
+                arrow("chevron.up", "Up", size, repeats: true) { model.scroll(-1) }
+                HStack(spacing: 0) {
+                    arrow("backward.end.fill", "Previous track", size) { model.previous() }
+                    Button { model.select() } label: {
+                        Circle()
+                            .fill(LinearGradient(colors: [Color(hex: model.skin.bodyShade), Color(hex: model.skin.body)],
+                                                 startPoint: .top, endPoint: .bottom))
+                            .padding(size * 0.02)
+                            .frame(width: size * 0.34, height: size * 0.34)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Select")
+                    arrow("forward.end.fill", "Next track", size) { model.next() }
+                }
+                arrow("chevron.down", "Down", size, repeats: true) { model.scroll(1) }
+            }
+        }
+        .frame(width: size, height: size)
+    }
+
+    private func arrow(_ symbol: String, _ label: String, _ size: CGFloat, repeats: Bool = false,
+                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.title3.bold())
+                .font(.system(size: size * 0.11, weight: .bold))
                 .foregroundStyle(Color(hex: model.skin.controlText))
-                .frame(maxWidth: .infinity)
-                .frame(height: 54)
-                .background {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color(hex: model.skin.control))
-                        .shadow(color: .black.opacity(0.4), radius: 0, y: 4)
-                }
+                .frame(width: size * 0.33, height: size * 0.33)
+                .contentShape(Rectangle())
         }
         .buttonRepeatBehavior(repeats ? .enabled : .disabled)
         .accessibilityLabel(label)
+    }
+}
+
+/// The single button under a touchscreen.
+struct HomeButton: View {
+    let model: PlayerModel
+    let size: CGFloat
+
+    var body: some View {
+        Button { model.goHome() } label: {
+            Circle()
+                .fill(Color(hex: model.skin.control))
+                .overlay { Circle().strokeBorder(Color(hex: model.skin.controlText).opacity(0.5), lineWidth: 1.5) }
+                .overlay { Circle().fill(Color(hex: model.skin.controlText)).frame(width: size * 0.16, height: size * 0.16) }
+                .frame(width: size, height: size)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Home")
     }
 }

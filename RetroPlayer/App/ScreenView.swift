@@ -3,9 +3,14 @@ import SwiftUI
 /// What the device's display shows: a menu or Now Playing.
 struct ScreenView: View {
     let model: PlayerModel
+    let size: CGSize
 
-    private var text: Color { Color(hex: model.skin.screenText) }
-    private var design: Font.Design { model.skin.monochrome ? .monospaced : .default }
+    /// Too short for artwork and full-height rows.
+    private var isSmall: Bool { size.height < 185 }
+    private var isTouch: Bool { model.skin.shape.controls == .touch }
+
+    private var text: Color { Color(hex: model.skin.display.text) }
+    private var design: Font.Design { model.skin.display.monochrome ? .monospaced : .default }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,26 +26,67 @@ struct ScreenView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
                     .padding(8)
-                    .foregroundStyle(Color(hex: model.skin.highlightText))
-                    .background(Color(hex: model.skin.highlight))
+                    .foregroundStyle(Color(hex: model.skin.display.highlightText))
+                    .background(Color(hex: model.skin.display.highlight))
             }
+            if isTouch, model.playback?.track != nil { transport }
         }
         .foregroundStyle(text)
-        .background(Color(hex: model.skin.screen))
+        .background(Color(hex: model.skin.display.back))
     }
 
-    private var titleBar: some View {
-        HStack {
-            Image(systemName: model.playback?.isPlaying == true ? "play.fill" : "pause.fill")
-                .opacity(model.playback?.track == nil ? 0 : 1)
-            Spacer()
-            Text(model.screen.title).lineLimit(1)
-            Spacer()
-            Image(systemName: "shuffle").opacity(model.playback?.shuffle == true ? 1 : 0)
+    @ViewBuilder private var titleBar: some View {
+        if isTouch {
+            Text(model.screen.title)
+                .lineLimit(1)
+                .font(.system(size: 18, weight: .bold))
+                .padding(.horizontal, 64)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .overlay(alignment: .leading) {
+                    if model.canGoBack {
+                        Button { model.back() } label: {
+                            Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold)).frame(width: 52, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Back")
+                    }
+                }
+                .background { LinearGradient(colors: [text.opacity(0.06), text.opacity(0.2)], startPoint: .top, endPoint: .bottom) }
+        } else {
+            HStack {
+                Image(systemName: model.playback?.isPlaying == true ? "play.fill" : "pause.fill")
+                    .opacity(model.playback?.track == nil ? 0 : 1)
+                Spacer()
+                Text(model.screen.title).lineLimit(1)
+                Spacer()
+                Image(systemName: "shuffle").opacity(model.playback?.shuffle == true ? 1 : 0)
+            }
+            .font(.system(size: isSmall ? 12 : 14, weight: .semibold, design: design))
+            .padding(.horizontal, 10)
+            .padding(.vertical, isSmall ? 4 : 7)
         }
-        .font(.system(size: 14, weight: .semibold, design: design))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+    }
+
+    /// On-screen playback buttons, for players without physical ones.
+    private var transport: some View {
+        HStack {
+            transportButton("backward.end.fill", "Previous track") { model.previous() }
+            transportButton(model.playback?.isPlaying == true ? "pause.fill" : "play.fill", "Play or pause") { model.playPause() }
+            transportButton("forward.end.fill", "Next track") { model.next() }
+        }
+        .frame(height: 54)
+        .background { LinearGradient(colors: [text.opacity(0.2), text.opacity(0.06)], startPoint: .top, endPoint: .bottom) }
+    }
+
+    private func transportButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 22)).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     // MARK: Menu
@@ -48,7 +94,8 @@ struct ScreenView: View {
     @ViewBuilder private var menu: some View {
         let screen = model.screen
         if let error = screen.error {
-            message("\(error)\nPress select to retry.")
+            message("\(error)\n\(isTouch ? "Tap" : "Press select") to retry.")
+                .onTapGesture { model.select() }
         } else if screen.rows.isEmpty {
             message(screen.isLoading ? "Loading…" : "Nothing here yet")
         } else {
@@ -56,9 +103,10 @@ struct ScreenView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(screen.rows.indices, id: \.self) { index in
-                            row(screen.rows[index], selected: index == screen.selection)
+                            row(screen.rows[index], selected: index == screen.selection && !isTouch)
                                 .id(index)
                                 .onTapGesture { model.select(row: index) }
+                                .onAppear { model.rowAppeared(index) }
                         }
                     }
                 }
@@ -80,8 +128,8 @@ struct ScreenView: View {
     private func row(_ row: PlayerModel.Row, selected: Bool) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.title).font(.system(size: 17, weight: .semibold, design: design))
-                if !row.detail.isEmpty {
+                Text(row.title).font(.system(size: isSmall ? 14 : 17, weight: .semibold, design: design))
+                if !row.detail.isEmpty, !isSmall {
                     Text(row.detail).font(.system(size: 12, design: design)).opacity(0.75)
                 }
             }
@@ -90,9 +138,9 @@ struct ScreenView: View {
             if row.opensScreen { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)) }
         }
         .padding(.horizontal, 12)
-        .frame(minHeight: 42)
-        .foregroundStyle(selected ? Color(hex: model.skin.highlightText) : text)
-        .background(selected ? Color(hex: model.skin.highlight) : Color.clear)
+        .frame(minHeight: isSmall ? 28 : isTouch ? 48 : 42)
+        .foregroundStyle(selected ? Color(hex: model.skin.display.highlightText) : text)
+        .background(selected ? Color(hex: model.skin.display.highlight) : Color.clear)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -102,39 +150,51 @@ struct ScreenView: View {
 
     @ViewBuilder private var nowPlaying: some View {
         if let playback = model.playback, let track = playback.track {
-            VStack(spacing: 14) {
-                HStack(spacing: 14) {
-                    artwork(track)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(track.title).font(.system(size: 18, weight: .bold, design: design)).lineLimit(3)
-                        Text(track.artist).font(.system(size: 14, design: design)).lineLimit(2)
-                        Text(track.album).font(.system(size: 13, design: design)).lineLimit(2).opacity(0.7)
+            VStack(spacing: isSmall ? 6 : 14) {
+                if isTouch {
+                    artwork(track, size: min(size.width * 0.72, size.height * 0.42))
+                    details(track).multilineTextAlignment(.center)
+                } else {
+                    HStack(spacing: 14) {
+                        if !isSmall { artwork(track, size: min(size.width * 0.36, size.height * 0.45)) }
+                        details(track)
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
                 }
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     progress(playback.progress(at: timeline.date), of: track.duration)
                 }
-                if let device = playback.deviceName {
-                    Text("On \(device)").font(.system(size: 11, design: design)).opacity(0.7)
+                if let device = playback.deviceName, !isSmall {
+                    Text("On \(device)").font(.system(size: 11, design: design)).opacity(0.7).lineLimit(1)
                 }
             }
-            .padding(14)
+            .padding(isSmall ? 8 : 14)
         } else {
             message("Nothing is playing")
         }
     }
 
-    private func artwork(_ track: Track) -> some View {
-        AsyncImage(url: track.artworkURL) { image in
+    private func details(_ track: Track) -> some View {
+        VStack(alignment: isTouch ? .center : .leading, spacing: isSmall ? 1 : 4) {
+            Text(track.title).font(.system(size: isSmall ? 14 : 17, weight: .bold, design: design)).lineLimit(isSmall ? 1 : 2)
+            Text(track.artist).font(.system(size: isSmall ? 12 : 14, design: design)).lineLimit(1)
+            Text(track.album).font(.system(size: isSmall ? 11 : 13, design: design)).lineLimit(1).opacity(0.75)
+        }
+    }
+
+    private func artwork(_ track: Track, size: CGFloat) -> some View {
+        let tint = model.skin.display.monochrome ? Color(hex: model.skin.display.back) : .white
+        return AsyncImage(url: track.artworkURL) { image in
             image.resizable().scaledToFit()
+                .grayscale(model.skin.display.monochrome ? 1 : 0)
+                .colorMultiply(tint)
         } placeholder: {
             ZStack {
                 Rectangle().fill(text.opacity(0.12))
-                Image(systemName: "music.note").font(.largeTitle)
+                Image(systemName: "music.note").font(.system(size: size * 0.35))
             }
         }
-        .frame(width: 120, height: 120)
+        .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 
@@ -144,11 +204,16 @@ struct ScreenView: View {
                 ZStack(alignment: .leading) {
                     Rectangle().fill(text.opacity(0.18))
                     Rectangle()
-                        .fill(Color(hex: model.skin.highlight))
+                        .fill(Color(hex: model.skin.display.highlight))
                         .frame(width: space.size.width * (duration > 0 ? elapsed / duration : 0))
                 }
             }
-            .frame(height: 9)
+            .frame(height: isSmall ? 6 : 9)
+            .contentShape(Rectangle().inset(by: -14))
+            .gesture(DragGesture(minimumDistance: 0).onChanged { touch in
+                guard isTouch else { return }
+                model.seek(to: duration * touch.location.x / max(size.width - 28, 1))
+            })
             HStack {
                 Text(clock(elapsed))
                 Spacer()

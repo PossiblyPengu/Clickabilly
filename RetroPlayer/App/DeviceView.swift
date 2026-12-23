@@ -1,50 +1,132 @@
 import SwiftUI
 
-extension Color {
-    init(hex: UInt32) {
-        self.init(red: Double(hex >> 16 & 0xFF) / 255,
-                  green: Double(hex >> 8 & 0xFF) / 255,
-                  blue: Double(hex & 0xFF) / 255)
-    }
-}
-
-/// The whole device: its body, screen and buttons, arranged to suit the skin.
+/// The player lying on its backdrop.
 struct DeviceView: View {
     let model: PlayerModel
 
     var body: some View {
         let skin = model.skin
         GeometryReader { space in
-            VStack(spacing: 0) {
-                ScreenView(model: model)
-                    .frame(height: space.size.height * (skin.layout == .wheel ? 0.46 : 0.38))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10)
-                            .strokeBorder(Color.black.opacity(0.65), lineWidth: 3)
-                    }
-                    .padding(.horizontal, skin.layout == .wheel ? 18 : 34)
-                    .padding(.top, 12)
-                Spacer(minLength: 16)
-                switch skin.layout {
-                case .wheel:
-                    WheelControl(model: model)
-                        .frame(maxWidth: 310, maxHeight: 310)
-                        .padding(.horizontal, 28)
-                case .brick:
-                    BrickControl(model: model)
-                        .padding(.horizontal, 34)
-                }
-                Spacer(minLength: 16)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            let fitted = skin.shape.size(width: space.size.width, height: space.size.height)
+            let size = CGSize(width: fitted.width, height: fitted.height)
+            player(skin, size: size)
+                .frame(width: size.width, height: size.height)
+                .background { CaseView(skin: skin, size: size) }
+                .position(x: space.size.width / 2, y: space.size.height / 2)
+                .id(skin.id)
+                .transition(.scale(scale: 0.92).combined(with: .opacity))
         }
-        .background {
-            LinearGradient(colors: [Color(hex: skin.body), Color(hex: skin.bodyShade)],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-        }
-        .animation(.easeInOut(duration: 0.25), value: skin)
+        .background { BackdropView(backdrop: skin.backdrop).ignoresSafeArea() }
+        .animation(.easeInOut(duration: 0.25), value: skin.id)
         .statusBarHidden()
+    }
+
+    @ViewBuilder private func player(_ skin: Skin, size: CGSize) -> some View {
+        if skin.shape.sideways {
+            HStack(spacing: 0) {
+                display(skin, size: size)
+                    .padding(.leading, size.width * 0.05)
+                Spacer(minLength: 0)
+                JoystickControl(model: model, width: size.width * 0.36)
+                Spacer(minLength: 0)
+            }
+        } else {
+            VStack(spacing: 0) {
+                display(skin, size: size)
+                    .padding(.top, size.width * skin.shape.topInset)
+                Spacer(minLength: 0)
+                controls(skin, size: size)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func display(_ skin: Skin, size: CGSize) -> some View {
+        let screen = CGSize(width: size.width * skin.shape.screenWidth, height: size.height * skin.shape.screenHeight)
+        let corner: CGFloat = skin.shape.controls == .touch ? 3 : 8
+        return ScreenView(model: model, size: screen)
+            .frame(width: screen.width, height: screen.height)
+            .clipShape(RoundedRectangle(cornerRadius: corner))
+            .overlay {
+                RoundedRectangle(cornerRadius: corner).strokeBorder(Color.black.opacity(0.7), lineWidth: 2)
+            }
+    }
+
+    @ViewBuilder private func controls(_ skin: Skin, size: CGSize) -> some View {
+        switch skin.shape.controls {
+        case .wheel:
+            // Leave room above and below, whatever the proportions.
+            let free = size.height * (1 - skin.shape.screenHeight) - size.width * skin.shape.topInset
+            WheelControl(model: model, size: min(size.width * 0.78, free * 0.88))
+        case .keysAndWheel:
+            KeysAndWheelControl(model: model, width: size.width)
+        case .pad:
+            PadControl(model: model, width: size.width)
+        case .strip:
+            StripControl(model: model, width: size.width * 0.8, height: size.height * 0.36)
+        case .brick:
+            BrickControl(model: model, height: size.height * 0.47)
+                .padding(.horizontal, size.width * 0.09)
+        case .joystick:
+            JoystickControl(model: model, width: size.width * (skin.shape.isRound ? 0.74 : 0.36), keysBeside: skin.shape.isRound)
+                .padding(.bottom, skin.shape.isRound ? size.height * 0.04 : 0)
+        case .touch:
+            HomeButton(model: model, size: size.width * 0.17)
+        }
+    }
+}
+
+/// The player's body: its shape, material and shadow.
+private struct CaseView: View {
+    let skin: Skin
+    let size: CGSize
+
+    var body: some View {
+        let outline = RoundedRectangle(cornerRadius: size.width * skin.shape.corner,
+                                       style: skin.shape.isRound ? .circular : .continuous)
+        outline
+            .fill(LinearGradient(colors: [Color(hex: skin.body), Color(hex: skin.bodyShade)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay { if skin.shape.showsDisc { disc } }
+            .overlay { sheen.clipShape(outline) }
+            .overlay {
+                outline.strokeBorder(LinearGradient(colors: [.white.opacity(0.65), .black.opacity(0.35)],
+                                                    startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
+            }
+            .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
+            .shadow(color: .black.opacity(0.4), radius: 22, y: 16)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var sheen: some View {
+        switch skin.finish {
+        case .matte:
+            Color.clear
+        case .gloss:
+            LinearGradient(stops: [.init(color: .white.opacity(0.28), location: 0),
+                                   .init(color: .white.opacity(0.06), location: 0.42),
+                                   .init(color: .clear, location: 0.421)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .metal:
+            LinearGradient(stops: [.init(color: .black.opacity(0.16), location: 0),
+                                   .init(color: .white.opacity(0.22), location: 0.12),
+                                   .init(color: .clear, location: 0.4),
+                                   .init(color: .white.opacity(0.12), location: 0.85),
+                                   .init(color: .black.opacity(0.18), location: 1)],
+                           startPoint: .leading, endPoint: .trailing)
+        }
+    }
+
+    /// The disc showing through the lid.
+    private var disc: some View {
+        ZStack {
+            Circle().fill(AngularGradient(colors: [.pink, .yellow, .mint, .cyan, .purple, .pink, .yellow, .mint, .cyan, .purple, .pink],
+                                          center: .center)).opacity(0.3)
+            ForEach(1..<6) { ring in
+                Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1).padding(Double(ring) * size.width * 0.03)
+            }
+            Circle().strokeBorder(.black.opacity(0.25), lineWidth: 2)
+        }
+        .padding(size.width * 0.035)
     }
 }

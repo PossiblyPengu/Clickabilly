@@ -57,6 +57,7 @@ final class PlayerModel {
     @ObservationIgnored private var isSigningIn = false
 
     var screen: Screen { stack[stack.count - 1] }
+    var canGoBack: Bool { stack.count > 1 }
 
     init(service: MusicService?, skinID: String?, host: Host) {
         self.service = service
@@ -76,7 +77,12 @@ final class PlayerModel {
         guard target != stack[top].selection else { return }
         stack[top].selection = target
         ticks += 1
-        if stack[top].nextOffset != nil, target >= stack[top].rows.count - 15 { loadMore(screen.id) }
+        rowAppeared(target)
+    }
+
+    /// Fetches the next page when the end of the list is getting close.
+    func rowAppeared(_ row: Int) {
+        if screen.nextOffset != nil, row >= screen.rows.count - 15 { loadMore(screen.id) }
     }
 
     func select() {
@@ -113,6 +119,20 @@ final class PlayerModel {
 
     func next() { command { try await $0.next() } }
     func previous() { command { try await $0.previous() } }
+
+    /// Moves the position at once, then tells the service when the finger or wheel stops.
+    func seek(to position: TimeInterval) {
+        guard let track = playback?.track, service != nil else { return }
+        let target = min(max(position, 0), max(track.duration - 1, 0))
+        rebase { $0.progress = target }
+        commandCount += 1
+        seekTask?.cancel()
+        seekTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            command { try await $0.seek(to: target) }
+        }
+    }
 
     // MARK: Playback updates
 
@@ -266,19 +286,10 @@ final class PlayerModel {
         if current == commandCount { await refresh() }
     }
 
-    /// Moves the position while the wheel turns, then sends one seek when it stops.
     private func scrub(_ steps: Int) {
-        guard let state = playback, let track = state.track, service != nil else { return }
-        let target = min(max(state.progress(at: Date()) + Double(steps) * 5, 0), max(track.duration - 1, 0))
-        rebase { $0.progress = target }
+        guard let state = playback, state.track != nil else { return }
+        seek(to: state.progress(at: Date()) + Double(steps) * 5)
         ticks += 1
-        commandCount += 1
-        seekTask?.cancel()
-        seekTask = Task {
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            command { try await $0.seek(to: target) }
-        }
     }
 
     private func rebase(_ change: (inout PlaybackState) -> Void) {

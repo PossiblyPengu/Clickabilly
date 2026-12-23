@@ -248,7 +248,59 @@ final class PlayerModelTests: XCTestCase {
     func testSkins() {
         let m = model(nil)
         m.scroll(2); m.select()
-        m.scroll(2); m.select()
+        XCTAssertEqual(m.screen.rows.count, Skin.all.count)
+        m.scroll(Skin.all.firstIndex { $0.id == "brick" }!); m.select()
         XCTAssertEqual(m.skin.id, "brick")
+    }
+
+    func testTouchScrollingLoadsMore() async {
+        let m = model(SleepySpotify())
+        m.scroll(2); m.select()
+        await wait("first page") { m.screen.rows.count == 50 }
+        m.rowAppeared(10)
+        XCTAssertFalse(m.screen.isLoading)
+        m.rowAppeared(45)
+        await wait("second page") { m.screen.rows.count == 100 }
+    }
+}
+
+final class SkinTests: XCTestCase {
+    func testIDsAreUnique() {
+        XCTAssertEqual(Set(Skin.all.map(\.id)).count, Skin.all.count)
+        XCTAssertEqual(Set(Skin.all.map(\.name)).count, Skin.all.count)
+    }
+
+    func testEveryPlayerFitsSmallAndLargePhones() {
+        for (width, height) in [(320.0, 548.0), (375, 647), (440, 860)] {
+            for skin in Skin.all {
+                let size = skin.shape.size(width: width, height: height)
+                XCTAssertLessThan(size.width, width, skin.id)
+                XCTAssertLessThan(size.height, height, skin.id)
+            }
+        }
+    }
+
+    func testTextIsReadable() {
+        func luminance(_ hex: UInt32) -> Double {
+            let parts = [16, 8, 0].map { shift -> Double in
+                let value = Double(hex >> UInt32(shift) & 0xFF) / 255
+                return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+        }
+        func contrast(_ a: UInt32, _ b: UInt32) -> Double {
+            let pair = [luminance(a), luminance(b)].sorted()
+            return (pair[1] + 0.05) / (pair[0] + 0.05)
+        }
+        for skin in Skin.all {
+            XCTAssertGreaterThan(contrast(skin.display.text, skin.display.back), 4.5, skin.id)
+            XCTAssertGreaterThan(contrast(skin.display.highlightText, skin.display.highlight), 4.5, skin.id)
+            XCTAssertGreaterThan(contrast(skin.controlText, skin.control), 3, skin.id)
+        }
+    }
+
+    func testSlideTracker() {
+        var slide = SlideTracker()
+        XCTAssertEqual([10, 23, 50, 21, -30].map { slide.move(distance: $0) }, [0, 1, 1, -2, -1])
     }
 }

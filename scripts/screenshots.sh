@@ -1,0 +1,19 @@
+#!/bin/bash
+# Photographs every skin in the Simulator. Usage: scripts/screenshots.sh OUTPUT_FOLDER
+set -euo pipefail
+out="$1"; mkdir -p "$out"
+build=$(mktemp -d)
+xcodebuild build -quiet -project RetroPlayer.xcodeproj -target RetroPlayer -configuration Debug \
+  -sdk iphonesimulator ARCHS="$(uname -m)" SYMROOT="$build" CODE_SIGNING_ALLOWED=NO
+phone=$(xcrun simctl list devices available | grep -E '^ +iPhone' | head -1 | grep -oE '[0-9A-F-]{36}')
+xcrun simctl bootstatus "$phone" -b >/dev/null
+xcrun simctl install "$phone" "$build/Debug-iphonesimulator/RetroPlayer.app"
+for skin in $(grep -oE 'Skin\(id: "[a-z]+"' RetroPlayer/Core/Skin.swift | cut -d'"' -f2); do
+  for screen in list playing; do
+    xcrun simctl launch --terminate-running-process "$phone" com.example.RetroPlayer \
+      -skin "$skin" -screenshot "$screen" >/dev/null
+    sleep 2
+    xcrun simctl io "$phone" screenshot "$out/$skin-$screen.png" >/dev/null 2>&1
+  done
+done
+sips --resampleWidth 500 "$out"/*.png >/dev/null

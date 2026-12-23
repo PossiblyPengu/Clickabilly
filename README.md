@@ -34,18 +34,23 @@ you would then have to sign in to Spotify each time the app starts.
 
 ## Controls
 
-| | Wheel skins | Brick skin |
-| - | - | - |
-| Scroll, or seek in Now Playing | circle the wheel | up / down |
-| Select | middle button | middle button |
-| Back | MENU | back arrow |
-| Play, next, previous | edges of the wheel | labelled keys |
+Change players under **Settings > Skins**. Every player can do the same things:
+
+| | Scroll, or seek in Now Playing | Select | Back |
+| - | - | - | - |
+| Wheel | circle the wheel | middle button | MENU, or the list key |
+| Touch pad | slide on the pad | tap the middle | back arrow |
+| Touch strip | slide on the strip | tap the strip | back arrow |
+| Keys or joystick | up / down | middle button | back arrow |
+| Touchscreen | swipe the list, drag the bar | tap | arrow at the top |
 
 ## Layout
 
 - `RetroPlayer/Core`: menus, playback, Spotify. No UI, so `swift test` covers it.
 - `RetroPlayer/App`: SwiftUI views, sign-in, keychain.
-- New colours: add an entry in `Core/Skin.swift`. New shapes: also add a layout in `App/DeviceView.swift`.
+- New skin: add an entry in `Core/Skin.swift`. It lists the shapes, finishes, displays and backdrops to pick from.
+- New kind of control: add it to `App/Controls.swift` and `App/DeviceView.swift`.
+- `scripts/screenshots.sh` photographs every skin in the Simulator. The **Screenshots** workflow runs it.
 - New streaming service: implement `MusicService`.
 
 ## Limits
