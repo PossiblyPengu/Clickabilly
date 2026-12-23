@@ -77,7 +77,7 @@ struct DeviceView: View {
             BrickControl(model: model, height: size.height * 0.47)
                 .padding(.horizontal, size.width * 0.09)
         case .joystick:
-            JoystickControl(model: model, width: size.width * (skin.shape.isRound ? 0.74 : 0.36), keysBeside: skin.shape.isRound)
+            JoystickControl(model: model, width: size.width * (skin.shape.isRound ? 0.74 : 0.66), keysBeside: skin.shape.isRound)
                 .padding(.bottom, skin.shape.isRound ? size.height * 0.04 : 0)
         case .touch:
             HomeButton(model: model, size: size.width * 0.17)

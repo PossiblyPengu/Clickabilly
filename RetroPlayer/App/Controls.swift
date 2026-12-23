@@ -14,6 +14,7 @@ struct WheelControl: View {
             Circle()
                 .fill(Color(hex: skin.control))
                 .overlay { Circle().strokeBorder(.black.opacity(0.18), lineWidth: 1) }
+                .overlay { GlowRing(color: skin.glow) }
                 .overlay { if showsLabels { labels } }
                 .contentShape(Circle())
                 .gesture(ring)
@@ -76,6 +77,19 @@ struct WheelControl: View {
             y < 0 ? model.back() : model.playPause()
         } else {
             x < 0 ? model.previous() : model.next()
+        }
+    }
+}
+
+/// A backlit edge, on players that have one.
+private struct GlowRing: View {
+    let color: UInt32?
+
+    var body: some View {
+        if let color {
+            Circle()
+                .strokeBorder(Color(hex: color), lineWidth: 3)
+                .shadow(color: Color(hex: color), radius: 7)
         }
     }
 }
@@ -371,6 +385,7 @@ struct JoystickControl: View {
             Circle()
                 .fill(Color(hex: model.skin.control))
                 .overlay { Circle().strokeBorder(.white.opacity(0.2), lineWidth: 1) }
+                .overlay { GlowRing(color: model.skin.glow) }
                 .shadow(color: .black.opacity(0.35), radius: 1, y: 2)
             VStack(spacing: 0) {
                 arrow("chevron.up", "Up", size, repeats: true) { model.scroll(-1) }

@@ -55,6 +55,10 @@ struct Skin: Equatable, Identifiable, Sendable {
         static let strip = Shape(controls: .strip, aspect: 0.6, scale: 0.86, corner: 0.09, screenWidth: 0.82, screenHeight: 0.44, topInset: 0.09)
         static let brick = Shape(controls: .brick, aspect: 0.64, scale: 0.86, corner: 0.09, screenWidth: 0.82, screenHeight: 0.36, topInset: 0.09)
         static let stick = Shape(controls: .joystick, aspect: 1.95, scale: 0.96, corner: 0.12, screenWidth: 0.5, screenHeight: 0.74, sideways: true)
+        static let halo = Shape(controls: .wheel, aspect: 0.52, scale: 0.8, corner: 0.13, screenWidth: 0.74, screenHeight: 0.43, topInset: 0.1)
+        static let card = Shape(controls: .wheel, aspect: 0.62, scale: 0.84, corner: 0.06, screenWidth: 0.8, screenHeight: 0.41, topInset: 0.08)
+        static let clip = Shape(controls: .joystick, aspect: 0.66, scale: 0.76, corner: 0.09, screenWidth: 0.78, screenHeight: 0.31, topInset: 0.1)
+        static let tablet = Shape(controls: .joystick, aspect: 1.68, scale: 0.9, corner: 0.07, screenWidth: 0.52, screenHeight: 0.74, sideways: true)
         static let round = Shape(controls: .joystick, aspect: 1, scale: 0.96, corner: 0.5, screenWidth: 0.6, screenHeight: 0.36, topInset: 0.12)
         static let disc = Shape(controls: .joystick, aspect: 1, scale: 1, corner: 0.5, screenWidth: 0.6, screenHeight: 0.36, topInset: 0.12, showsDisc: true)
         static let touch = Shape(controls: .touch, aspect: 0.53, scale: 0.92, corner: 0.14, screenWidth: 0.88, screenHeight: 0.75, topInset: 0.17)
@@ -79,6 +83,7 @@ struct Skin: Equatable, Identifiable, Sendable {
 
         static let day = Display(back: 0xFAFBFC, text: 0x15171A, highlight: 0x2468B4, highlightText: 0xFFFFFF)
         static let night = Display(back: 0x0B0C0F, text: 0xEDEFF3, highlight: 0xE2703A, highlightText: 0x14100D)
+        static let azure = Display(back: 0x081A33, text: 0xEAF3FF, highlight: 0x66B8FF, highlightText: 0x06152B)
         static let green = lcd(0xA9B889, 0x1E2616)
         static let paper = lcd(0xC9CDC4, 0x22262A)
         static let ice = lcd(0x9CCBE8, 0x0D2436)
@@ -100,6 +105,8 @@ struct Skin: Equatable, Identifiable, Sendable {
     var controlText: UInt32
     var display: Display
     var backdrop: Backdrop
+    /// Lights up the edge of the wheel or direction pad.
+    var glow: UInt32?
 
     static let all: [Skin] = [
         // Scroll wheels
@@ -166,6 +173,19 @@ struct Skin: Equatable, Identifiable, Sendable {
         Skin(id: "trail", name: "Trail", shape: .brick, finish: .matte, body: 0xF0B429, bodyShade: 0xC98A12,
              control: 0x2A2B2E, controlText: 0xF8D77E, display: .paper,
              backdrop: .init(pattern: .stripes, top: 0x46594A, bottom: 0x2E3D32)),
+        // Flash-memory players
+        Skin(id: "halo", name: "Halo", shape: .halo, finish: .gloss, body: 0x26282C, bodyShade: 0x0C0D0F,
+             control: 0x191B1F, controlText: 0xD5DAE2, display: .azure,
+             backdrop: .init(pattern: .stripes, top: 0xAEB6C1, bottom: 0x7F8996), glow: 0x3FA9FF),
+        Skin(id: "beacon", name: "Beacon", shape: .card, finish: .metal, body: 0x4A2A33, bodyShade: 0x230F15,
+             control: 0x1A1114, controlText: 0xF1DDE2, display: .azure,
+             backdrop: .init(pattern: .dots, top: 0x6C8A94, bottom: 0x45616B), glow: 0x5BC0FF),
+        Skin(id: "snippet", name: "Snippet", shape: .clip, finish: .matte, body: 0x2B2C2F, bodyShade: 0x141517,
+             control: 0x3A3C41, controlText: 0xE4E7EB, display: .blue,
+             backdrop: .init(pattern: .rays, top: 0xE7B84B, bottom: 0xC98F24), glow: 0x3FA9FF),
+        Skin(id: "dash", name: "Dash", shape: .tablet, finish: .gloss, body: 0x303338, bodyShade: 0x111215,
+             control: 0xC3C8CF, controlText: 0x2A2D33, display: .azure,
+             backdrop: .init(pattern: .wood, top: 0x9A6A42, bottom: 0x684224)),
         // Pocket sticks
         Skin(id: "flint", name: "Flint", shape: .stick, finish: .metal, body: 0xB9BEC5, bodyShade: 0x878D96,
              control: 0x2A2D33, controlText: 0xE8EBEF, display: .blue,
