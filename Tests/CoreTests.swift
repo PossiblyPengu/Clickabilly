@@ -315,10 +315,14 @@ final class SkinTests: XCTestCase {
             case .touch: .touch
             case .brick: .keys
             case .joystick, .keypad:
-                skin.shape.sideways ? .wide : skin.shape.corner == 0.5 || skin.shape.outline != .rounded ? .round : .keys
+                skin.shape.corner == 0.5 || skin.shape.outline != .rounded ? .round : skin.shape.sideways ? .wide : .keys
             }
             XCTAssertEqual(skin.style, expected, skin.name)
         }
+    }
+
+    func testEverySkinNamesARealPlayer() {
+        for skin in Skin.all { XCTAssertFalse(skin.basis.isEmpty, skin.id) }
     }
 
     func testEveryStyleHasSkins() {

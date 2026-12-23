@@ -203,10 +203,10 @@ struct PadControl: View {
     private var pad: some View {
         let size = width * 0.44
         let text = Color(hex: model.skin.controlText)
-        return RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        return RoundedRectangle(cornerRadius: size * (model.skin.shape.roundPad ? 0.5 : 0.3), style: model.skin.shape.roundPad ? .circular : .continuous)
             .fill(Color(hex: model.skin.control))
             .overlay {
-                RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+                RoundedRectangle(cornerRadius: size * (model.skin.shape.roundPad ? 0.5 : 0.3), style: model.skin.shape.roundPad ? .circular : .continuous)
                     .strokeBorder(text.opacity(0.35), lineWidth: 1.5)
             }
             .overlay {

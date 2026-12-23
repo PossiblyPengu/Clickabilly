@@ -20,8 +20,6 @@ struct CaseOutline: InsettableShape {
         switch kind {
         case .rounded:
             return Path(roundedRect: box, cornerRadius: radius, style: corner >= 0.5 ? .circular : .continuous)
-        case .ellipse:
-            return Path(ellipseIn: box)
         case .egg:
             var path = Path()
             path.move(to: point(0.5, 0))
@@ -31,9 +29,15 @@ struct CaseOutline: InsettableShape {
             path.addCurve(to: point(0.5, 0), control1: point(0, 0.34), control2: point(0.23, 0))
             path.closeSubpath()
             return path
-        case .hexagon:
+        case .bean:
             var path = Path()
-            path.addLines([point(0.1, 0), point(0.9, 0), point(1, 0.5), point(0.9, 1), point(0.1, 1), point(0, 0.5)])
+            path.move(to: point(0.5, 0.08))
+            path.addCurve(to: point(0.79, 0), control1: point(0.6, 0.08), control2: point(0.68, 0))
+            path.addCurve(to: point(1, 0.5), control1: point(0.92, 0), control2: point(1, 0.2))
+            path.addCurve(to: point(0.5, 1), control1: point(1, 0.85), control2: point(0.78, 1))
+            path.addCurve(to: point(0, 0.5), control1: point(0.22, 1), control2: point(0, 0.85))
+            path.addCurve(to: point(0.21, 0), control1: point(0, 0.2), control2: point(0.08, 0))
+            path.addCurve(to: point(0.5, 0.08), control1: point(0.32, 0), control2: point(0.4, 0.08))
             path.closeSubpath()
             return path
         }
@@ -51,7 +55,7 @@ struct ExtraView: View {
 
     var body: some View {
         switch extra {
-        case .disc, .caps, .cube:
+        case .disc, .caps, .ridge:
             EmptyView() // Part of the case itself.
         case .plug:
             RoundedRectangle(cornerRadius: 3)
@@ -92,27 +96,16 @@ struct ExtraView: View {
                 }
                 .frame(width: size.width * 0.66, height: 2440)
                 .position(x: size.width / 2, y: size.height / 2)
-        case .ears:
-            ForEach([false, true], id: \.self) { isRight in
-                ZStack {
-                    ear(scale: 1).fill(light)
-                    ear(scale: 1).stroke(light, style: StrokeStyle(lineWidth: 16, lineJoin: .round))
-                    ear(scale: 0.5).fill(Color(hex: 0xF7C3B0))
-                }
-                .scaleEffect(x: isRight ? -1 : 1)
+        case .bumpers:
+            // Rubber corners, wrapped round the case.
+            ForEach(0..<4) { corner in
+                RoundedRectangle(cornerRadius: size.width * 0.09)
+                    .fill(LinearGradient(colors: [Color(hex: skin.control), Color(hex: skin.control).shaded(0.6)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: size.width * 0.26, height: size.width * 0.3)
+                    .position(x: corner.isMultiple(of: 2) ? size.width * 0.105 : size.width * 0.895,
+                              y: corner < 2 ? size.width * 0.125 : size.height - size.width * 0.125)
             }
         }
-    }
-
-    /// The left ear; the right one is its mirror image.
-    private func ear(scale: CGFloat) -> Path {
-        let middle = CGPoint(x: 0.21, y: 0.06)
-        let corners = [CGPoint(x: 0.07, y: 0.3), CGPoint(x: 0.1, y: -0.08), CGPoint(x: 0.42, y: 0.05)]
-        var path = Path()
-        path.addLines(corners.map {
-            CGPoint(x: size.width * (middle.x + ($0.x - middle.x) * scale), y: size.width * (middle.y + ($0.y - middle.y) * scale))
-        })
-        path.closeSubpath()
-        return path
     }
 }

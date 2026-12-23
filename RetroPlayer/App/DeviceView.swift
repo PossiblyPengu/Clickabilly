@@ -125,7 +125,7 @@ private struct CaseView: View {
         outline
             .fill(LinearGradient(colors: [Color(hex: skin.body), Color(hex: skin.bodyShade)],
                                  startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay { if skin.shape.extra == .disc { disc } else if skin.shape.extra == .caps, !fills { caps.clipShape(outline) } }
+            .overlay { if skin.shape.extra == .disc { disc } else if skin.shape.extra == .caps, !fills { caps.clipShape(outline) } else if skin.shape.extra == .ridge { ridge.clipShape(outline) } }
             .overlay { sheen.clipShape(outline) }
             .overlay { if !fills { bevel(outline) } }
             .background { if !fills { shadows(outline) } }
@@ -141,6 +141,8 @@ private struct CaseView: View {
 
     /// Edges that curve away from the eye: lit towards the lamp at the top left, dark on the other side.
     private func bevel(_ outline: CaseOutline) -> some View {
+        // A back in another colour shows as a wider rim.
+        let rim: CGFloat = skin.edge == nil ? 1.5 : 3.5
         let roll = size.width * min(0.02 + skin.shape.depth * 0.45, 0.1)
         return ZStack {
             outline.strokeBorder(.black.opacity(0.22), lineWidth: roll * 0.6).blur(radius: roll * 0.4)
@@ -151,8 +153,8 @@ private struct CaseView: View {
                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: roll)
                 .blur(radius: roll * 0.45)
             // The rim, then a glint where the front starts to curve.
-            outline.strokeBorder(Color(hex: skin.edge ?? skin.bodyShade).shaded(0.8), lineWidth: 1.5)
-            outline.inset(by: 1.5)
+            outline.strokeBorder(Color(hex: skin.edge ?? skin.bodyShade).shaded(0.9), lineWidth: rim)
+            outline.inset(by: rim)
                 .strokeBorder(LinearGradient(colors: [.white.opacity(0.8), .white.opacity(0.05), .white.opacity(0.2)],
                                              startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
         }
@@ -186,6 +188,13 @@ private struct CaseView: View {
                                    .init(color: .black.opacity(0.18), location: 1)],
                            startPoint: .leading, endPoint: .trailing)
         }
+    }
+
+    /// Two sloping faces that meet along the middle.
+    private var ridge: some View {
+        LinearGradient(stops: [.init(color: .white.opacity(0.35), location: 0), .init(color: .white.opacity(0.12), location: 0.495),
+                               .init(color: .white.opacity(0.7), location: 0.5), .init(color: .black.opacity(0.1), location: 0.505),
+                               .init(color: .black.opacity(0.32), location: 1)], startPoint: .top, endPoint: .bottom)
     }
 
     /// Coloured ends of a shaker.

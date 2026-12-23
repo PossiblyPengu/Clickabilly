@@ -248,7 +248,7 @@ final class PlayerModel {
                 Row(title: $0.rawValue, detail: "\($0.skins.count) players", action: .style($0), opensScreen: true)
             }, selection: styles.firstIndex(of: skin.style) ?? 0))
         case .style(let style):
-            stack.append(Screen(title: style.rawValue, rows: style.skins.map { Row(title: $0.name, action: .skin($0.id)) },
+            stack.append(Screen(title: style.rawValue, rows: style.skins.map { Row(title: $0.name, detail: $0.basis, action: .skin($0.id)) },
                                 selection: style.skins.firstIndex(of: skin) ?? 0))
         case .skin(let id):
             skin = Skin.all.first { $0.id == id } ?? skin
