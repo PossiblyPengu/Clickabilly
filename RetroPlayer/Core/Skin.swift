@@ -60,7 +60,7 @@ struct Skin: Equatable, Identifiable, Sendable {
         var keysBeside = false
         var outline = Outline.rounded
         var extra: Extra?
-        /// How thick the case is.
+        /// How thick the case is, which decides how round its edges look and how far its shadow falls.
         var depth = 0.06
 
         var isRound: Bool { corner == 0.5 && aspect == 1 }
@@ -72,8 +72,7 @@ struct Skin: Equatable, Identifiable, Sendable {
 
         /// The largest size that keeps the proportions and leaves some backdrop showing.
         func size(width: Double, height: Double) -> (width: Double, height: Double) {
-            // The near end looks bigger on a tilted table, so allow for that.
-            let fitted = min(width * scale * 0.95, width * 0.9, height * 0.92 * aspect)
+            let fitted = min(width * scale, width - 24, (height - 24) * aspect)
             return (max(fitted, 0), max(fitted, 0) / aspect)
         }
 
@@ -152,7 +151,7 @@ struct Skin: Equatable, Identifiable, Sendable {
     var backdrop: Backdrop
     /// Lights up the edge of the wheel or direction pad.
     var glow: UInt32?
-    /// Colour of the sides, where they differ from the front.
+    /// Colour of the rim, where it differs from the front.
     var edge: UInt32?
 
     static let all: [Skin] = [

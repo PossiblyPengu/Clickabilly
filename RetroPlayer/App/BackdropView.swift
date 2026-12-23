@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The table top, seen square on. TableTilt puts it in perspective.
+/// The table top, seen from straight above.
 struct BackdropView: View {
     let backdrop: Skin.Backdrop
 
@@ -11,7 +11,7 @@ struct BackdropView: View {
             .overlay {
                 // A lamp up and to the left.
                 RadialGradient(colors: [.white.opacity(0.2), .clear, .black.opacity(0.4)],
-                               center: UnitPoint(x: 0.42, y: 0.4), startRadius: 40, endRadius: 820)
+                               center: UnitPoint(x: 0.25, y: 0.2), startRadius: 20, endRadius: 760)
             }
             .accessibilityHidden(true)
     }
@@ -27,7 +27,7 @@ struct BackdropView: View {
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
                 return Double(seed >> 40) / Double(1 << 24)
             }
-            for fibre in 0..<5000 {
+            for fibre in 0..<2500 {
                 let spot = CGRect(x: random() * size.width, y: random() * size.height, width: 2.5, height: 1.2)
                 context.fill(Path(ellipseIn: spot), with: fibre.isMultiple(of: 2) ? light : dark)
             }

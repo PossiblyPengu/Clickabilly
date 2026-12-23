@@ -1,5 +1,22 @@
 import SwiftUI
 
+/// The soft edge of something that stands up from the case, lit from the top left.
+struct RaisedEdge<Outline: InsettableShape>: View {
+    let shape: Outline
+    let width: CGFloat
+
+    var body: some View {
+        ZStack {
+            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.6), .clear, .black.opacity(0.45)],
+                                              startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: width)
+                .blur(radius: width * 0.45)
+            shape.strokeBorder(.black.opacity(0.3), lineWidth: 0.75)
+        }
+        .clipShape(shape)
+        .allowsHitTesting(false)
+    }
+}
+
 /// Moves and clicks like a physical button: once going down and again coming up.
 struct HardwareButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -128,14 +145,10 @@ private struct Key<Outline: InsettableShape>: View {
                 .frame(maxWidth: width == nil ? .infinity : nil)
                 .frame(width: width, height: height)
                 .background {
-                    shape.fill(.black.opacity(0.45)).offset(y: height * 0.09).blur(radius: 1.5)
-                    shape.fill(Color(hex: skin.control).shaded(0.6)).offset(y: height * 0.06)
+                    shape.fill(.black.opacity(0.5)).blur(radius: 2).offset(x: 1.5, y: 2)
                     shape.fill(Color(hex: skin.control))
                 }
-                .overlay {
-                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .black.opacity(0.2)],
-                                                      startPoint: .top, endPoint: .bottom), lineWidth: 1)
-                }
+                .overlay { RaisedEdge(shape: shape, width: height * 0.12) }
                 .contentShape(shape)
         }
         .buttonStyle(HardwareButtonStyle())
@@ -406,11 +419,10 @@ struct JoystickControl: View {
         ZStack {
             let base = RoundedRectangle(cornerRadius: isSquare ? size * 0.16 : size / 2, style: .circular)
             base.fill(Color(hex: model.skin.control))
-                .overlay { base.strokeBorder(.white.opacity(0.2), lineWidth: 1) }
+                .overlay { RaisedEdge(shape: base, width: size * 0.06) }
                 .overlay { if !isSquare { GlowRing(color: model.skin.glow) } }
                 .background {
-                    base.fill(.black.opacity(0.45)).offset(y: size * 0.05).blur(radius: 2)
-                    base.fill(Color(hex: model.skin.control).shaded(0.6)).offset(y: size * 0.03)
+                    base.fill(.black.opacity(0.5)).blur(radius: 3).offset(x: 2, y: 3)
                 }
             VStack(spacing: 0) {
                 arrow("chevron.up", "Up", size, repeats: true) { model.scroll(-1) }
