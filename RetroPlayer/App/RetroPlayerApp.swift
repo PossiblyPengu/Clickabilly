@@ -40,6 +40,7 @@ struct RetroPlayerApp: App {
             skinID: UserDefaults.standard.string(forKey: "skin"),
             fullScreen: UserDefaults.standard.bool(forKey: "fullScreen"),
             haptics: UserDefaults.standard.string(forKey: "haptics").flatMap(PlayerModel.HapticStrength.init) ?? .strong,
+            stayAwake: UserDefaults.standard.bool(forKey: "stayAwake"),
             host: .init(
                 signIn: { try await login.signIn() },
                 signOut: { await login.signOut() },
@@ -49,6 +50,10 @@ struct RetroPlayerApp: App {
                 saveHaptics: {
                     UserDefaults.standard.set($0.rawValue, forKey: "haptics")
                     Haptics.shared.strength = $0
+                },
+                saveStayAwake: {
+                    UserDefaults.standard.set($0, forKey: "stayAwake")
+                    UIApplication.shared.isIdleTimerDisabled = $0
                 },
                 feel: { Haptics.shared.play($0) },
                 phoneVolume: { Self.isScreenshot ? 0.6 : PhoneVolume.shared.level },
@@ -92,6 +97,7 @@ struct RetroPlayerApp: App {
                 .onChange(of: model.skin.shape.sideways) { _, sideways in AppDelegate.turn(sideways: sideways) }
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
+                    UIApplication.shared.isIdleTimerDisabled = model.staysAwake
                     Haptics.shared.strength = model.haptics
                     Haptics.shared.start()
                     PhoneVolume.shared.start { model.phoneVolumeChanged(to: $0) }

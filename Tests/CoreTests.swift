@@ -234,6 +234,7 @@ actor LaggySpotify: MusicService {
 final class PlayerModelTests: XCTestCase {
     var opened = 0
     var savedFullScreen: Bool?
+    var savedStayAwake: Bool?
     var felt: [PlayerModel.Feel] = []
     var phoneVolume = 0.5
     var savedSkin: String?
@@ -241,7 +242,7 @@ final class PlayerModelTests: XCTestCase {
     func model(_ service: MusicService?) -> PlayerModel {
         PlayerModel(service: service, skinID: nil, host: .init(
             signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { self.savedSkin = $0 }, saveFullScreen: { self.savedFullScreen = $0 },
-            saveHaptics: { _ in }, feel: { self.felt.append($0) },
+            saveHaptics: { _ in }, saveStayAwake: { self.savedStayAwake = $0 }, feel: { self.felt.append($0) },
             phoneVolume: { self.phoneVolume }, setPhoneVolume: { self.phoneVolume = $0; return true }))
     }
 
@@ -416,6 +417,18 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(felt, [.edge])
         m.scroll(1); m.scroll(-1); m.scroll(-1)
         XCTAssertEqual(felt, [.edge, .step, .step, .edge])
+    }
+
+    func testStayAwake() {
+        let m = model(SleepySpotify())
+        XCTAssertFalse(m.staysAwake)
+        m.scroll(5); m.select()
+        m.scroll(4); m.select()
+        XCTAssertEqual(m.screen.rows[4].title, "Stay Awake: On")
+        XCTAssertEqual(savedStayAwake, true)
+        m.select()
+        XCTAssertEqual(m.screen.rows[4].title, "Stay Awake: Off")
+        XCTAssertEqual(savedStayAwake, false)
     }
 
     func testHapticStrengthCycles() {

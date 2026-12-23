@@ -10,7 +10,7 @@ final class PlayerModel {
 
     enum Action: Equatable {
         case open(String, Source)
-        case nowPlaying, settings, skins, fullScreen, haptics, shuffle, signIn, demo, signOut, openSpotify
+        case nowPlaying, settings, skins, fullScreen, haptics, stayAwake, shuffle, signIn, demo, signOut, openSpotify
         case style(Skin.Style)
         case skin(String)
         /// Repaints the player in use.
@@ -60,6 +60,7 @@ final class PlayerModel {
         var saveSkin: @MainActor (String) -> Void
         var saveFullScreen: @MainActor (Bool) -> Void
         var saveHaptics: @MainActor (HapticStrength) -> Void
+        var saveStayAwake: @MainActor (Bool) -> Void
         var feel: @MainActor (Feel) -> Void
         /// The phone's own volume, from 0 to 1.
         var phoneVolume: @MainActor () -> Double
@@ -74,6 +75,8 @@ final class PlayerModel {
     private(set) var wantsFullScreen: Bool
     private(set) var notice: String?
     private(set) var haptics: HapticStrength
+    /// Stops the phone from locking itself while the app is in front.
+    private(set) var staysAwake: Bool
     /// The volume to show, for a moment after it changes.
     private(set) var shownVolume: Double?
     /// In Now Playing, whether scrolling moves through the song and not the volume.
@@ -110,11 +113,12 @@ final class PlayerModel {
     var canGoBack: Bool { stack.count > 1 }
 
     init(service: MusicService?, skinID: String?, fullScreen: Bool = false,
-         haptics: HapticStrength = .strong, host: Host) {
+         haptics: HapticStrength = .strong, stayAwake: Bool = false, host: Host) {
         self.service = service
         self.host = host
         wantsFullScreen = fullScreen
         self.haptics = haptics
+        staysAwake = stayAwake
         skin = skinID.flatMap(Skin.find) ?? Skin.all[0]
         stack = [home()]
     }
@@ -452,6 +456,7 @@ final class PlayerModel {
             Row(title: "Skins", action: .skins, opensScreen: true),
             Row(title: "Full Screen: \(wantsFullScreen ? "On" : "Off")", action: .fullScreen),
             Row(title: "Haptics: \(haptics.rawValue)", action: .haptics),
+            Row(title: "Stay Awake: \(staysAwake ? "On" : "Off")", action: .stayAwake),
             Row(title: "Open Spotify", action: .openSpotify),
             Row(title: "Sign Out", action: .signOut),
         ]
@@ -494,6 +499,11 @@ final class PlayerModel {
             host.saveFullScreen(wantsFullScreen)
             stack[stack.count - 1].rows = settingsRows()
             if wantsFullScreen, !fillsScreen { notice = "\(skin.name) keeps its own shape. Other skins will fill the screen." }
+        case .stayAwake:
+            staysAwake.toggle()
+            host.saveStayAwake(staysAwake)
+            stack[stack.count - 1].rows = settingsRows()
+            if staysAwake { notice = "The screen stays on while this app is open. That uses more battery." }
         case .haptics:
             let all = HapticStrength.allCases
             haptics = all[(all.firstIndex(of: haptics)! + 1) % all.count]

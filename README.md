@@ -51,6 +51,7 @@ In Now Playing, press Select to scroll through the song, and again to go back to
 to move through the song and use the phone's side buttons for volume.
 
 Each kind of control has its own haptics, set in `App/Haptics.swift`. **Settings > Haptics** changes the strength.
+**Settings > Stay Awake** stops the phone from locking itself while the app is open.
 
 ## Layout
 
