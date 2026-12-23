@@ -581,7 +581,7 @@ final class PlayerModel {
 
     private func home() -> Screen {
         guard service != nil else {
-            return Screen(title: "Welcome", rows: [
+            return Screen(title: "Clickabilly", rows: [
                 Row(title: "Sign in to Spotify", action: .signIn),
                 Row(title: "Try the Demo", action: .demo),
                 Row(title: "Skins", action: .skins, opensScreen: true),

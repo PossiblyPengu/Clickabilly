@@ -49,7 +49,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v$VERSION" RetroPlayer.ipa --target "$GITHUB_SHA" \
-            --title "Retro Player $VERSION" --notes "Unsigned test build."
+            --title "Clickabilly $VERSION" --notes "Unsigned test build."
       - name: Update the FlareStore repo
         if: github.ref == 'refs/heads/main'
         run: |
@@ -58,5 +58,5 @@ jobs:
           BLOB=$(git hash-object -w "$RUNNER_TEMP/apps.json")
           TREE=$(printf '100644 blob %s\tapps.json\n' "$BLOB" | git mktree)
           COMMIT=$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
-            commit-tree "$TREE" -m "Retro Player $VERSION")
+            commit-tree "$TREE" -m "Clickabilly $VERSION")
           git push --force origin "$COMMIT:refs/heads/flarestore"

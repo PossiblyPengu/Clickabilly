@@ -561,7 +561,7 @@ final class PlayerModelTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(m.playback)
         XCTAssertNil(m.notice)
-        XCTAssertEqual(m.screen.title, "Welcome")
+        XCTAssertEqual(m.screen.title, "Clickabilly")
     }
 
     func testStayAwake() {

@@ -36,7 +36,7 @@ app = {
     "downloadURL": release["downloadURL"],
     "size": release["size"],
 }
-repo = {"name": "Retro Player", "identifier": info["CFBundleIdentifier"] + ".repo", "iconURL": icon,
+repo = {"name": "Clickabilly", "identifier": info["CFBundleIdentifier"] + ".repo", "iconURL": icon,
         "website": f"https://github.com/{github}", "tintColor": "E2703A", "apps": [app], "news": []}
 with open(out, "w") as file:
     json.dump(repo, file, indent=2)

@@ -1,4 +1,4 @@
-# Retro Player
+# Clickabilly
 
 An iPhone app that looks and feels like an old MP3 player and controls Spotify.
 
