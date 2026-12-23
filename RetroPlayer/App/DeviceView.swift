@@ -30,6 +30,9 @@ struct DeviceView: View {
         .defersSystemGestures(on: .bottom)
     }
 
+    /// A touchscreen stretched over the phone doesn't need its deep top edge.
+    private var fillsWithTouch: Bool { model.fillsScreen && model.skin.shape.controls == .touch }
+
     @ViewBuilder private func player(_ skin: Skin, size: CGSize) -> some View {
         if skin.shape.sideways {
             HStack(spacing: 0) {
@@ -42,7 +45,7 @@ struct DeviceView: View {
         } else {
             VStack(spacing: 0) {
                 display(skin, size: size)
-                    .padding(.top, size.width * skin.shape.topInset)
+                    .padding(.top, size.width * (fillsWithTouch ? 0.03 : skin.shape.topInset))
                 Spacer(minLength: 0)
                 controls(skin, size: size)
                 Spacer(minLength: 0)
@@ -51,7 +54,7 @@ struct DeviceView: View {
     }
 
     private func display(_ skin: Skin, size: CGSize) -> some View {
-        let screen = CGSize(width: size.width * skin.shape.screenWidth, height: size.height * skin.shape.screenHeight)
+        let screen = CGSize(width: size.width * skin.shape.screenWidth, height: size.height * (fillsWithTouch ? 0.83 : skin.shape.screenHeight))
         let corner: CGFloat = skin.shape.controls == .touch ? 3 : 8
         return ScreenView(model: model, size: screen)
             .frame(width: screen.width, height: screen.height)

@@ -69,7 +69,7 @@ struct BackdropView: View {
             for ray in 0..<14 {
                 var path = Path()
                 path.move(to: center)
-                path.addArc(center: center, radius: size.height, startAngle: .degrees(Double(ray) * 360 / 14),
+                path.addArc(center: center, radius: hypot(size.width, size.height), startAngle: .degrees(Double(ray) * 360 / 14),
                             endAngle: .degrees((Double(ray) + 0.5) * 360 / 14), clockwise: false)
                 path.closeSubpath()
                 context.fill(path, with: light)
