@@ -22,7 +22,7 @@ The Simulator can't run the Spotify app, but it can control Spotify playing on y
 In FlareStore, open Repositories, tap add, and paste:
 
 ```
-https://raw.githubusercontent.com/PossiblyPengu/RetroPlayer/flarestore/apps.json
+https://raw.githubusercontent.com/PossiblyPengu/Clickabilly/flarestore/apps.json
 ```
 
 Every push to `main` that changes more than Markdown files publishes a new build there. The IPAs are also under
