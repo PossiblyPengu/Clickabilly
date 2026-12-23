@@ -1,0 +1,254 @@
+import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+@testable import PlayerCore
+
+final class MemoryStore: TokenStore, @unchecked Sendable {
+    var tokens: SpotifyTokens?
+    init(_ tokens: SpotifyTokens?) { self.tokens = tokens }
+    func load() -> SpotifyTokens? { tokens }
+    func save(_ tokens: SpotifyTokens?) { self.tokens = tokens }
+}
+
+/// Answers requests from a list of replies and records what was sent.
+actor FakeServer {
+    struct Reply { var status = 200; var body = ""; var headers: [String: String] = [:] }
+    var replies: [Reply]
+    var log: [String] = []
+    var bodies: [String] = []
+    init(_ replies: [Reply]) { self.replies = replies }
+    func handle(_ request: URLRequest) -> (Data, HTTPURLResponse) {
+        log.append("\(request.httpMethod!) \(request.url!.path)\(request.url!.query.map { "?" + $0 } ?? "")")
+        bodies.append(request.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? "")
+        let reply = replies.isEmpty ? Reply(status: 500) : replies.removeFirst()
+        return (Data(reply.body.utf8), HTTPURLResponse(url: request.url!, statusCode: reply.status,
+                                                       httpVersion: nil, headerFields: reply.headers)!)
+    }
+}
+
+final class SpotifyTests: XCTestCase {
+    func make(_ replies: [FakeServer.Reply], expired: Bool = false) -> (SpotifyService, FakeServer, MemoryStore) {
+        let server = FakeServer(replies)
+        let store = MemoryStore(.init(access: "old", refresh: "r1", expires: Date().addingTimeInterval(expired ? -1 : 3600)))
+        let transport: Transport = { await server.handle($0) }
+        let auth = SpotifyAuth(clientID: "cid", store: store, transport: transport)
+        return (SpotifyService(auth: auth, transport: transport, sleep: { _ in }), server, store)
+    }
+    let noDevice = FakeServer.Reply(status: 404, body: #"{"error":{"status":404,"message":"No active device","reason":"NO_ACTIVE_DEVICE"}}"#)
+
+    func testPKCEEncodingMatchesRFC7636() {
+        let digest = Data([19, 211, 30, 150, 26, 26, 216, 236, 47, 22, 177, 12, 76, 152, 46, 8, 118, 168, 120, 173,
+                           109, 241, 68, 86, 110, 225, 137, 74, 203, 112, 249, 195])
+        XCTAssertEqual(SpotifyAuth.base64URL(digest), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+    }
+
+    func testPlaylistItemsKeepTheirRealPositions() async throws {
+        let (service, server, _) = make([.init(body: """
+        {"offset":0,"next":"more","items":[{"item":null},
+        {"item":{"uri":"spotify:track:a","name":"A","duration_ms":61000,"artists":[{"name":"X"},{"name":"Y"}],"album":{"name":"Al","images":[{"url":"https://i/1"}]}}},
+        {"item":{"uri":"spotify:episode:e","name":"E","duration_ms":5000,"show":{"name":"Pod"}}}]}
+        """)])
+        let list = Collection(kind: .playlist, id: "p1", uri: "spotify:playlist:p1", title: "P", subtitle: "")
+        let page = try await service.tracks(in: list, offset: 0)
+        XCTAssertEqual(page.items.map(\.position), [1, 2])
+        XCTAssertEqual(page.items.map(\.artist), ["X, Y", "Pod"])
+        XCTAssertEqual(page.items[0].duration, 61)
+        XCTAssertEqual(page.nextOffset, 3)
+        let log = await server.log
+        XCTAssertEqual(log, ["GET /v1/playlists/p1/items?limit=100&offset=0"])
+    }
+
+    func testNothingPlaying() async throws {
+        let (service, _, _) = make([.init(status: 204)])
+        let state = try await service.playbackState()
+        XCTAssertNil(state)
+    }
+
+    func testPlayFallsBackToThePhone() async throws {
+        let (service, server, _) = make([noDevice, .init(body: """
+        {"devices":[{"id":"tv","type":"TV","is_restricted":false},{"id":"ph","type":"Smartphone","is_restricted":false}]}
+        """), .init(status: 204)])
+        try await service.play(.context(uri: "spotify:album:1", position: 4))
+        let log = await server.log, bodies = await server.bodies
+        XCTAssertEqual(log.last, "PUT /v1/me/player/play?device_id=ph")
+        XCTAssertTrue(bodies[2].contains(#""position":4"#))
+    }
+
+    func testPlayWithNoDeviceAtAll() async {
+        let (service, _, _) = make([noDevice, .init(body: #"{"devices":[]}"#)])
+        do { try await service.resume(); XCTFail("expected an error") }
+        catch { XCTAssertEqual(error as? MusicError, .noDevice) }
+    }
+
+    func testRejectedTokenIsRefreshedOnceAndRotated() async throws {
+        let (service, _, store) = make([.init(status: 401),
+            .init(body: #"{"access_token":"new","refresh_token":"r2","expires_in":3600}"#), .init(status: 204)])
+        try await service.pause()
+        XCTAssertEqual(store.tokens?.access, "new")
+        XCTAssertEqual(store.tokens?.refresh, "r2")
+    }
+
+    func testParallelRequestsShareOneRefresh() async throws {
+        let token = FakeServer.Reply(body: #"{"access_token":"new","expires_in":3600}"#)
+        let (service, server, store) = make([token, .init(status: 204), .init(status: 204)], expired: true)
+        async let a: Void = service.pause()
+        async let b: Void = service.next()
+        _ = try await (a, b)
+        let refreshes = await server.log.filter { $0 == "POST /api/token" }.count
+        XCTAssertEqual(refreshes, 1)
+        XCTAssertEqual(store.tokens?.refresh, "r1")
+    }
+
+    func testRevokedSignInClearsTokensButOutageKeepsThem() async {
+        let (revoked, _, store) = make([.init(status: 400, body: #"{"error":"invalid_grant"}"#)], expired: true)
+        do { try await revoked.pause(); XCTFail("expected an error") }
+        catch { XCTAssertEqual(error as? MusicError, .signedOut) }
+        XCTAssertNil(store.tokens)
+
+        let (outage, _, kept) = make([.init(status: 503)], expired: true)
+        try? await outage.pause()
+        XCTAssertNotNil(kept.tokens)
+    }
+
+    func testRateLimitRetriesButQuotaStops() async throws {
+        let (limited, _, _) = make([.init(status: 429, headers: ["Retry-After": "2"]), .init(status: 204)])
+        try await limited.pause()
+
+        let (service, server, _) = make([.init(status: 429, body: #"{"error":{"reason":"QUOTA_EXCEEDED"}}"#, headers: ["Retry-After": "600"])])
+        for _ in 0..<2 {
+            do { _ = try await service.playlists(offset: 0); XCTFail("expected an error") }
+            catch { XCTAssertEqual(error as? MusicError, .quotaExceeded) }
+        }
+        let count = await server.log.count
+        XCTAssertEqual(count, 1)
+    }
+
+    func testSignInChecksState() async throws {
+        let server = FakeServer([.init(body: #"{"access_token":"a","refresh_token":"r","expires_in":3600}"#)])
+        let store = MemoryStore(nil)
+        let auth = SpotifyAuth(clientID: "cid", store: store) { await server.handle($0) }
+        let callback = URL(string: "retroplayer-login://callback?code=abc&state=good")!
+        do { try await auth.finishSignIn(callback: callback, verifier: "v", state: "bad"); XCTFail("expected an error") } catch {}
+        XCTAssertNil(store.tokens)
+        try await auth.finishSignIn(callback: callback, verifier: "v", state: "good")
+        XCTAssertEqual(store.tokens?.access, "a")
+        let body = await server.bodies[0]
+        XCTAssertTrue(body.contains("redirect_uri=retroplayer-login%3A%2F%2Fcallback"))
+    }
+}
+
+final class WheelTests: XCTestCase {
+    func testFullTurnsBothWaysAcrossTheWrap() {
+        for direction in [1.0, -1.0] {
+            var wheel = WheelTracker()
+            var steps = 0
+            for degree in 0...365 {
+                let angle = direction * Double(degree) * .pi / 180
+                steps += wheel.move(x: cos(angle), y: sin(angle))
+            }
+            XCTAssertEqual(steps, Int(direction) * 20)
+        }
+    }
+}
+
+/// Reports no device until Spotify has been "opened".
+actor SleepySpotify: MusicService {
+    var awake = false
+    var played: [PlayTarget] = []
+    func wake() { awake = true }
+    func playlists(offset: Int) -> Page<Collection> { Page(items: []) }
+    func albums(offset: Int) -> Page<Collection> { Page(items: []) }
+    func likedTracks(offset: Int) -> Page<Track> {
+        Page(items: (0..<50).map { Track(uri: "t\(offset + $0)", title: "T\(offset + $0)", artist: "", album: "", duration: 100) },
+             nextOffset: offset < 100 ? offset + 50 : nil)
+    }
+    func tracks(in collection: Collection, offset: Int) -> Page<Track> { Page(items: []) }
+    func playbackState() -> PlaybackState? { nil }
+    func play(_ target: PlayTarget) throws {
+        guard awake else { throw MusicError.noDevice }
+        played.append(target)
+    }
+    func resume() {}
+    func pause() {}
+    func next() {}
+    func previous() {}
+    func seek(to position: TimeInterval) {}
+    func setShuffle(_ on: Bool) {}
+}
+
+@MainActor
+final class PlayerModelTests: XCTestCase {
+    var opened = 0
+
+    func model(_ service: MusicService?) -> PlayerModel {
+        PlayerModel(service: service, skinID: nil, host: .init(
+            signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { _ in }))
+    }
+
+    func wait(_ what: String, _ condition: () async -> Bool) async {
+        for _ in 0..<300 {
+            if await condition() { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("timed out: \(what)")
+    }
+
+    func testBrowseAndPlayInTheDemo() async {
+        let m = model(nil)
+        m.scroll(1); m.select() // Try the Demo
+        XCTAssertEqual(m.screen.title, "Music")
+        m.scroll(1); m.select() // Albums
+        await wait("albums") { m.screen.rows.count == 4 }
+        m.select()
+        await wait("tracks") { m.screen.rows.count == 12 }
+        m.scroll(2)
+        let title = m.screen.rows[2].title
+        m.select()
+        XCTAssertEqual(m.screen.kind, .nowPlaying)
+        XCTAssertEqual(m.playback?.track?.title, title)
+        await wait("confirmed") { m.playback?.deviceName == "Demo" }
+        XCTAssertEqual(m.playback?.track?.title, title)
+        m.playPause()
+        XCTAssertEqual(m.playback?.isPlaying, false)
+        m.scroll(3)
+        XCTAssertGreaterThanOrEqual(m.playback!.progress, 15)
+        m.back(); m.back()
+        XCTAssertEqual(m.screen.title, "Albums")
+    }
+
+    func testScrollingStopsAtTheEndsAndLoadsMore() async {
+        let m = model(SleepySpotify())
+        m.scroll(-5)
+        XCTAssertEqual(m.screen.selection, 0)
+        m.scroll(2); m.select() // Liked Songs
+        await wait("first page") { m.screen.rows.count == 50 }
+        m.scroll(40)
+        await wait("second page") { m.screen.rows.count == 100 }
+        m.scroll(999)
+        XCTAssertEqual(m.screen.selection, 99)
+    }
+
+    func testPlayWaitsForSpotifyToOpen() async {
+        let service = SleepySpotify()
+        let m = model(service)
+        m.scroll(2); m.select()
+        await wait("tracks") { !m.screen.rows.isEmpty }
+        m.scroll(3); m.select()
+        await wait("Spotify opened") { self.opened == 1 }
+        XCTAssertNotNil(m.notice)
+        await service.wake()
+        await m.becameActive()
+        let played = await service.played
+        guard case .tracks(let uris)? = played.first else { return XCTFail("nothing played") }
+        XCTAssertEqual(uris.first, "t3")
+        XCTAssertNil(m.notice)
+    }
+
+    func testSkins() {
+        let m = model(nil)
+        m.scroll(2); m.select()
+        m.scroll(2); m.select()
+        XCTAssertEqual(m.skin.id, "brick")
+    }
+}

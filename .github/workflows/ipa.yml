@@ -1,0 +1,34 @@
+# Tests the app, then builds an unsigned IPA for a signing tool such as FlareStore.
+name: Build IPA
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Test
+        run: swift test
+      - name: Build without signing
+        run: |
+          xcodebuild build -project RetroPlayer.xcodeproj -target RetroPlayer \
+            -configuration Release -sdk iphoneos SYMROOT="$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Package
+        run: |
+          mkdir Payload
+          cp -R "$RUNNER_TEMP/build/Release-iphoneos/RetroPlayer.app" Payload/
+          zip -qry RetroPlayer.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RetroPlayer-ipa
+          path: RetroPlayer.ipa
+          if-no-files-found: error

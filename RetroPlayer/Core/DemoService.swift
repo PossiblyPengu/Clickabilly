@@ -1,0 +1,75 @@
+import Foundation
+
+/// Made-up music with simulated, silent playback, for working on the interface without an account.
+actor DemoService: MusicService {
+    private static let albums = ["Paper Satellites", "Slow Elevator", "Night Bus Atlas", "Kitchen Radio"]
+    private static let words = ["Lantern", "Static", "Harbour", "Velvet", "Orbit", "Maple", "Signal", "Drift", "Copper", "Hollow", "Neon", "Tide"]
+
+    private var queue: [Track] = []
+    private var index = 0
+    private var state = PlaybackState(deviceName: "Demo")
+
+    private static func tracks(_ name: String, seed: Int, count: Int) -> [Track] {
+        (0..<count).map { i in
+            Track(uri: "demo:\(seed):\(i)", title: "\(words[(i * 5 + seed) % 12]) \(words[(i * 7 + seed + 3) % 12])",
+                  artist: "The Placeholders", album: name, duration: Double(150 + (i * 37 + seed * 11) % 120), position: i)
+        }
+    }
+
+    private static func collections(_ names: [String], _ kind: Collection.Kind) -> Page<Collection> {
+        Page(items: names.enumerated().map {
+            Collection(kind: kind, id: "\($0)", uri: "demo:\(kind):\($0)", title: $1, subtitle: "The Placeholders")
+        })
+    }
+
+    func playlists(offset: Int) -> Page<Collection> { Self.collections(["Road Trip", "Focus", "Sunday Morning"], .playlist) }
+    func albums(offset: Int) -> Page<Collection> { Self.collections(Self.albums, .album) }
+    func likedTracks(offset: Int) -> Page<Track> { Page(items: Self.tracks("Liked Songs", seed: 9, count: 40)) }
+
+    func tracks(in collection: Collection, offset: Int) -> Page<Track> {
+        let seed = (Int(collection.id) ?? 0) + (collection.kind == .album ? 0 : 4)
+        return Page(items: Self.tracks(collection.title, seed: seed, count: 12))
+    }
+
+    func playbackState() -> PlaybackState? {
+        settle()
+        return state.track == nil ? nil : state
+    }
+
+    func play(_ target: PlayTarget) {
+        let all = Self.collections(["Road Trip", "Focus", "Sunday Morning"], .playlist).items
+            + Self.collections(Self.albums, .album).items
+        switch target {
+        case .context(let uri, let position):
+            guard let match = all.first(where: { $0.uri == uri }) else { return }
+            queue = tracks(in: match, offset: 0).items
+            start(position)
+        case .tracks(let uris):
+            queue = likedTracks(offset: 0).items.filter { uris.contains($0.uri) }
+            start(0)
+        }
+    }
+
+    func resume() { settle(); state.isPlaying = state.track != nil }
+    func pause() { settle(); state.isPlaying = false }
+    func next() { start(index + 1) }
+    func previous() { settle(); start(state.progress > 3 ? index : index - 1) }
+    func seek(to position: TimeInterval) { state.progress = position; state.fetchedAt = Date() }
+    func setShuffle(_ on: Bool) { state.shuffle = on }
+
+    private func start(_ newIndex: Int) {
+        guard !queue.isEmpty else { return }
+        index = (newIndex + queue.count) % queue.count
+        state.track = queue[index]
+        state.progress = 0
+        state.fetchedAt = Date()
+        state.isPlaying = true
+    }
+
+    private func settle() {
+        let now = Date()
+        state.progress = state.progress(at: now)
+        state.fetchedAt = now
+        if state.isPlaying, let track = state.track, state.progress >= track.duration { start(index + 1) }
+    }
+}

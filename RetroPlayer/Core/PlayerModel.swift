@@ -1,0 +1,344 @@
+import Foundation
+import Observation
+
+/// The player's brain: a stack of menu screens plus playback, driven by hardware-style buttons.
+/// It knows nothing about how the device looks.
+@MainActor
+@Observable
+final class PlayerModel {
+    enum Source: Equatable { case playlists, albums, liked, collection(Collection) }
+
+    enum Action: Equatable {
+        case open(String, Source)
+        case nowPlaying, settings, skins, shuffle, signIn, demo, signOut, openSpotify
+        case skin(String)
+        case play(Track)
+    }
+
+    struct Row: Equatable {
+        var title: String
+        var detail = ""
+        var action: Action
+        var opensScreen = false
+    }
+
+    struct Screen: Identifiable, Equatable {
+        enum Kind: Equatable { case menu, list(Source), nowPlaying }
+        let id = UUID()
+        var title: String
+        var kind = Kind.menu
+        var rows: [Row] = []
+        var selection = 0
+        var nextOffset: Int?
+        var isLoading = false
+        var error: String?
+    }
+
+    /// Things only the app can do, such as showing a sign-in sheet.
+    struct Host {
+        var signIn: @MainActor () async throws -> MusicService
+        var signOut: @MainActor () async -> Void
+        var openSpotify: @MainActor () -> Void
+        var saveSkin: @MainActor (String) -> Void
+    }
+
+    private(set) var stack: [Screen] = []
+    private(set) var playback: PlaybackState?
+    private(set) var skin: Skin
+    private(set) var notice: String?
+    /// Goes up on every scroll step, so the interface can click and buzz.
+    private(set) var ticks = 0
+
+    @ObservationIgnored private var service: MusicService?
+    @ObservationIgnored private let host: Host
+    @ObservationIgnored private var pendingPlay: PlayTarget?
+    @ObservationIgnored private var commandCount = 0
+    @ObservationIgnored private var seekTask: Task<Void, Never>?
+    @ObservationIgnored private var isSigningIn = false
+
+    var screen: Screen { stack[stack.count - 1] }
+
+    init(service: MusicService?, skinID: String?, host: Host) {
+        self.service = service
+        self.host = host
+        skin = Skin.all.first { $0.id == skinID } ?? Skin.all[0]
+        stack = [home()]
+    }
+
+    // MARK: Buttons
+
+    func scroll(_ steps: Int) {
+        guard steps != 0 else { return }
+        notice = nil
+        if screen.kind == .nowPlaying { return scrub(steps) }
+        let top = stack.count - 1
+        let target = min(max(stack[top].selection + steps, 0), max(stack[top].rows.count - 1, 0))
+        guard target != stack[top].selection else { return }
+        stack[top].selection = target
+        ticks += 1
+        if stack[top].nextOffset != nil, target >= stack[top].rows.count - 15 { loadMore(screen.id) }
+    }
+
+    func select() {
+        notice = nil
+        if screen.kind == .nowPlaying { return }
+        if screen.error != nil { return loadMore(screen.id) }
+        guard screen.rows.indices.contains(screen.selection) else { return }
+        perform(screen.rows[screen.selection].action)
+    }
+
+    func select(row: Int) {
+        guard screen.rows.indices.contains(row) else { return }
+        stack[stack.count - 1].selection = row
+        select()
+    }
+
+    func back() {
+        notice = nil
+        if stack.count > 1 { stack.removeLast() }
+    }
+
+    func goHome() {
+        notice = nil
+        stack = [home()]
+    }
+
+    func playPause() {
+        guard let state = playback, state.track != nil else {
+            return command { try await $0.resume() }
+        }
+        rebase { $0.isPlaying.toggle() }
+        command { state.isPlaying ? try await $0.pause() : try await $0.resume() }
+    }
+
+    func next() { command { try await $0.next() } }
+    func previous() { command { try await $0.previous() } }
+
+    // MARK: Playback updates
+
+    /// Call when the app comes to the front. Finishes a play that was waiting for Spotify to open.
+    func becameActive() async {
+        if let target = pendingPlay, let service {
+            pendingPlay = nil
+            do {
+                try await service.play(target)
+                notice = nil
+            } catch { report(error) }
+        }
+        await refresh()
+    }
+
+    func refresh() async {
+        guard let service else { return }
+        let before = commandCount
+        do {
+            let state = try await service.playbackState()
+            // Drop answers that were overtaken by a button press.
+            if before == commandCount { playback = state }
+        } catch MusicError.signedOut {
+            report(MusicError.signedOut)
+        } catch {} // A missed update is harmless: the next one catches up.
+    }
+
+    /// Seconds until the next update. Kept long because Spotify limits total requests.
+    func pollDelay(now: Date = Date()) -> Double {
+        guard let playback, playback.isPlaying, let track = playback.track else { return 20 }
+        return min(10, max(1, track.duration - playback.progress(at: now) + 0.5))
+    }
+
+    // MARK: Internals
+
+    private func home() -> Screen {
+        guard service != nil else {
+            return Screen(title: "Welcome", rows: [
+                Row(title: "Sign in to Spotify", action: .signIn),
+                Row(title: "Try the Demo", action: .demo),
+                Row(title: "Skins", action: .skins, opensScreen: true),
+            ])
+        }
+        return Screen(title: "Music", rows: [
+            Row(title: "Playlists", action: .open("Playlists", .playlists), opensScreen: true),
+            Row(title: "Albums", action: .open("Albums", .albums), opensScreen: true),
+            Row(title: "Liked Songs", action: .open("Liked Songs", .liked), opensScreen: true),
+            Row(title: "Now Playing", action: .nowPlaying, opensScreen: true),
+            Row(title: "Shuffle", action: .shuffle),
+            Row(title: "Settings", action: .settings, opensScreen: true),
+        ])
+    }
+
+    private func perform(_ action: Action) {
+        switch action {
+        case .open(let title, let source):
+            let new = Screen(title: title, kind: .list(source), nextOffset: 0)
+            stack.append(new)
+            loadMore(new.id)
+        case .nowPlaying:
+            stack.append(Screen(title: "Now Playing", kind: .nowPlaying))
+        case .settings:
+            stack.append(Screen(title: "Settings", rows: [
+                Row(title: "Skins", action: .skins, opensScreen: true),
+                Row(title: "Open Spotify", action: .openSpotify),
+                Row(title: "Sign Out", action: .signOut),
+            ]))
+        case .skins:
+            stack.append(Screen(title: "Skins", rows: Skin.all.map { Row(title: $0.name, action: .skin($0.id)) },
+                                selection: Skin.all.firstIndex(of: skin) ?? 0))
+        case .skin(let id):
+            skin = Skin.all.first { $0.id == id } ?? skin
+            host.saveSkin(skin.id)
+        case .shuffle:
+            let on = !(playback?.shuffle ?? false)
+            rebase { $0.shuffle = on }
+            notice = "Shuffle \(on ? "on" : "off")"
+            command { try await $0.setShuffle(on) }
+        case .play(let track):
+            play(track)
+        case .openSpotify:
+            host.openSpotify()
+        case .demo:
+            service = DemoService()
+            goHome()
+        case .signIn:
+            guard !isSigningIn else { return }
+            isSigningIn = true
+            Task {
+                defer { isSigningIn = false }
+                do {
+                    service = try await host.signIn()
+                    goHome()
+                    await refresh()
+                } catch is CancellationError {
+                } catch { report(error) }
+            }
+        case .signOut:
+            service = nil
+            playback = nil
+            pendingPlay = nil
+            goHome()
+            Task { await host.signOut() }
+        }
+    }
+
+    private func play(_ track: Track) {
+        guard let service else { return }
+        let target: PlayTarget
+        if case .list(.collection(let collection)) = screen.kind {
+            target = .context(uri: collection.uri, position: track.position)
+        } else {
+            let uris = screen.rows.dropFirst(screen.selection).prefix(100).compactMap { row -> String? in
+                if case .play(let track) = row.action { track.uri } else { nil }
+            }
+            target = .tracks(uris)
+        }
+        playback = PlaybackState(track: track, isPlaying: true, shuffle: playback?.shuffle ?? false,
+                                 deviceName: playback?.deviceName)
+        stack.append(Screen(title: "Now Playing", kind: .nowPlaying))
+        commandCount += 1
+        Task {
+            do {
+                try await service.play(target)
+                await refreshSoon()
+            } catch {
+                rebase { $0.isPlaying = false }
+                report(error)
+                if error as? MusicError == .noDevice {
+                    pendingPlay = target
+                    host.openSpotify()
+                }
+            }
+        }
+    }
+
+    private func command(_ run: @escaping (MusicService) async throws -> Void) {
+        guard let service else { return }
+        notice = notice?.hasPrefix("Shuffle") == true ? notice : nil
+        commandCount += 1
+        Task {
+            do { try await run(service) } catch { report(error) }
+            await refreshSoon()
+        }
+    }
+
+    /// Spotify takes a moment to report a change after accepting it.
+    private func refreshSoon() async {
+        let current = commandCount
+        try? await Task.sleep(for: .milliseconds(700))
+        if current == commandCount { await refresh() }
+    }
+
+    /// Moves the position while the wheel turns, then sends one seek when it stops.
+    private func scrub(_ steps: Int) {
+        guard let state = playback, let track = state.track, service != nil else { return }
+        let target = min(max(state.progress(at: Date()) + Double(steps) * 5, 0), max(track.duration - 1, 0))
+        rebase { $0.progress = target }
+        ticks += 1
+        commandCount += 1
+        seekTask?.cancel()
+        seekTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            command { try await $0.seek(to: target) }
+        }
+    }
+
+    private func rebase(_ change: (inout PlaybackState) -> Void) {
+        guard var state = playback else { return }
+        let now = Date()
+        state.progress = state.progress(at: now)
+        state.fetchedAt = now
+        change(&state)
+        playback = state
+    }
+
+    private func report(_ error: Error) {
+        if error as? MusicError == .signedOut, service != nil {
+            service = nil
+            playback = nil
+            goHome()
+        }
+        notice = error.localizedDescription
+    }
+
+    private func loadMore(_ id: UUID) {
+        guard let service, let index = stack.firstIndex(where: { $0.id == id }),
+              case .list(let source) = stack[index].kind,
+              let offset = stack[index].nextOffset, !stack[index].isLoading else { return }
+        stack[index].isLoading = true
+        stack[index].error = nil
+        Task {
+            var rows: [Row] = []
+            var next: Int? = offset
+            var failure: Error?
+            do {
+                switch source {
+                case .playlists, .albums:
+                    let page = source == .albums ? try await service.albums(offset: offset)
+                                                 : try await service.playlists(offset: offset)
+                    rows = page.items.map {
+                        Row(title: $0.title, detail: $0.subtitle, action: .open($0.title, .collection($0)), opensScreen: true)
+                    }
+                    next = page.nextOffset
+                case .liked, .collection:
+                    let page: Page<Track>
+                    if case .collection(let collection) = source {
+                        page = try await service.tracks(in: collection, offset: offset)
+                    } else {
+                        page = try await service.likedTracks(offset: offset)
+                    }
+                    rows = page.items.map { Row(title: $0.title, detail: $0.artist, action: .play($0)) }
+                    next = page.nextOffset
+                }
+            } catch { failure = error }
+
+            if failure as? MusicError == .signedOut { return report(MusicError.signedOut) }
+            // The user may have left this screen while it loaded.
+            guard let index = stack.firstIndex(where: { $0.id == id }) else { return }
+            stack[index].rows += rows
+            stack[index].nextOffset = next
+            stack[index].isLoading = false
+            // With rows already showing, scrolling retries by itself.
+            stack[index].error = stack[index].rows.isEmpty ? failure?.localizedDescription : nil
+            if failure == nil, rows.isEmpty, next != nil { loadMore(id) }
+        }
+    }
+}
