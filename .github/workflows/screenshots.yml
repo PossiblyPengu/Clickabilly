@@ -8,11 +8,14 @@ permissions:
 jobs:
   screenshots:
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
-      - run: scripts/screenshots.sh shots
+      - run: scripts/screenshots.sh shots ${{ matrix.part }} 4
       - uses: actions/upload-artifact@v4
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.part }}
           path: shots

@@ -1,14 +1,15 @@
 #!/bin/bash
-# Photographs every skin in the Simulator. Usage: scripts/screenshots.sh OUTPUT_FOLDER
+# Photographs every skin in the Simulator. Usage: scripts/screenshots.sh OUTPUT_FOLDER [PART PARTS]
+# PART (from 0) of PARTS splits the skins between several machines.
 set -euo pipefail
-out="$1"; mkdir -p "$out"
+out="$1"; part="${2:-0}"; parts="${3:-1}"; mkdir -p "$out"
 build=$(mktemp -d)
 xcodebuild build -quiet -project RetroPlayer.xcodeproj -target RetroPlayer -configuration Debug \
   -sdk iphonesimulator ARCHS="$(uname -m)" SYMROOT="$build" CODE_SIGNING_ALLOWED=NO
 phone=$(xcrun simctl list devices available | grep -E '^ +iPhone' | head -1 | grep -oE '[0-9A-F-]{36}')
 xcrun simctl bootstatus "$phone" -b >/dev/null
 xcrun simctl install "$phone" "$build/Debug-iphonesimulator/RetroPlayer.app"
-for skin in $(grep -oE 'Skin\(id: "[a-z]+"' RetroPlayer/Core/Skin.swift | cut -d'"' -f2); do
+for skin in $(grep -oE 'Skin\(id: "[a-z]+"' RetroPlayer/Core/Skin.swift | cut -d'"' -f2 | awk "NR % $parts == $part"); do
   for screen in list playing; do
     xcrun simctl launch --terminate-running-process "$phone" com.example.RetroPlayer \
       -skin "$skin" -screenshot "$screen" >/dev/null

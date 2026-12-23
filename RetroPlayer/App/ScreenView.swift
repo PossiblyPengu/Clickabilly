@@ -7,6 +7,7 @@ struct ScreenView: View {
 
     /// Too short for artwork and full-height rows.
     private var isSmall: Bool { size.height < 185 }
+    private var showsDevice: Bool { size.height >= 235 }
     private var isTouch: Bool { model.skin.shape.controls == .touch }
 
     private var text: Color { Color(hex: model.skin.display.text) }
@@ -20,19 +21,23 @@ struct ScreenView: View {
                 if model.screen.kind == .nowPlaying { nowPlaying } else { menu }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if let notice = model.notice {
-                Text(notice)
-                    .font(.system(size: 13, weight: .medium, design: design))
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(8)
-                    .foregroundStyle(Color(hex: model.skin.display.highlightText))
-                    .background(Color(hex: model.skin.display.highlight))
-            }
+            .overlay(alignment: .bottom) { notice }
             if isTouch, model.playback?.track != nil { transport }
         }
         .foregroundStyle(text)
         .background(Color(hex: model.skin.display.back))
+    }
+
+    @ViewBuilder private var notice: some View {
+        if let notice = model.notice {
+            Text(notice)
+                .font(.system(size: isSmall ? 11 : 13, weight: .medium, design: design))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(isSmall ? 5 : 8)
+                .foregroundStyle(Color(hex: model.skin.display.highlightText))
+                .background(Color(hex: model.skin.display.highlight))
+        }
     }
 
     @ViewBuilder private var titleBar: some View {
@@ -156,7 +161,7 @@ struct ScreenView: View {
                     details(track).multilineTextAlignment(.center)
                 } else {
                     HStack(spacing: 14) {
-                        if !isSmall { artwork(track, size: min(size.width * 0.36, size.height * 0.45)) }
+                        if !isSmall { artwork(track, size: min(size.width * 0.36, size.height - (showsDevice ? 136 : 108))) }
                         details(track)
                         Spacer(minLength: 0)
                     }
@@ -164,7 +169,7 @@ struct ScreenView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     progress(playback.progress(at: timeline.date), of: track.duration)
                 }
-                if let device = playback.deviceName, !isSmall {
+                if let device = playback.deviceName, showsDevice {
                     Text("On \(device)").font(.system(size: 11, design: design)).opacity(0.7).lineLimit(1)
                 }
             }
