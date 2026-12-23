@@ -54,7 +54,7 @@ struct ScreenView: View {
                             Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold)).frame(width: 52, height: 44)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(HardwareButtonStyle())
                         .accessibilityLabel("Back")
                     }
                 }
@@ -90,7 +90,7 @@ struct ScreenView: View {
             Image(systemName: symbol).font(.system(size: 22)).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HardwareButtonStyle())
         .accessibilityLabel(label)
     }
 
@@ -110,7 +110,10 @@ struct ScreenView: View {
                         ForEach(screen.rows.indices, id: \.self) { index in
                             row(screen.rows[index], selected: index == screen.selection && !isTouch)
                                 .id(index)
-                                .onTapGesture { model.select(row: index) }
+                                .onTapGesture {
+                                    Haptics.shared.click()
+                                    model.select(row: index)
+                                }
                                 .onAppear { model.rowAppeared(index) }
                         }
                     }

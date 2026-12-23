@@ -181,10 +181,12 @@ actor SleepySpotify: MusicService {
 final class PlayerModelTests: XCTestCase {
     var opened = 0
     var savedFullScreen: Bool?
+    var felt: [PlayerModel.Feel] = []
 
     func model(_ service: MusicService?) -> PlayerModel {
         PlayerModel(service: service, skinID: nil, host: .init(
-            signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { _ in }, saveFullScreen: { self.savedFullScreen = $0 }))
+            signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { _ in }, saveFullScreen: { self.savedFullScreen = $0 },
+            saveHaptics: { _ in }, feel: { self.felt.append($0) }))
     }
 
     func wait(_ what: String, _ condition: () async -> Bool) async {
@@ -270,6 +272,22 @@ final class PlayerModelTests: XCTestCase {
         m.scroll(-99); m.select() // Classic Wheels
         m.scroll(-99); m.select() // Pearl
         XCTAssertTrue(m.fillsScreen)
+    }
+
+    func testEdgesAreFeltOnce() {
+        let m = model(SleepySpotify())
+        m.scroll(-1); m.scroll(-1)
+        XCTAssertEqual(felt, [.edge])
+        m.scroll(1); m.scroll(-1); m.scroll(-1)
+        XCTAssertEqual(felt, [.edge, .step, .step, .edge])
+    }
+
+    func testHapticStrengthCycles() {
+        let m = model(SleepySpotify())
+        m.scroll(5); m.select()
+        m.scroll(2)
+        let seen = (0..<3).map { _ in m.select(); return m.screen.rows[2].title }
+        XCTAssertEqual(seen, ["Haptics: Light", "Haptics: Off", "Haptics: Strong"])
     }
 
     func testTouchScrollingLoadsMore() async {

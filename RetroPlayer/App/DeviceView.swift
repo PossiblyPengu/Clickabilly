@@ -142,7 +142,7 @@ private struct CaseView: View {
             Color.black.opacity(0.25).frame(height: 2)
             Spacer(minLength: 0)
             Color.black.opacity(0.25).frame(height: 2)
-            Color(hex: skin.control).frame(height: size.width * 0.12)
+            Color(hex: skin.control).frame(height: size.width * 0.08)
         }
     }
 

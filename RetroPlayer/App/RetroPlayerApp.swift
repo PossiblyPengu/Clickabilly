@@ -1,4 +1,3 @@
-import AudioToolbox
 import SwiftUI
 
 /// Holds the phone's orientation to whichever way round the player is.
@@ -40,12 +39,18 @@ struct RetroPlayerApp: App {
             service: Self.isScreenshot ? DemoService() : login.savedService,
             skinID: UserDefaults.standard.string(forKey: "skin"),
             fullScreen: UserDefaults.standard.bool(forKey: "fullScreen"),
+            haptics: UserDefaults.standard.string(forKey: "haptics").flatMap(PlayerModel.HapticStrength.init) ?? .strong,
             host: .init(
                 signIn: { try await login.signIn() },
                 signOut: { await login.signOut() },
                 openSpotify: { UIApplication.shared.open(URL(string: "spotify:")!) },
                 saveSkin: { UserDefaults.standard.set($0, forKey: "skin") },
-                saveFullScreen: { UserDefaults.standard.set($0, forKey: "fullScreen") }
+                saveFullScreen: { UserDefaults.standard.set($0, forKey: "fullScreen") },
+                saveHaptics: {
+                    UserDefaults.standard.set($0.rawValue, forKey: "haptics")
+                    Haptics.shared.strength = $0
+                },
+                feel: { Haptics.shared.play($0) }
             )
         ))
     }
@@ -53,8 +58,7 @@ struct RetroPlayerApp: App {
     var body: some Scene {
         WindowGroup {
             DeviceView(model: model)
-                .sensoryFeedback(.selection, trigger: model.ticks)
-                .onChange(of: model.ticks) { AudioServicesPlaySystemSound(1104) }
+                .onChange(of: model.skin.shape.controls, initial: true) { _, controls in Haptics.shared.controls = controls }
                 .task {
                     guard Self.isScreenshot else { return }
                     if UserDefaults.standard.string(forKey: "screenshot") == "styles" {
@@ -72,6 +76,8 @@ struct RetroPlayerApp: App {
                 .onChange(of: model.skin.shape.sideways) { _, sideways in AppDelegate.turn(sideways: sideways) }
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
+                    Haptics.shared.strength = model.haptics
+                    Haptics.shared.start()
                     AppDelegate.turn(sideways: model.skin.shape.sideways)
                     await model.becameActive()
                     while !Task.isCancelled {

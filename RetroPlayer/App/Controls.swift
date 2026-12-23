@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// Moves and clicks like a physical button: once going down and again coming up.
+struct HardwareButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .brightness(configuration.isPressed ? -0.08 : 0)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.easeOut(duration: 0.06), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, isPressed in
+                isPressed ? Haptics.shared.press() : Haptics.shared.release()
+            }
+    }
+}
+
 /// A touch ring: circle it to scroll, tap its edges for the four buttons, tap the middle to select.
 struct WheelControl: View {
     let model: PlayerModel
@@ -34,7 +47,7 @@ struct WheelControl: View {
                     .overlay { Circle().strokeBorder(.black.opacity(0.2), lineWidth: 1) }
                     .frame(width: size * 0.36, height: size * 0.36)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HardwareButtonStyle())
             .accessibilityLabel("Select")
         }
         .frame(width: size, height: size)
@@ -73,6 +86,7 @@ struct WheelControl: View {
     }
 
     private func press(x: CGFloat, y: CGFloat) {
+        Haptics.shared.click()
         if abs(y) > abs(x) {
             y < 0 ? model.back() : model.playPause()
         } else {
@@ -122,6 +136,7 @@ private struct Key<Outline: InsettableShape>: View {
                 }
                 .contentShape(shape)
         }
+        .buttonStyle(HardwareButtonStyle())
         .buttonRepeatBehavior(repeats ? .enabled : .disabled)
         .accessibilityLabel(label)
     }
@@ -220,6 +235,7 @@ struct PadControl: View {
     }
 
     private func press(x: CGFloat, y: CGFloat) {
+        Haptics.shared.click()
         if max(abs(x), abs(y)) < 0.22 {
             model.select()
         } else if abs(y) > abs(x) {
@@ -292,7 +308,10 @@ struct StripControl: View {
                         }
                     }
                     .onEnded { _ in
-                        if !didScroll { model.select() }
+                        if !didScroll {
+                            Haptics.shared.click()
+                            model.select()
+                        }
                         didScroll = false
                         tracker.end()
                     }
@@ -399,7 +418,7 @@ struct JoystickControl: View {
                             .padding(size * 0.02)
                             .frame(width: size * 0.34, height: size * 0.34)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(HardwareButtonStyle())
                     .accessibilityLabel("Select")
                     arrow("forward.end.fill", "Next track", size) { model.next() }
                 }
@@ -418,6 +437,7 @@ struct JoystickControl: View {
                 .frame(width: size * 0.33, height: size * 0.33)
                 .contentShape(Rectangle())
         }
+        .buttonStyle(HardwareButtonStyle())
         .buttonRepeatBehavior(repeats ? .enabled : .disabled)
         .accessibilityLabel(label)
     }
@@ -436,7 +456,7 @@ struct HomeButton: View {
                 .overlay { Circle().fill(Color(hex: model.skin.controlText)).frame(width: size * 0.16, height: size * 0.16) }
                 .frame(width: size, height: size)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HardwareButtonStyle())
         .accessibilityLabel("Home")
     }
 }

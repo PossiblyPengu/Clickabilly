@@ -76,29 +76,29 @@ struct ExtraView: View {
             let depth = size.width * 0.09
             ZStack {
                 Path { path in
-                    path.addLines([CGPoint(x: size.width * 0.05, y: 6), CGPoint(x: size.width * 0.05 + depth, y: -depth),
-                                   CGPoint(x: size.width + depth, y: -depth), CGPoint(x: size.width - 6, y: 6)])
+                    path.addLines([CGPoint(x: size.width * 0.05, y: size.width * 0.06), CGPoint(x: size.width * 0.05 + depth, y: -depth),
+                                   CGPoint(x: size.width + depth, y: -depth), CGPoint(x: size.width * 0.94, y: size.width * 0.06)])
                     path.closeSubpath()
                 }
                 .fill(light).overlay {
                     Path { path in
-                        path.addLines([CGPoint(x: size.width * 0.05, y: 6), CGPoint(x: size.width * 0.05 + depth, y: -depth),
-                                       CGPoint(x: size.width + depth, y: -depth), CGPoint(x: size.width - 6, y: 6)])
+                        path.addLines([CGPoint(x: size.width * 0.05, y: size.width * 0.06), CGPoint(x: size.width * 0.05 + depth, y: -depth),
+                                       CGPoint(x: size.width + depth, y: -depth), CGPoint(x: size.width * 0.94, y: size.width * 0.06)])
                         path.closeSubpath()
                     }
                     .fill(.white.opacity(0.25))
                 }
                 Path { path in
-                    path.addLines([CGPoint(x: size.width - 6, y: 6), CGPoint(x: size.width + depth, y: -depth),
+                    path.addLines([CGPoint(x: size.width * 0.94, y: size.width * 0.06), CGPoint(x: size.width + depth, y: -depth),
                                    CGPoint(x: size.width + depth, y: size.height * 0.95 - depth),
-                                   CGPoint(x: size.width - 6, y: size.height * 0.95)])
+                                   CGPoint(x: size.width * 0.94, y: size.height * 0.98)])
                     path.closeSubpath()
                 }
                 .fill(dark).overlay {
                     Path { path in
-                        path.addLines([CGPoint(x: size.width - 6, y: 6), CGPoint(x: size.width + depth, y: -depth),
+                        path.addLines([CGPoint(x: size.width * 0.94, y: size.width * 0.06), CGPoint(x: size.width + depth, y: -depth),
                                        CGPoint(x: size.width + depth, y: size.height * 0.95 - depth),
-                                       CGPoint(x: size.width - 6, y: size.height * 0.95)])
+                                       CGPoint(x: size.width * 0.94, y: size.height * 0.98)])
                         path.closeSubpath()
                     }
                     .fill(.black.opacity(0.25))

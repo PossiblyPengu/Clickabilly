@@ -10,7 +10,7 @@ final class PlayerModel {
 
     enum Action: Equatable {
         case open(String, Source)
-        case nowPlaying, settings, skins, fullScreen, shuffle, signIn, demo, signOut, openSpotify
+        case nowPlaying, settings, skins, fullScreen, haptics, shuffle, signIn, demo, signOut, openSpotify
         case style(Skin.Style)
         case skin(String)
         case play(Track)
@@ -35,6 +35,19 @@ final class PlayerModel {
         var error: String?
     }
 
+    /// What the hand should notice.
+    enum Feel: Sendable {
+        /// One step of a scroll.
+        case step
+        /// Pushing against the start or end of a list.
+        case edge
+        case problem
+    }
+
+    enum HapticStrength: String, CaseIterable, Sendable {
+        case strong = "Strong", light = "Light", off = "Off"
+    }
+
     /// Things only the app can do, such as showing a sign-in sheet.
     struct Host {
         var signIn: @MainActor () async throws -> MusicService
@@ -42,6 +55,8 @@ final class PlayerModel {
         var openSpotify: @MainActor () -> Void
         var saveSkin: @MainActor (String) -> Void
         var saveFullScreen: @MainActor (Bool) -> Void
+        var saveHaptics: @MainActor (HapticStrength) -> Void
+        var feel: @MainActor (Feel) -> Void
     }
 
     private(set) var stack: [Screen] = []
@@ -50,8 +65,7 @@ final class PlayerModel {
     /// What the user asked for. Some players keep their own shape: see `fillsScreen`.
     private(set) var wantsFullScreen: Bool
     private(set) var notice: String?
-    /// Goes up on every scroll step, so the interface can click and buzz.
-    private(set) var ticks = 0
+    private(set) var haptics: HapticStrength
 
     @ObservationIgnored private var service: MusicService?
     @ObservationIgnored let host: Host
@@ -59,15 +73,19 @@ final class PlayerModel {
     @ObservationIgnored private var commandCount = 0
     @ObservationIgnored private var seekTask: Task<Void, Never>?
     @ObservationIgnored private var isSigningIn = false
+    /// Pushing on at the end of a list is felt once, not on every step.
+    @ObservationIgnored private var isAtEdge = false
 
     var screen: Screen { stack[stack.count - 1] }
     var fillsScreen: Bool { wantsFullScreen && skin.shape.fitsFullScreen }
     var canGoBack: Bool { stack.count > 1 }
 
-    init(service: MusicService?, skinID: String?, fullScreen: Bool = false, host: Host) {
+    init(service: MusicService?, skinID: String?, fullScreen: Bool = false,
+         haptics: HapticStrength = .strong, host: Host) {
         self.service = service
         self.host = host
         wantsFullScreen = fullScreen
+        self.haptics = haptics
         skin = Skin.all.first { $0.id == skinID } ?? Skin.all[0]
         stack = [home()]
     }
@@ -80,9 +98,10 @@ final class PlayerModel {
         if screen.kind == .nowPlaying { return scrub(steps) }
         let top = stack.count - 1
         let target = min(max(stack[top].selection + steps, 0), max(stack[top].rows.count - 1, 0))
-        guard target != stack[top].selection else { return }
+        guard target != stack[top].selection else { return bump() }
+        isAtEdge = false
         stack[top].selection = target
-        ticks += 1
+        host.feel(.step)
         rowAppeared(target)
     }
 
@@ -196,6 +215,7 @@ final class PlayerModel {
         [
             Row(title: "Skins", action: .skins, opensScreen: true),
             Row(title: "Full Screen: \(wantsFullScreen ? "On" : "Off")", action: .fullScreen),
+            Row(title: "Haptics: \(haptics.rawValue)", action: .haptics),
             Row(title: "Open Spotify", action: .openSpotify),
             Row(title: "Sign Out", action: .signOut),
         ]
@@ -216,6 +236,12 @@ final class PlayerModel {
             host.saveFullScreen(wantsFullScreen)
             stack[stack.count - 1].rows = settingsRows()
             if wantsFullScreen, !fillsScreen { notice = "\(skin.name) keeps its own shape. Other skins will fill the screen." }
+        case .haptics:
+            let all = HapticStrength.allCases
+            haptics = all[(all.firstIndex(of: haptics)! + 1) % all.count]
+            host.saveHaptics(haptics)
+            stack[stack.count - 1].rows = settingsRows()
+            host.feel(.step)
         case .skins:
             let styles = Skin.Style.allCases
             stack.append(Screen(title: "Skins", rows: styles.map {
@@ -308,9 +334,17 @@ final class PlayerModel {
     }
 
     private func scrub(_ steps: Int) {
-        guard let state = playback, state.track != nil else { return }
-        seek(to: state.progress(at: Date()) + Double(steps) * 5)
-        ticks += 1
+        guard let state = playback, let track = state.track else { return }
+        let now = state.progress(at: Date())
+        if steps < 0 ? now <= 0 : now >= track.duration - 1 { return bump() }
+        isAtEdge = false
+        seek(to: now + Double(steps) * 5)
+        host.feel(.step)
+    }
+
+    private func bump() {
+        if !isAtEdge { host.feel(.edge) }
+        isAtEdge = true
     }
 
     private func rebase(_ change: (inout PlaybackState) -> Void) {
@@ -329,6 +363,7 @@ final class PlayerModel {
             goHome()
         }
         notice = error.localizedDescription
+        host.feel(.problem)
     }
 
     private func loadMore(_ id: UUID) {

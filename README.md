@@ -45,6 +45,8 @@ except for the round, square and odd-shaped ones. Wide players turn the app to l
 | Keys or joystick | up / down | middle button | back arrow |
 | Touchscreen | swipe the list, drag the bar | tap | arrow at the top |
 
+Each kind of control has its own haptics, set in `App/Haptics.swift`. **Settings > Haptics** changes the strength.
+
 ## Layout
 
 - `RetroPlayer/Core`: menus, playback, Spotify. No UI, so `swift test` covers it.

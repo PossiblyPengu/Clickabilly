@@ -1,0 +1,101 @@
+import AudioToolbox
+import CoreHaptics
+
+/// Makes each kind of control feel like the part it imitates.
+@MainActor
+final class Haptics {
+    static let shared = Haptics()
+
+    var controls = Skin.Controls.wheel
+    var strength = PlayerModel.HapticStrength.strong
+
+    /// One tap of the motor. Low sharpness feels dull and heavy, high feels crisp.
+    private struct Tap {
+        var intensity: Float
+        var sharpness: Float
+        var delay: TimeInterval = 0
+    }
+
+    private struct Feel {
+        var step: Tap
+        var press: Tap
+        var release: Tap
+    }
+
+    private var feel: Feel {
+        switch controls {
+        case .wheel: // Crisp detents, and a click as the ring tilts.
+            Feel(step: Tap(intensity: 0.5, sharpness: 0.75), press: Tap(intensity: 0.8, sharpness: 0.55), release: Tap(intensity: 0.45, sharpness: 0.75))
+        case .keysAndWheel: // A ring that really turns.
+            Feel(step: Tap(intensity: 0.65, sharpness: 0.95), press: Tap(intensity: 0.6, sharpness: 0.6), release: Tap(intensity: 0.3, sharpness: 0.8))
+        case .pad, .strip: // Smooth plastic over a soft switch.
+            Feel(step: Tap(intensity: 0.38, sharpness: 0.35), press: Tap(intensity: 0.65, sharpness: 0.3), release: Tap(intensity: 0.35, sharpness: 0.4))
+        case .brick: // Deep rubber-domed keys.
+            Feel(step: Tap(intensity: 0.4, sharpness: 0.5), press: Tap(intensity: 1, sharpness: 0.2), release: Tap(intensity: 0.55, sharpness: 0.45))
+        case .joystick, .keypad: // Small clicky switches.
+            Feel(step: Tap(intensity: 0.35, sharpness: 0.7), press: Tap(intensity: 0.85, sharpness: 0.85), release: Tap(intensity: 0.45, sharpness: 1))
+        case .touch: // Glass: barely there.
+            Feel(step: Tap(intensity: 0.25, sharpness: 0.5), press: Tap(intensity: 0.4, sharpness: 0.5), release: Tap(intensity: 0.2, sharpness: 0.6))
+        }
+    }
+
+    private var engine: CHHapticEngine?
+    private var lastStep = Date.distantPast
+
+    /// Call whenever the app comes to the front, because the system stops the engine in the background.
+    func start() {
+        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
+        if engine == nil {
+            engine = try? CHHapticEngine()
+            engine?.playsHapticsOnly = true // Leaves the music alone.
+            engine?.resetHandler = { [weak self] in
+                Task { @MainActor in try? self?.engine?.start() }
+            }
+        }
+        try? engine?.start()
+    }
+
+    func press() { play([feel.press]) }
+    func release() { play([feel.release]) }
+
+    /// A whole click, for taps only recognised once the finger has lifted.
+    func click() {
+        var release = feel.release
+        release.delay = 0.05
+        play([feel.press, release])
+    }
+
+    func play(_ event: PlayerModel.Feel) {
+        switch event {
+        case .step:
+            // Spinning fast blurs the detents together, as it does on a real wheel.
+            var step = feel.step
+            let gap = Date().timeIntervalSince(lastStep)
+            lastStep = Date()
+            if gap < 0.06 { step.intensity *= 0.7 }
+            play([step])
+            AudioServicesPlaySystemSound(1104)
+        case .edge:
+            play([Tap(intensity: 0.9, sharpness: 0.05)])
+        case .problem:
+            play([Tap(intensity: 0.8, sharpness: 0.3), Tap(intensity: 0.8, sharpness: 0.3, delay: 0.12), Tap(intensity: 1, sharpness: 0.2, delay: 0.24)])
+        }
+    }
+
+    private func play(_ taps: [Tap]) {
+        guard strength != .off, let engine else { return }
+        let scale: Float = strength == .light ? 0.55 : 1
+        let events = taps.map { tap in
+            CHHapticEvent(eventType: .hapticTransient, parameters: [
+                CHHapticEventParameter(parameterID: .hapticIntensity, value: tap.intensity * scale),
+                CHHapticEventParameter(parameterID: .hapticSharpness, value: tap.sharpness),
+            ], relativeTime: tap.delay)
+        }
+        do {
+            let player = try engine.makePlayer(with: CHHapticPattern(events: events, parameters: []))
+            try player.start(atTime: CHHapticTimeImmediate)
+        } catch {
+            try? engine.start() // It can stop when idle; the next tap will be felt.
+        }
+    }
+}
