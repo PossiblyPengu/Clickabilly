@@ -54,6 +54,7 @@ actor DemoService: MusicService {
     func pause() { settle(); state.isPlaying = false }
     func next() { start(index + 1) }
     func previous() { settle(); start(state.progress > 3 ? index : index - 1) }
+    func setVolume(_ level: Double) {}
     func seek(to position: TimeInterval) { state.progress = position; state.fetchedAt = Date() }
     func setShuffle(_ on: Bool) { state.shuffle = on }
 

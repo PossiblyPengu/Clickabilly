@@ -50,7 +50,9 @@ struct RetroPlayerApp: App {
                     UserDefaults.standard.set($0.rawValue, forKey: "haptics")
                     Haptics.shared.strength = $0
                 },
-                feel: { Haptics.shared.play($0) }
+                feel: { Haptics.shared.play($0) },
+                phoneVolume: { Self.isScreenshot ? 0.6 : PhoneVolume.shared.level },
+                setPhoneVolume: { Self.isScreenshot || PhoneVolume.shared.set($0) }
             )
         ))
     }
@@ -66,11 +68,19 @@ struct RetroPlayerApp: App {
                         model.select()
                         return model.select()
                     }
+                    let shot = UserDefaults.standard.string(forKey: "screenshot")
                     // Home > Playlists > first playlist > first song.
-                    let presses = UserDefaults.standard.string(forKey: "screenshot") == "playing" ? 3 : 2
+                    let presses = shot == "list" ? 2 : 3
                     for _ in 0..<presses {
                         model.select()
                         try? await Task.sleep(for: .milliseconds(250))
+                    }
+                    if shot == "scrub" { model.select() }
+                    // Keep nudging, because the volume bar hides itself.
+                    while shot == "volume" || shot == "scrub", !Task.isCancelled {
+                        model.scroll(1)
+                        model.scroll(shot == "scrub" ? 1 : -1)
+                        try? await Task.sleep(for: .seconds(1))
                     }
                 }
                 .onChange(of: model.skin.shape.sideways) { _, sideways in AppDelegate.turn(sideways: sideways) }
@@ -78,6 +88,7 @@ struct RetroPlayerApp: App {
                     guard scenePhase == .active else { return }
                     Haptics.shared.strength = model.haptics
                     Haptics.shared.start()
+                    PhoneVolume.shared.start { model.phoneVolumeChanged(to: $0) }
                     AppDelegate.turn(sideways: model.skin.shape.sideways)
                     await model.becameActive()
                     while !Task.isCancelled {

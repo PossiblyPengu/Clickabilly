@@ -5,7 +5,7 @@ on:
       skins:
         description: Skin ids separated by spaces (empty for all)
       shots:
-        description: Any of list, playing, full and styles
+        description: Any of list, playing, full, styles, volume and scrub
         default: list playing full
 concurrency:
   group: screenshots-${{ github.ref }}

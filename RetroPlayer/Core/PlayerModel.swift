@@ -57,6 +57,10 @@ final class PlayerModel {
         var saveFullScreen: @MainActor (Bool) -> Void
         var saveHaptics: @MainActor (HapticStrength) -> Void
         var feel: @MainActor (Feel) -> Void
+        /// The phone's own volume, from 0 to 1.
+        var phoneVolume: @MainActor () -> Double
+        /// Returns false if the phone's volume can't be changed.
+        var setPhoneVolume: @MainActor (Double) -> Bool
     }
 
     private(set) var stack: [Screen] = []
@@ -66,6 +70,10 @@ final class PlayerModel {
     private(set) var wantsFullScreen: Bool
     private(set) var notice: String?
     private(set) var haptics: HapticStrength
+    /// The volume to show, for a moment after it changes.
+    private(set) var shownVolume: Double?
+    /// In Now Playing, whether scrolling moves through the song and not the volume.
+    private(set) var isScrubbing = false
 
     @ObservationIgnored private var service: MusicService?
     @ObservationIgnored let host: Host
@@ -73,6 +81,10 @@ final class PlayerModel {
     @ObservationIgnored private var commandCount = 0
     @ObservationIgnored private var seekTask: Task<Void, Never>?
     @ObservationIgnored private var isSigningIn = false
+    @ObservationIgnored private var volumeTask: Task<Void, Never>?
+    @ObservationIgnored private var hideVolumeTask: Task<Void, Never>?
+    @ObservationIgnored private var stopScrubbingTask: Task<Void, Never>?
+    @ObservationIgnored private var lastVolumeStep = Date.distantPast
     /// Pushing on at the end of a list is felt once, not on every step.
     @ObservationIgnored private var isAtEdge = false
 
@@ -95,7 +107,14 @@ final class PlayerModel {
     func scroll(_ steps: Int) {
         guard steps != 0 else { return }
         notice = nil
-        if screen.kind == .nowPlaying { return scrub(steps) }
+        if screen.kind == .nowPlaying {
+            // Clockwise means more. So does up, although it moves backwards through a list.
+            let more = switch skin.shape.controls {
+            case .wheel, .keysAndWheel: steps
+            default: -steps
+            }
+            return isScrubbing ? scrub(more) : changeVolume(more)
+        }
         let top = stack.count - 1
         let target = min(max(stack[top].selection + steps, 0), max(stack[top].rows.count - 1, 0))
         guard target != stack[top].selection else { return bump() }
@@ -112,7 +131,11 @@ final class PlayerModel {
 
     func select() {
         notice = nil
-        if screen.kind == .nowPlaying { return }
+        if screen.kind == .nowPlaying {
+            guard playback?.track != nil else { return }
+            isScrubbing ? stopScrubbing() : startScrubbing()
+            return
+        }
         if screen.error != nil { return loadMore(screen.id) }
         guard screen.rows.indices.contains(screen.selection) else { return }
         perform(screen.rows[screen.selection].action)
@@ -127,11 +150,20 @@ final class PlayerModel {
     func back() {
         notice = nil
         if stack.count > 1 { stack.removeLast() }
+        leaveNowPlaying()
     }
 
     func goHome() {
         notice = nil
         stack = [home()]
+        leaveNowPlaying()
+    }
+
+    /// For assistive technologies, which only know "more" and "less".
+    func adjust(more: Bool) {
+        let isWheel = skin.shape.controls == .wheel || skin.shape.controls == .keysAndWheel
+        let step = screen.kind == .nowPlaying && !isWheel ? -1 : 1
+        scroll(more ? step : -step)
     }
 
     func playPause() {
@@ -157,6 +189,82 @@ final class PlayerModel {
             guard !Task.isCancelled else { return }
             command { try await $0.seek(to: target) }
         }
+    }
+
+    // MARK: Volume
+
+    private func changeVolume(_ steps: Int) {
+        let source = playback?.volume ?? .phone
+        let current: Double
+        switch source {
+        case .phone: current = shownVolume ?? host.phoneVolume()
+        case .remote(let level): current = level
+        case .fixed:
+            notice = "\(playback?.deviceName ?? "This device") doesn't let other apps change its volume."
+            return
+        }
+        // About one and a half turns of the wheel from silent to full.
+        let target = min(max(current + Double(steps) / 32, 0), 1)
+        lastVolumeStep = Date()
+        guard target != current else {
+            showVolume(target)
+            return bump()
+        }
+        if source == .phone {
+            guard host.setPhoneVolume(target) else {
+                notice = "Use the buttons on the side of your phone to change the volume."
+                return
+            }
+        } else {
+            playback?.volume = .remote(target)
+            commandCount += 1
+            volumeTask?.cancel()
+            volumeTask = Task {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+                command { try await $0.setVolume(target) }
+            }
+        }
+        isAtEdge = false
+        showVolume(target)
+        host.feel(.step)
+    }
+
+    /// Call when the phone's volume changes, such as with its side buttons.
+    func phoneVolumeChanged(to level: Double) {
+        // Our own changes come back here too, rounded.
+        guard screen.kind == .nowPlaying, Date().timeIntervalSince(lastVolumeStep) > 0.5 else { return }
+        showVolume(level)
+    }
+
+    private func showVolume(_ level: Double) {
+        shownVolume = level
+        hideVolumeTask?.cancel()
+        hideVolumeTask = Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { shownVolume = nil }
+        }
+    }
+
+    private func startScrubbing() {
+        isScrubbing = true
+        shownVolume = nil
+        stopScrubbingTask?.cancel()
+        stopScrubbingTask = Task {
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { isScrubbing = false }
+        }
+    }
+
+    private func stopScrubbing() {
+        stopScrubbingTask?.cancel()
+        isScrubbing = false
+    }
+
+    private func leaveNowPlaying() {
+        stopScrubbing()
+        hideVolumeTask?.cancel()
+        shownVolume = nil
     }
 
     // MARK: Playback updates
@@ -334,6 +442,7 @@ final class PlayerModel {
     }
 
     private func scrub(_ steps: Int) {
+        startScrubbing() // Any movement restarts the clock.
         guard let state = playback, let track = state.track else { return }
         let now = state.progress(at: Date())
         if steps < 0 ? now <= 0 : now >= track.duration - 1 { return bump() }

@@ -59,6 +59,19 @@ final class SpotifyTests: XCTestCase {
         XCTAssertEqual(log, ["GET /v1/playlists/p1/items?limit=100&offset=0"])
     }
 
+    func testVolumeDependsOnTheDevice() async throws {
+        let (service, server, _) = make([
+            .init(body: #"{"device":{"name":"Phone","type":"Smartphone","supports_volume":false,"volume_percent":100}}"#),
+            .init(body: #"{"device":{"name":"Mac","type":"Computer","supports_volume":true,"volume_percent":40}}"#),
+            .init(body: #"{"device":{"name":"TV","type":"TV","supports_volume":false}}"#), .init(status: 204)])
+        var found: [PlaybackState.Volume?] = []
+        for _ in 0..<3 { found.append(try await service.playbackState()?.volume) }
+        XCTAssertEqual(found, [.phone, .remote(0.4), .fixed])
+        try await service.setVolume(0.425)
+        let last = await server.log.last
+        XCTAssertEqual(last, "PUT /v1/me/player/volume?volume_percent=43")
+    }
+
     func testNothingPlaying() async throws {
         let (service, _, _) = make([.init(status: 204)])
         let state = try await service.playbackState()
@@ -175,6 +188,7 @@ actor SleepySpotify: MusicService {
     func previous() {}
     func seek(to position: TimeInterval) {}
     func setShuffle(_ on: Bool) {}
+    func setVolume(_ level: Double) {}
 }
 
 @MainActor
@@ -182,11 +196,13 @@ final class PlayerModelTests: XCTestCase {
     var opened = 0
     var savedFullScreen: Bool?
     var felt: [PlayerModel.Feel] = []
+    var phoneVolume = 0.5
 
     func model(_ service: MusicService?) -> PlayerModel {
         PlayerModel(service: service, skinID: nil, host: .init(
             signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { _ in }, saveFullScreen: { self.savedFullScreen = $0 },
-            saveHaptics: { _ in }, feel: { self.felt.append($0) }))
+            saveHaptics: { _ in }, feel: { self.felt.append($0) },
+            phoneVolume: { self.phoneVolume }, setPhoneVolume: { self.phoneVolume = $0; return true }))
     }
 
     func wait(_ what: String, _ condition: () async -> Bool) async {
@@ -214,10 +230,29 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(m.playback?.track?.title, title)
         m.playPause()
         XCTAssertEqual(m.playback?.isPlaying, false)
+        let start = m.playback!.progress
+        m.scroll(4)
+        XCTAssertEqual(phoneVolume, 0.625)
+        XCTAssertEqual(m.shownVolume, 0.625)
+        XCTAssertEqual(m.playback!.progress, start)
+        m.select() // Now the wheel moves through the song.
         m.scroll(3)
         XCTAssertGreaterThanOrEqual(m.playback!.progress, 15)
+        XCTAssertEqual(phoneVolume, 0.625)
+        m.select()
+        m.scroll(-99)
+        XCTAssertEqual(phoneVolume, 0)
         m.back(); m.back()
         XCTAssertEqual(m.screen.title, "Albums")
+    }
+
+    func testUpIsLouderOnPlayersWithButtons() {
+        let m = PlayerModel(service: DemoService(), skinID: "brick", host: model(nil).host)
+        m.scroll(3); m.select() // Now Playing
+        m.scroll(-1) // The Up key
+        XCTAssertGreaterThan(phoneVolume, 0.5)
+        m.adjust(more: false)
+        XCTAssertEqual(phoneVolume, 0.5)
     }
 
     func testScrollingStopsAtTheEndsAndLoadsMore() async {

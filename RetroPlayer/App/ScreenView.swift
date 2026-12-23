@@ -177,8 +177,12 @@ struct ScreenView: View {
                         Spacer(minLength: 0)
                     }
                 }
-                TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                    progress(playback.progress(at: timeline.date), of: track.duration)
+                if let volume = model.shownVolume {
+                    volumeBar(volume)
+                } else {
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        progress(playback.progress(at: timeline.date), of: track.duration)
+                    }
                 }
                 if let device = playback.deviceName, showsDevice {
                     Text("On \(device)").font(.system(size: 11, design: design)).opacity(0.7).lineLimit(1)
@@ -214,6 +218,31 @@ struct ScreenView: View {
         .accessibilityHidden(true)
     }
 
+    /// Takes the place of the progress bar, at the same height.
+    private func volumeBar(_ level: Double) -> some View {
+        VStack(spacing: 4) {
+            GeometryReader { space in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(text.opacity(0.18))
+                    Rectangle().fill(Color(hex: model.skin.display.highlight)).frame(width: space.size.width * level)
+                }
+            }
+            .frame(height: isSmall ? 6 : 9)
+            HStack {
+                Image(systemName: "speaker.fill")
+                Spacer()
+                Text("Volume")
+                Spacer()
+                Image(systemName: "speaker.wave.3.fill")
+            }
+            .font(.system(size: 12, design: design))
+            .frame(height: 15)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Volume")
+        .accessibilityValue(level.formatted(.percent.precision(.fractionLength(0))))
+    }
+
     private func progress(_ elapsed: TimeInterval, of duration: TimeInterval) -> some View {
         VStack(spacing: 4) {
             GeometryReader { space in
@@ -222,6 +251,12 @@ struct ScreenView: View {
                     Rectangle()
                         .fill(Color(hex: model.skin.display.highlight))
                         .frame(width: space.size.width * (duration > 0 ? elapsed / duration : 0))
+                    if model.isScrubbing {
+                        // A handle shows that scrolling now moves through the song.
+                        Rectangle().fill(text).frame(width: 9, height: 9).rotationEffect(.degrees(45))
+                            .scaleEffect(1.5)
+                            .offset(x: space.size.width * (duration > 0 ? elapsed / duration : 0) - 4.5)
+                    }
                 }
             }
             .frame(height: isSmall ? 6 : 9)
@@ -236,6 +271,7 @@ struct ScreenView: View {
                 Text("-" + clock(duration - elapsed))
             }
             .font(.system(size: 12, design: .monospaced))
+            .frame(height: 15)
         }
     }
 

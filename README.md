@@ -38,13 +38,16 @@ Change players under **Settings > Skins**, where they are grouped by style. Each
 player, which the menu names. Those names belong to their owners, who have nothing to do with this app. **Settings > Full Screen** stretches a player over the whole phone,
 except for the round, square and odd-shaped ones. Wide players turn the app to landscape. Every player can do the same things:
 
-| | Scroll, or seek in Now Playing | Select | Back |
+| | Scroll, or volume in Now Playing | Select | Back |
 | - | - | - | - |
 | Wheel | circle the wheel | middle button | MENU, or the list key |
 | Touch pad | slide on the pad | tap the middle | back arrow |
 | Touch strip | slide on the strip | tap the strip | back arrow |
 | Keys or joystick | up / down | middle button | back arrow |
-| Touchscreen | swipe the list, drag the bar | tap | arrow at the top |
+| Touchscreen | swipe the list | tap | arrow at the top |
+
+In Now Playing, press Select to scroll through the song, and again to go back to volume. On touchscreens, drag the bar
+to move through the song and use the phone's side buttons for volume.
 
 Each kind of control has its own haptics, set in `App/Haptics.swift`. **Settings > Haptics** changes the strength.
 

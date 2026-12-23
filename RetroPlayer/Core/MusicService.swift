@@ -28,11 +28,22 @@ struct Page<Item: Sendable>: Sendable {
 }
 
 struct PlaybackState: Equatable, Sendable {
+    /// Who controls how loud the music is.
+    enum Volume: Equatable, Sendable {
+        /// It plays on this phone, so the phone's own volume does.
+        case phone
+        /// Another device, currently this loud from 0 to 1.
+        case remote(Double)
+        /// Another device that won't let us.
+        case fixed
+    }
+
     var track: Track?
     var isPlaying = false
     var shuffle = false
     var progress: TimeInterval = 0
     var deviceName: String?
+    var volume = Volume.phone
     var fetchedAt = Date()
 
     /// Moves progress forward locally, so we don't have to poll every second.
@@ -83,4 +94,6 @@ protocol MusicService: Sendable {
     func previous() async throws
     func seek(to position: TimeInterval) async throws
     func setShuffle(_ on: Bool) async throws
+    /// Only used when playback reports a remote volume.
+    func setVolume(_ level: Double) async throws
 }

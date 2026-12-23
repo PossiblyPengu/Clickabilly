@@ -13,7 +13,7 @@ xcrun simctl install "$phone" "$build/Debug-iphonesimulator/RetroPlayer.app"
 for skin in $( (echo "${SKINS:-}" | tr -s ' ' '\n' | grep . || grep -oE 'Skin\(id: "[a-z]+"' RetroPlayer/Core/Skin.swift | cut -d'"' -f2) | awk "NR % $parts == $part"); do
   for shot in ${SHOTS:-list playing full}; do
     [ $shot = list ] && screen=list || screen=playing
-    [ $shot = styles ] && screen=styles
+    case $shot in styles|volume|scrub) screen=$shot;; esac
     [ $shot = full ] && full=YES || full=NO
     xcrun simctl launch --terminate-running-process "$phone" com.example.RetroPlayer \
       -skin "$skin" -screenshot "$screen" -fullScreen $full >/dev/null

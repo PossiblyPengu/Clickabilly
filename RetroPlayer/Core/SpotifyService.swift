@@ -59,7 +59,19 @@ actor SpotifyService: MusicService {
 
     func playbackState() async throws -> PlaybackState? {
         struct State: Decodable {
-            struct Device: Decodable { var name: String? }
+            struct Device: Decodable {
+                var name: String?
+                var type: String?
+                var supports_volume: Bool?
+                var volume_percent: Double?
+
+                var volume: PlaybackState.Volume {
+                    // Spotify never lets an iPhone's volume be set this way, but the app can change it directly.
+                    if type?.lowercased() == "smartphone" { return .phone }
+                    guard supports_volume != false, let volume_percent else { return .fixed }
+                    return .remote(volume_percent / 100)
+                }
+            }
             var device: Device?
             var item: APITrack?
             var is_playing: Bool?
@@ -71,7 +83,7 @@ actor SpotifyService: MusicService {
         let state = try JSONDecoder().decode(State.self, from: data)
         return PlaybackState(track: state.item?.track(position: 0), isPlaying: state.is_playing ?? false,
                              shuffle: state.shuffle_state ?? false, progress: (state.progress_ms ?? 0) / 1000,
-                             deviceName: state.device?.name)
+                             deviceName: state.device?.name, volume: state.device?.volume ?? .phone)
     }
 
     func play(_ target: PlayTarget) async throws {
@@ -93,6 +105,10 @@ actor SpotifyService: MusicService {
 
     func setShuffle(_ on: Bool) async throws {
         _ = try await send("PUT", "me/player/shuffle", query: ["state": on ? "true" : "false"])
+    }
+
+    func setVolume(_ level: Double) async throws {
+        _ = try await send("PUT", "me/player/volume", query: ["volume_percent": String(Int((level * 100).rounded()))])
     }
 
     /// Plays on the active device, or wakes an idle one if nothing is active.

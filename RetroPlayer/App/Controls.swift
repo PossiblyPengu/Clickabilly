@@ -244,7 +244,7 @@ struct PadControl: View {
             .accessibilityLabel("Touch pad")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.select() }
-            .accessibilityAdjustableAction { model.scroll($0 == .increment ? 1 : -1) }
+            .accessibilityAdjustableAction { model.adjust(more: $0 == .increment) }
             .accessibilityAction(named: "Next track") { model.next() }
             .accessibilityAction(named: "Previous track") { model.previous() }
     }
@@ -335,7 +335,7 @@ struct StripControl: View {
             .accessibilityLabel("Touch strip")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.select() }
-            .accessibilityAdjustableAction { model.scroll($0 == .increment ? 1 : -1) }
+            .accessibilityAdjustableAction { model.adjust(more: $0 == .increment) }
     }
 }
 
