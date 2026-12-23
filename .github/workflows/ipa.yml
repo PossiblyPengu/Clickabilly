@@ -1,16 +1,26 @@
-# Tests the app, then builds an unsigned IPA for a signing tool such as FlareStore.
+# Tests the app and builds an unsigned IPA for a signing tool such as FlareStore.
+# On main, it also publishes the IPA as a release and updates the FlareStore repo file.
 name: Build IPA
 on:
   push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency: ipa-${{ github.ref }}
+
 jobs:
   ipa:
     runs-on: macos-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      VERSION: 0.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - name: Show Xcode version
@@ -21,6 +31,7 @@ jobs:
         run: |
           xcodebuild build -project RetroPlayer.xcodeproj -target RetroPlayer \
             -configuration Release -sdk iphoneos SYMROOT="$RUNNER_TEMP/build" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO
       - name: Package
         run: |
@@ -32,3 +43,20 @@ jobs:
           name: RetroPlayer-ipa
           path: RetroPlayer.ipa
           if-no-files-found: error
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" RetroPlayer.ipa --target "$GITHUB_SHA" \
+            --title "Retro Player $VERSION" --notes "Unsigned test build."
+      - name: Update the FlareStore repo
+        if: github.ref == 'refs/heads/main'
+        run: |
+          NOTES="$(git log -1 --format=%s)" python3 scripts/make_repo.py RetroPlayer.ipa "$RUNNER_TEMP/apps.json"
+          # The flarestore branch holds only this generated file, so it is replaced each time.
+          BLOB=$(git hash-object -w "$RUNNER_TEMP/apps.json")
+          TREE=$(printf '100644 blob %s\tapps.json\n' "$BLOB" | git mktree)
+          COMMIT=$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+            commit-tree "$TREE" -m "Retro Player $VERSION")
+          git push --force origin "$COMMIT:refs/heads/flarestore"

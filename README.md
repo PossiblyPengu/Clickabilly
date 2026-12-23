@@ -19,11 +19,14 @@ The Simulator can't run the Spotify app, but it can control Spotify playing on y
 
 ## Install with FlareStore (no Mac needed)
 
-1. Do steps 1 to 3 above. You can edit `SpotifyConfig.swift` on github.com.
-2. Every push builds an IPA. On GitHub, open **Actions**, then the latest **Build IPA** run, and download
-   **RetroPlayer-ipa**.
-3. Unzip the download to get `RetroPlayer.ipa`.
-4. In FlareStore, import the IPA, sign it and install it.
+In FlareStore, open Repositories, tap add, and paste:
+
+```
+https://raw.githubusercontent.com/PossiblyPengu/RetroPlayer/flarestore/apps.json
+```
+
+Every push to `main` that changes more than Markdown files publishes a new build there. The IPAs are also under
+**Releases**.
 
 The IPA is unsigned, so it can't be installed until something signs it. If a certificate is revoked, the app stops
 opening until it is signed again with another one. Depending on the certificate, the keychain may be unavailable, and
