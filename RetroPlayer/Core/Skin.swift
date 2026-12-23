@@ -33,7 +33,7 @@ struct Skin: Equatable, Identifiable, Sendable {
         case joystick
         /// The same, on a square base.
         case keypad
-        /// A touchscreen with a home button.
+        /// A touchscreen; see TouchKeys for what goes with it.
         case touch
     }
 
@@ -42,7 +42,21 @@ struct Skin: Equatable, Identifiable, Sendable {
     enum Outline: Sendable { case rounded, ellipse, egg, hexagon }
 
     /// Something that sticks out of the case, or is fixed to it.
-    enum Extra: Sendable { case disc, plug, antenna, caps, cube, strap, ears }
+    enum Extra: Sendable { case disc, plug, antenna, caps, cube, strap, ears, stylus }
+
+    /// The physical buttons of a touchscreen player.
+    enum TouchKeys: Sendable {
+        /// A round home button with a dot.
+        case dot
+        /// A flat home key.
+        case bar
+        /// A home button inside a lit ring.
+        case ring
+        /// Back, Home and Play.
+        case trio
+        /// Nothing but the screen.
+        case none
+    }
 
     /// Proportions of the player. Fractions are of the player's own width or height.
     struct Shape: Equatable, Sendable {
@@ -63,6 +77,7 @@ struct Skin: Equatable, Identifiable, Sendable {
         var keysBeside = false
         var outline = Outline.rounded
         var extra: Extra?
+        var touchKeys = TouchKeys.dot
         /// How thick the case is, which decides how round its edges look and how far its shadow falls.
         var depth = 0.06
 
@@ -108,6 +123,13 @@ struct Skin: Equatable, Identifiable, Sendable {
         static let cat = Shape(controls: .joystick, aspect: 1, scale: 0.94, corner: 0.5, screenWidth: 0.6, screenHeight: 0.36, topInset: 0.13, keysBeside: true, extra: .ears, depth: 0.1)
         static let prism = Shape(controls: .joystick, aspect: 2.05, scale: 0.96, corner: 0, screenWidth: 0.42, screenHeight: 0.7, sideways: true, sideInset: 0.12, outline: .hexagon, depth: 0.06)
         static let touch = Shape(controls: .touch, aspect: 0.53, scale: 0.92, corner: 0.14, screenWidth: 0.88, screenHeight: 0.75, topInset: 0.17)
+        static let tall = Shape(controls: .touch, aspect: 0.475, scale: 0.84, corner: 0.11, screenWidth: 0.89, screenHeight: 0.76, topInset: 0.18, depth: 0.045)
+        static let slab = Shape(controls: .touch, aspect: 0.54, scale: 0.88, corner: 0.03, screenWidth: 0.92, screenHeight: 0.82, topInset: 0.08, touchKeys: .bar, depth: 0.05)
+        static let chin = Shape(controls: .touch, aspect: 0.55, scale: 0.88, corner: 0.2, screenWidth: 0.86, screenHeight: 0.71, topInset: 0.14, touchKeys: .ring)
+        static let organiser = Shape(controls: .touch, aspect: 0.64, scale: 0.88, corner: 0.07, screenWidth: 0.86, screenHeight: 0.72, topInset: 0.1, extra: .stylus, touchKeys: .trio, depth: 0.08)
+        static let cinema = Shape(controls: .touch, aspect: 1.8, scale: 0.95, corner: 0.05, screenWidth: 0.78, screenHeight: 0.84, sideways: true, sideInset: 0.045, touchKeys: .trio, depth: 0.04)
+        static let stamp = Shape(controls: .touch, aspect: 1, scale: 0.76, corner: 0.15, screenWidth: 0.84, screenHeight: 0.84, topInset: 0.08, touchKeys: .none, depth: 0.1)
+        static let porthole = Shape(controls: .touch, aspect: 1, scale: 0.96, corner: 0.5, screenWidth: 0.66, screenHeight: 0.64, topInset: 0.155, touchKeys: .bar, depth: 0.09)
     }
 
     /// Whatever the player is lying on.
@@ -130,6 +152,7 @@ struct Skin: Equatable, Identifiable, Sendable {
         static let day = Display(back: 0xFAFBFC, text: 0x15171A, highlight: 0x2468B4, highlightText: 0xFFFFFF)
         static let night = Display(back: 0x0B0C0F, text: 0xEDEFF3, highlight: 0xE2703A, highlightText: 0x14100D)
         static let azure = Display(back: 0x081A33, text: 0xEAF3FF, highlight: 0x66B8FF, highlightText: 0x06152B)
+        static let neon = Display(back: 0x000000, text: 0xF7F7F9, highlight: 0xFF5FA2, highlightText: 0x1E000E)
         static let green = lcd(0xA9B889, 0x1E2616)
         static let paper = lcd(0xC9CDC4, 0x22262A)
         static let ice = lcd(0x9CCBE8, 0x0D2436)
@@ -298,5 +321,29 @@ struct Skin: Equatable, Identifiable, Sendable {
         Skin(id: "glacier", name: "Glacier", style: .touch, shape: .touch, finish: .gloss, body: 0xFAFAF9, bodyShade: 0xE0E1E2,
              control: 0xF0F0EF, controlText: 0x7A7D82, display: .night,
              backdrop: .init(pattern: .rays, top: 0x6FA8C9, bottom: 0x4F87A9), edge: 0xC4C9D0),
+        Skin(id: "coral", name: "Coral", style: .touch, shape: .tall, finish: .metal, body: 0xF2705E, bodyShade: 0xCB4A3A,
+             control: 0xF7F4F1, controlText: 0xA63526, display: .day,
+             backdrop: .init(pattern: .grid, top: 0xBFE0DC, bottom: 0x8FBDB8)),
+        Skin(id: "mango", name: "Mango", style: .touch, shape: .tall, finish: .metal, body: 0xF6C22F, bodyShade: 0xD99A12,
+             control: 0x2A2417, controlText: 0xFFE08A, display: .night,
+             backdrop: .init(pattern: .stripes, top: 0x7A5FB0, bottom: 0x553E87)),
+        Skin(id: "obsidian", name: "Obsidian", style: .touch, shape: .slab, finish: .metal, body: 0x34363B, bodyShade: 0x16171A,
+             control: 0x5A5E66, controlText: 0xF0F2F5, display: .neon,
+             backdrop: .init(pattern: .wood, top: 0xC49A6C, bottom: 0x8A6238)),
+        Skin(id: "ripple", name: "Ripple", style: .touch, shape: .chin, finish: .matte, body: 0xEDEFF1, bodyShade: 0xC7CCD1,
+             control: 0x23272C, controlText: 0x8DE3D0, display: .azure,
+             backdrop: .init(pattern: .dots, top: 0x2F6E73, bottom: 0x1A464B), glow: 0x57E0C4),
+        Skin(id: "memo", name: "Memo", style: .touch, shape: .organiser, finish: .metal, body: 0x8C95A6, bodyShade: 0x5F687A,
+             control: 0x2C3240, controlText: 0xE4E9F2, display: .paper,
+             backdrop: .init(pattern: .wood, top: 0x7D4E32, bottom: 0x4C2C1A)),
+        Skin(id: "cinema", name: "Cinema", style: .touch, shape: .cinema, finish: .gloss, body: 0x7D1F2D, bodyShade: 0x450D17,
+             control: 0xE9D9B8, controlText: 0x4F1019, display: .night,
+             backdrop: .init(pattern: .rays, top: 0xD8B46A, bottom: 0xAE863C)),
+        Skin(id: "stamp", name: "Stamp", style: .touch, shape: .stamp, finish: .metal, body: 0x4FA2C7, bodyShade: 0x2B7396,
+             control: 0x17485F, controlText: 0xE4F5FC, display: .night,
+             backdrop: .init(pattern: .plain, top: 0xE8D9BE, bottom: 0xC6B08A)),
+        Skin(id: "porthole", name: "Porthole", style: .touch, shape: .porthole, finish: .metal, body: 0xC99A4B, bodyShade: 0x8D6425,
+             control: 0x3A2810, controlText: 0xFFE3AE, display: .azure,
+             backdrop: .init(pattern: .stripes, top: 0x2E5C86, bottom: 0x1B3B5B)),
     ]
 }

@@ -139,7 +139,7 @@ private struct Key<Outline: InsettableShape>: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
+            Group { if symbol.isEmpty { Color.clear } else { Image(systemName: symbol) } }
                 .font(.system(size: min(height * 0.36, 20), weight: .bold))
                 .foregroundStyle(Color(hex: skin.controlText))
                 .frame(maxWidth: width == nil ? .infinity : nil)
@@ -457,6 +457,42 @@ struct JoystickControl: View {
         .buttonStyle(HardwareButtonStyle())
         .buttonRepeatBehavior(repeats ? .enabled : .disabled)
         .accessibilityLabel(label)
+    }
+}
+
+/// The physical buttons of a touchscreen player.
+struct TouchKeysView: View {
+    let model: PlayerModel
+    /// Size of a round button.
+    let unit: CGFloat
+    var isVertical = false
+
+    var body: some View {
+        switch model.skin.shape.touchKeys {
+        case .dot:
+            HomeButton(model: model, size: unit)
+        case .ring:
+            HomeButton(model: model, size: unit * 1.05)
+                .overlay { GlowRing(color: model.skin.glow).padding(-7).allowsHitTesting(false) }
+        case .bar:
+            key("", "Home", width: unit * 1.7, height: unit * 0.4) { model.goHome() }
+                .padding(.vertical, 10)
+        case .trio:
+            let layout = isVertical ? AnyLayout(VStackLayout(spacing: unit * 0.35)) : AnyLayout(HStackLayout(spacing: unit * 0.35))
+            let width = unit * (isVertical ? 1 : 1.3), height = unit * (isVertical ? 1 : 0.7)
+            layout {
+                key("arrow.uturn.backward", "Back", width: width, height: height) { model.back() }
+                key("house.fill", "Home", width: width, height: height) { model.goHome() }
+                key("playpause.fill", "Play or pause", width: width, height: height) { model.playPause() }
+            }
+        case .none:
+            EmptyView()
+        }
+    }
+
+    private func key(_ symbol: String, _ label: String, width: CGFloat, height: CGFloat, action: @escaping () -> Void) -> some View {
+        Key(skin: model.skin, symbol: symbol, label: label, shape: RoundedRectangle(cornerRadius: height * 0.35),
+            width: width, height: height, action: action)
     }
 }
 

@@ -10,6 +10,9 @@ struct ScreenView: View {
     private var showsDevice: Bool { size.height >= 235 }
     private var isTouch: Bool { model.skin.shape.controls == .touch }
 
+    /// A touchscreen too short to stack the artwork above the song.
+    private var isShortTouch: Bool { isTouch && size.height < 340 }
+
     private var text: Color { Color(hex: model.skin.display.text) }
     private var design: Font.Design { model.skin.display.monochrome ? .monospaced : .default }
 
@@ -159,12 +162,16 @@ struct ScreenView: View {
     @ViewBuilder private var nowPlaying: some View {
         if let playback = model.playback, let track = playback.track {
             VStack(spacing: isSmall ? 6 : 14) {
-                if isTouch {
+                if isTouch, !isShortTouch {
                     artwork(track, size: min(size.width * 0.72, size.height * 0.42))
                     details(track).multilineTextAlignment(.center)
                 } else {
                     HStack(spacing: 14) {
-                        if !isSmall { artwork(track, size: min(size.width * 0.36, size.height - (showsDevice ? 136 : 108))) }
+                        if !isSmall {
+                            // Touchscreens also need room for the taller title and the playback buttons.
+                            let used: CGFloat = isShortTouch ? 172 : showsDevice ? 136 : 108
+                            artwork(track, size: max(min(size.width * 0.36, size.height - used), 0))
+                        }
                         details(track)
                         Spacer(minLength: 0)
                     }
@@ -172,7 +179,7 @@ struct ScreenView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     progress(playback.progress(at: timeline.date), of: track.duration)
                 }
-                if let device = playback.deviceName, showsDevice {
+                if let device = playback.deviceName, showsDevice, !isShortTouch {
                     Text("On \(device)").font(.system(size: 11, design: design)).opacity(0.7).lineLimit(1)
                 }
             }
@@ -183,8 +190,8 @@ struct ScreenView: View {
     }
 
     private func details(_ track: Track) -> some View {
-        VStack(alignment: isTouch ? .center : .leading, spacing: isSmall ? 1 : 4) {
-            Text(track.title).font(.system(size: isSmall ? 14 : 17, weight: .bold, design: design)).lineLimit(isSmall ? 1 : 2)
+        VStack(alignment: isTouch && !isShortTouch ? .center : .leading, spacing: isSmall ? 1 : 4) {
+            Text(track.title).font(.system(size: isSmall ? 14 : 17, weight: .bold, design: design)).lineLimit(isSmall || isShortTouch ? 1 : 2)
             Text(track.artist).font(.system(size: isSmall ? 12 : 14, design: design)).lineLimit(1)
             Text(track.album).font(.system(size: isSmall ? 11 : 13, design: design)).lineLimit(1).opacity(0.75)
         }

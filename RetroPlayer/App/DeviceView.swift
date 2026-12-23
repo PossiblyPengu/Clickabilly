@@ -41,8 +41,12 @@ struct DeviceView: View {
                 display(skin, size: size)
                     .padding(.leading, size.width * skin.shape.sideInset)
                 Spacer(minLength: 0)
-                JoystickControl(model: model, width: size.width * (1 - skin.shape.screenWidth - 2 * skin.shape.sideInset) * 0.9,
-                                keysBeside: skin.shape.keysBeside, isSquare: skin.shape.controls == .keypad)
+                if skin.shape.controls == .touch {
+                    TouchKeysView(model: model, unit: size.height * 0.2, isVertical: true)
+                } else {
+                    JoystickControl(model: model, width: size.width * (1 - skin.shape.screenWidth - 2 * skin.shape.sideInset) * 0.9,
+                                    keysBeside: skin.shape.keysBeside, isSquare: skin.shape.controls == .keypad)
+                }
                 Spacer(minLength: 0)
             }
             .padding(.trailing, size.width * (skin.shape.sideInset - 0.05))
@@ -104,7 +108,7 @@ struct DeviceView: View {
                             isSquare: skin.shape.controls == .keypad)
                 .padding(.bottom, skin.shape.isRound ? size.height * 0.04 : 0)
         case .touch:
-            HomeButton(model: model, size: size.width * 0.17)
+            TouchKeysView(model: model, unit: size.width * 0.17)
         }
     }
 }
