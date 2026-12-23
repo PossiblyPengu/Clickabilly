@@ -92,8 +92,8 @@ struct RetroPlayerApp: App {
                     AppDelegate.turn(sideways: model.skin.shape.sideways)
                     await model.becameActive()
                     while !Task.isCancelled {
-                        try? await Task.sleep(for: .seconds(model.pollDelay()))
-                        if !Task.isCancelled { await model.refresh() }
+                        try? await Task.sleep(for: .seconds(1))
+                        if !Task.isCancelled { await model.tick() }
                     }
                 }
         }

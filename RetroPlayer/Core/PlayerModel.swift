@@ -77,8 +77,21 @@ final class PlayerModel {
 
     @ObservationIgnored private var service: MusicService?
     @ObservationIgnored let host: Host
-    @ObservationIgnored private var pendingPlay: PlayTarget?
+    typealias Command = @MainActor (MusicService) async throws -> Void
+    /// Waiting for the user to open Spotify.
+    @ObservationIgnored private var pendingCommand: Command?
     @ObservationIgnored private var commandCount = 0
+    /// Commands go out one at a time, so quick presses arrive in order.
+    @ObservationIgnored private var lastCommand: Task<Void, Never>?
+    /// True from a button press until Spotify reports its effect. What's on screen is newer than what Spotify says.
+    @ObservationIgnored private var isSettling = false
+    @ObservationIgnored private var lastRefresh = Date.distantPast
+    @ObservationIgnored private var lastActivity = Date()
+    @ObservationIgnored private var failures = 0
+    /// The last song Spotify itself reported, which it may go on reporting after a skip.
+    @ObservationIgnored private var reportedTrack: Track?
+    /// The list that was played from, to show the next song without waiting.
+    @ObservationIgnored private var queue: [Track] = []
     @ObservationIgnored private var seekTask: Task<Void, Never>?
     @ObservationIgnored private var isSigningIn = false
     @ObservationIgnored private var volumeTask: Task<Void, Never>?
@@ -167,27 +180,50 @@ final class PlayerModel {
     }
 
     func playPause() {
-        guard let state = playback, state.track != nil else {
-            return command { try await $0.resume() }
+        let plays = playback?.isPlaying != true
+        rebase { $0.isPlaying = plays }
+        if plays {
+            command(until: { $0?.isPlaying == true }, opensSpotify: true) { try await $0.resume() }
+        } else {
+            command(until: { $0?.isPlaying != true }) { try await $0.pause() }
         }
-        rebase { $0.isPlaying.toggle() }
-        command { state.isPlaying ? try await $0.pause() : try await $0.resume() }
     }
 
-    func next() { command { try await $0.next() } }
-    func previous() { command { try await $0.previous() } }
+    func next() {
+        let old = playback?.track
+        if let old, playback?.shuffle != true, let index = queue.firstIndex(where: { $0.isSame(as: old) }), index + 1 < queue.count {
+            rebase {
+                $0.track = queue[index + 1]
+                $0.progress = 0
+                $0.isPlaying = true
+            }
+        }
+        skip(from: old) { try await $0.next() }
+    }
+
+    func previous() { skip(from: playback?.track) { try await $0.previous() } }
+
+    private func skip(from old: Track?, _ run: @escaping Command) {
+        let progress = playback?.progress(at: Date()) ?? 0
+        let known = [old, reportedTrack].compactMap { $0 }
+        command(until: { state in
+            guard let state, let track = state.track else { return false }
+            // Skipping can also restart the same song.
+            return !known.contains { track.isSame(as: $0) } || state.progress + 2 < progress
+        }, run)
+    }
 
     /// Moves the position at once, then tells the service when the finger or wheel stops.
     func seek(to position: TimeInterval) {
         guard let track = playback?.track, service != nil else { return }
         let target = min(max(position, 0), max(track.duration - 1, 0))
         rebase { $0.progress = target }
-        commandCount += 1
+        hold()
         seekTask?.cancel()
         seekTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            command { try await $0.seek(to: target) }
+            command(until: { abs(($0?.progress(at: Date()) ?? target) - target) < 6 }) { try await $0.seek(to: target) }
         }
     }
 
@@ -217,12 +253,14 @@ final class PlayerModel {
             }
         } else {
             playback?.volume = .remote(target)
-            commandCount += 1
+            hold()
             volumeTask?.cancel()
             volumeTask = Task {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled else { return }
-                command { try await $0.setVolume(target) }
+                command(until: {
+                    if case .remote(let level)? = $0?.volume { abs(level - target) < 0.03 } else { true }
+                }) { try await $0.setVolume(target) }
             }
         }
         isAtEdge = false
@@ -271,32 +309,118 @@ final class PlayerModel {
 
     /// Call when the app comes to the front. Finishes a play that was waiting for Spotify to open.
     func becameActive() async {
-        if let target = pendingPlay, let service {
-            pendingPlay = nil
-            do {
-                try await service.play(target)
-                notice = nil
-            } catch { report(error) }
+        lastActivity = Date()
+        if let pending = pendingCommand, let service {
+            pendingCommand = nil
+            // Spotify needs a few seconds after opening before it can be controlled.
+            for attempt in 1...4 {
+                do {
+                    try await pending(service)
+                    notice = nil
+                    rebase { $0.isPlaying = true }
+                    return await settle(commandCount) { $0?.isPlaying == true }
+                } catch MusicError.noDevice where attempt < 4 {
+                    try? await Task.sleep(for: .seconds(1.5))
+                } catch {
+                    report(error)
+                    break
+                }
+            }
         }
         await refresh()
     }
 
-    func refresh() async {
-        guard let service else { return }
-        let before = commandCount
-        do {
-            let state = try await service.playbackState()
-            // Drop answers that were overtaken by a button press.
-            if before == commandCount { playback = state }
-        } catch MusicError.signedOut {
-            report(MusicError.signedOut)
-        } catch {} // A missed update is harmless: the next one catches up.
+    /// Call every second while the app is in front.
+    func tick() async {
+        if Date().timeIntervalSince(lastRefresh) >= pollDelay() { await refresh() }
     }
 
-    /// Seconds until the next update. Kept long because Spotify limits total requests.
+    func refresh() async {
+        guard !isSettling else { return }
+        let before = commandCount
+        guard let answer = await fetch() else { return }
+        // Drop answers that were overtaken by a button press.
+        if before == commandCount { accept(answer) }
+    }
+
+    /// Seconds between updates. Spotify limits total requests without saying how many, so only check often when it matters.
     func pollDelay(now: Date = Date()) -> Double {
-        guard let playback, playback.isPlaying, let track = playback.track else { return 20 }
-        return min(10, max(1, track.duration - playback.progress(at: now) + 0.5))
+        if failures > 0 { return min(5 * pow(2, Double(failures)), 60) }
+        let isWatching = screen.kind == .nowPlaying && now.timeIntervalSince(lastActivity) < 120
+        guard let playback, playback.isPlaying, let track = playback.track else { return isWatching ? 5 : 20 }
+        let left = track.duration - playback.progress(at: now) + 0.5
+        return min(isWatching ? 5 : 10, max(1, left))
+    }
+
+    /// The outer optional is nil if Spotify couldn't be asked. The inner one is nil if it says nothing is playing.
+    private func fetch() async -> PlaybackState?? {
+        guard let service else { return nil }
+        lastRefresh = Date()
+        do {
+            let state = try await service.playbackState()
+            if failures >= 3 { notice = nil }
+            failures = 0
+            return .some(state)
+        } catch MusicError.signedOut {
+            report(MusicError.signedOut)
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
+        } catch {
+            // One missed update is harmless. Several mean the screen may be wrong, so say so.
+            failures += 1
+            if error as? MusicError == .quotaExceeded { failures = max(failures, 3) }
+            if failures == 3 {
+                notice = error as? MusicError == .quotaExceeded ? error.localizedDescription : "Can't reach Spotify. This may be out of date."
+            }
+        }
+        return nil
+    }
+
+    private func accept(_ state: PlaybackState?) {
+        if let track = state?.track { reportedTrack = track }
+        guard let current = playback, let track = current.track else {
+            playback = state
+            return
+        }
+        // Some minutes after pausing, Spotify forgets what was playing. Keep showing it.
+        guard var state else { return rebase { $0.isPlaying = false } }
+        // Between songs it can briefly leave the song out.
+        guard let newTrack = state.track else { return }
+        // Small differences are network delay, and would make the clock stutter.
+        let now = Date()
+        if newTrack.isSame(as: track), state.isPlaying, current.isPlaying,
+           abs(state.progress(at: now) - current.progress(at: now)) < 2 {
+            state.progress = current.progress(at: now)
+            state.fetchedAt = now
+        }
+        playback = state
+    }
+
+    /// Ignores updates from before a change that is about to be sent.
+    private func hold() {
+        commandCount += 1
+        isSettling = true
+        lastActivity = Date()
+    }
+
+    /// Keeps asking until Spotify reports the effect of a command, because it answers with the old state for a while.
+    private func settle(_ id: Int, until isDone: (PlaybackState?) -> Bool) async {
+        guard id == commandCount else { return }
+        isSettling = true
+        var latest: PlaybackState??
+        for delay in [0.4, 0.8, 1.5, 2.5, 4] {
+            try? await Task.sleep(for: .seconds(delay))
+            guard id == commandCount else { return }
+            let answer = await fetch()
+            guard id == commandCount else { return }
+            if let answer {
+                latest = answer
+                if isDone(answer) { break }
+            } else if failures >= 3 { break }
+        }
+        isSettling = false
+        // If it never happened, show what Spotify says after all.
+        if let latest { accept(latest) }
     }
 
     // MARK: Internals
@@ -337,6 +461,8 @@ final class PlayerModel {
             loadMore(new.id)
         case .nowPlaying:
             stack.append(Screen(title: "Now Playing", kind: .nowPlaying))
+            lastActivity = Date()
+            Task { await refresh() }
         case .settings:
             stack.append(Screen(title: "Settings", rows: settingsRows()))
         case .fullScreen:
@@ -365,7 +491,7 @@ final class PlayerModel {
             let on = !(playback?.shuffle ?? false)
             rebase { $0.shuffle = on }
             notice = "Shuffle \(on ? "on" : "off")"
-            command { try await $0.setShuffle(on) }
+            command(until: { $0?.shuffle ?? on == on }) { try await $0.setShuffle(on) }
         case .play(let track):
             play(track)
         case .openSpotify:
@@ -388,57 +514,74 @@ final class PlayerModel {
         case .signOut:
             service = nil
             playback = nil
-            pendingPlay = nil
+            pendingCommand = nil
+            hold()
+            isSettling = false
             goHome()
             Task { await host.signOut() }
         }
     }
 
     private func play(_ track: Track) {
-        guard let service else { return }
+        guard service != nil else { return }
         let target: PlayTarget
+        let list = screen.rows.compactMap { row -> Track? in
+            if case .play(let track) = row.action { track } else { nil }
+        }
         if case .list(.collection(let collection)) = screen.kind {
             target = .context(uri: collection.uri, position: track.position)
         } else {
-            let uris = screen.rows.dropFirst(screen.selection).prefix(100).compactMap { row -> String? in
-                if case .play(let track) = row.action { track.uri } else { nil }
-            }
-            target = .tracks(uris)
+            target = .tracks(list.drop { $0 != track }.prefix(100).map(\.uri))
         }
+        queue = list
         playback = PlaybackState(track: track, isPlaying: true, shuffle: playback?.shuffle ?? false,
-                                 deviceName: playback?.deviceName)
+                                 deviceName: playback?.deviceName, volume: playback?.volume ?? .phone)
         stack.append(Screen(title: "Now Playing", kind: .nowPlaying))
-        commandCount += 1
-        Task {
-            do {
-                try await service.play(target)
-                await refreshSoon()
-            } catch {
-                rebase { $0.isPlaying = false }
-                report(error)
-                if error as? MusicError == .noDevice {
-                    pendingPlay = target
-                    host.openSpotify()
-                }
-            }
-        }
+        command(until: { $0?.isPlaying == true && $0?.track?.isSame(as: track) == true }, opensSpotify: true) { try await $0.play(target) }
     }
 
-    private func command(_ run: @escaping (MusicService) async throws -> Void) {
+    /// Sends a command, then waits for Spotify to report its effect.
+    private func command(until isDone: @escaping @MainActor (PlaybackState?) -> Bool, opensSpotify: Bool = false,
+                         _ run: @escaping Command) {
         guard let service else { return }
         notice = notice?.hasPrefix("Shuffle") == true ? notice : nil
-        commandCount += 1
+        pendingCommand = nil
+        hold()
+        let id = commandCount, previous = lastCommand
+        let sending = Task { () -> Bool in
+            await previous?.value
+            do {
+                try await run(service)
+                return true
+            } catch {
+                await failed(error, id: id, opensSpotify: opensSpotify, run)
+                return false
+            }
+        }
+        lastCommand = Task { _ = await sending.value }
         Task {
-            do { try await run(service) } catch { report(error) }
-            await refreshSoon()
+            if await sending.value { await settle(id, until: isDone) }
         }
     }
 
-    /// Spotify takes a moment to report a change after accepting it.
-    private func refreshSoon() async {
-        let current = commandCount
-        try? await Task.sleep(for: .milliseconds(700))
-        if current == commandCount { await refresh() }
+    private func failed(_ error: Error, id: Int, opensSpotify: Bool, _ run: @escaping Command) async {
+        let isLatest = id == commandCount
+        if isLatest { isSettling = false }
+        switch error as? MusicError {
+        case .noDevice:
+            rebase { $0.isPlaying = false }
+            report(error)
+            if isLatest, opensSpotify {
+                pendingCommand = run
+                host.openSpotify()
+            }
+        case .forbidden(let message) where message.localizedCaseInsensitiveContains("restriction"):
+            // Usually means it was already done, such as pausing what's already paused.
+            if isLatest { await refresh() }
+        default:
+            report(error)
+            if isLatest { await refresh() }
+        }
     }
 
     private func scrub(_ steps: Int) {

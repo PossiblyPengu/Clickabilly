@@ -191,6 +191,45 @@ actor SleepySpotify: MusicService {
     func setVolume(_ level: Double) {}
 }
 
+/// Like the real thing: accepts commands at once, but reports the old state for the next few questions.
+actor LaggySpotify: MusicService {
+    static let songs = (0..<5).map { Track(uri: "s\($0)", title: "S\($0)", artist: "A", album: "", duration: 200) }
+    var log: [String] = []
+    private var index = 0, lag = 0, isForgotten = false
+    private var now = PlaybackState(track: songs[0], isPlaying: true, progress: 50)
+    private var reported = PlaybackState(track: songs[0], isPlaying: true, progress: 50)
+    func forget() { isForgotten = true }
+    private func change(_ name: String, _ edit: (inout PlaybackState) -> Void) async {
+        // The first command is the slowest, so unordered ones would overtake it.
+        try? await Task.sleep(for: .milliseconds(log.isEmpty ? 80 : 1))
+        log.append(name)
+        edit(&now)
+        now.fetchedAt = Date()
+        lag = 2
+    }
+    func playlists(offset: Int) -> Page<Collection> { Page(items: []) }
+    func albums(offset: Int) -> Page<Collection> { Page(items: []) }
+    func likedTracks(offset: Int) -> Page<Track> { Page(items: Self.songs) }
+    func tracks(in collection: Collection, offset: Int) -> Page<Track> { Page(items: []) }
+    func playbackState() -> PlaybackState? {
+        if isForgotten { return nil }
+        if lag > 0 { lag -= 1 } else { reported = now }
+        return reported
+    }
+    func play(_ target: PlayTarget) async {
+        guard case .tracks(let uris) = target else { return }
+        index = Self.songs.firstIndex { $0.uri == uris[0] }!
+        await change("play") { $0.track = Self.songs[index]; $0.isPlaying = true; $0.progress = 0 }
+    }
+    func resume() async { await change("resume") { $0.isPlaying = true } }
+    func pause() async { await change("pause") { $0.isPlaying = false } }
+    func next() async { index += 1; await change("next") { $0.track = Self.songs[index]; $0.progress = 0 } }
+    func previous() async { index -= 1; await change("previous") { $0.track = Self.songs[index]; $0.progress = 0 } }
+    func seek(to position: TimeInterval) async { await change("seek") { $0.progress = position } }
+    func setShuffle(_ on: Bool) async { await change("shuffle") { $0.shuffle = on } }
+    func setVolume(_ level: Double) {}
+}
+
 @MainActor
 final class PlayerModelTests: XCTestCase {
     var opened = 0
@@ -206,7 +245,7 @@ final class PlayerModelTests: XCTestCase {
     }
 
     func wait(_ what: String, _ condition: () async -> Bool) async {
-        for _ in 0..<300 {
+        for _ in 0..<800 {
             if await condition() { return }
             try? await Task.sleep(for: .milliseconds(10))
         }
@@ -244,6 +283,50 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(phoneVolume, 0)
         m.back(); m.back()
         XCTAssertEqual(m.screen.title, "Albums")
+    }
+
+    func testOldAnswersNeverReplaceTheNewSong() async {
+        let m = model(LaggySpotify())
+        await m.refresh()
+        m.scroll(2); m.select() // Liked Songs
+        await wait("songs") { m.screen.rows.count == 5 }
+        m.scroll(2); m.select()
+        var seen: Set<String> = []
+        for _ in 0..<350 { // Long enough to be told about the old song twice.
+            seen.insert(m.playback?.track?.title ?? "none")
+            await m.tick()
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(seen, ["S2"])
+        m.next()
+        XCTAssertEqual(m.playback?.track?.title, "S3") // At once, from the list it was played from.
+        m.next()
+        for _ in 0..<150 {
+            XCTAssertEqual(m.playback?.track?.title, "S4")
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    func testQuickPressesArriveInOrder() async {
+        let service = LaggySpotify()
+        let m = model(service)
+        await m.refresh()
+        m.playPause(); m.playPause(); m.next()
+        await wait("all sent") { await service.log.count == 3 }
+        let log = await service.log
+        XCTAssertEqual(log, ["pause", "resume", "next"])
+        await wait("new song") { m.playback?.track?.title == "S1" }
+        XCTAssertEqual(m.playback?.isPlaying, true)
+    }
+
+    func testKeepsTheSongWhenSpotifyForgetsIt() async {
+        let service = LaggySpotify()
+        let m = model(service)
+        await m.refresh()
+        await service.forget()
+        await m.refresh()
+        XCTAssertEqual(m.playback?.track?.title, "S0")
+        XCTAssertEqual(m.playback?.isPlaying, false)
     }
 
     func testUpIsLouderOnPlayersWithButtons() {

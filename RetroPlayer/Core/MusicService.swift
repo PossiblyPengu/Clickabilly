@@ -9,6 +9,11 @@ struct Track: Equatable, Sendable {
     var duration: TimeInterval
     /// Index in the playlist or album, counting entries we can't show.
     var position: Int = 0
+
+    /// Spotify can swap in another copy of a song, with a different address.
+    func isSame(as other: Track) -> Bool {
+        uri == other.uri || (title == other.title && artist == other.artist)
+    }
 }
 
 struct Collection: Equatable, Sendable {
