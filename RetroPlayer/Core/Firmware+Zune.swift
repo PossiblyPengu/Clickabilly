@@ -10,7 +10,7 @@ extension Firmware {
     private static func wide(_ words: String, _ size: Double) -> Double { words.reduce(0) { $0 + (widths[$1] ?? 0.55) } * size }
 
     private static let zuneTabs = [Entry("albums", .albums, .albums), Entry("artists", .artists, .artists), Entry("playlists", .playlists, .playlists), Entry("songs", .songs, .songs)]
-    private static let zuneSettings = Entry("settings", .menu([Entry("shuffle", .shuffle), Entry("sounds", .clicker), Entry("display", .backlight), Entry("clickabilly", .app)]), .settings)
+    private static let zuneSettings = Entry("settings", .menu([Entry("shuffle", .shuffle), Entry("repeat", .repeats), Entry("sounds", .clicker), Entry("backlight", .backlight), Entry("clickabilly", .app)]), .settings)
 
     /// The kinds of music in a row. The chosen one comes first and the rest run off the edge.
     private static func twist(_ d: inout Drawing, _ now: Showing, _ y: Double, _ size: Double, left: Double) -> [(Int, CGRect)] {
@@ -82,8 +82,9 @@ extension Firmware {
             if now.isScrubbing { d.fill(CGRect(x - 2, bar.minY - 5, 4, 14), .white()) }
             d.text(now.played, CGRect(16, 288, 60, 20), small, .white(0.85))
             d.text(now.left, CGRect(164, 288, 60, 20), small, .white(0.85), .trailing)
-            d.fill(now.isPlaying ? Sign.play(CGRect(at: now.shuffle ? 108 : 120, 298, 9, 11)) : Sign.pause(CGRect(at: now.shuffle ? 108 : 120, 298, 9, 11)), .white(0.85))
-            if now.shuffle { d.fill(Sign.shuffle(CGRect(at: 131, 298, 16, 10)), .white(0.85)) }
+            let half = Double((now.shuffle ? 1 : 0) + (now.repeatMode == .off ? 0 : 1)) * 11, sign = CGRect(at: 120 - half, 298, 9, 11)
+            d.fill(now.isPlaying ? Sign.play(sign) : Sign.pause(sign), .white(0.85))
+            d.modes(now, CGRect(at: 120 + half, 298, 16, 10), .white(0.85))
         } else {
             backdrop(&d, all, now, 0.25)
             if now.tab != nil, !now.canGoBack { _ = twist(&d, now, 3, 27, left: 16) }
@@ -96,7 +97,7 @@ extension Firmware {
                 if entry.isSelected { d.fill(r, .across(r, at: [(0, .white(0.26)), (0.7, .white(0.12)), (1, .white(0.02))])) }
                 var x = 16.0
                 if row.art != nil, now.tab == 0, !now.canGoBack {
-                    d.steps.append(.image(row.art, CGRect(16, r.minY + 3, 32, 32)))
+                    d.steps.append(.image(row.art, CGRect(16, r.minY + 3, 32, 32), name: row.title))
                     x = 57
                 }
                 if row.isCurrent { d.fill(Sign.play(CGRect(5, r.midY - 4.5, 6.5, 9)), .white(0.95)) }
@@ -178,12 +179,13 @@ extension Firmware {
             d.fill(.circle(x, bar.midY, 4), .white())
             d.fill(Sign.shuffle(CGRect(24, 445, 22, 14)), .white(now.shuffle ? 1 : 0.4))
             d.text(now.shuffle ? "SHUFFLE ON" : "SHUFFLE OFF", CGRect(54, 442, 100, 20), Typeface(.roundBold, 10.5), .white(now.shuffle ? 1 : 0.5))
+            d.fill(now.repeatMode == .one ? Sign.loopOnce(CGRect(151, 445, 24, 14)) : Sign.loop(CGRect(151, 445, 22, 14)), .white(now.repeatMode == .off ? 0.4 : 1))
             d.text("EXIT", CGRect(200, 442, 48, 20), Typeface(.roundBold, 10.5), .white(), .trailing)
             picture.targets += [
                 .init(area: CGRect(100, 78, 100, 74), action: .key(.louder), label: "Volume up"), .init(area: CGRect(94, 300, 84, 72), action: .key(.quieter), label: "Volume down"),
                 .init(area: CGRect(94, 184, 84, 84), action: .key(.play), label: "Play or pause"), .init(area: CGRect(10, 190, 76, 72), action: .key(.previous), label: "Previous"),
                 .init(area: CGRect(186, 190, 76, 72), action: .key(.next), label: "Next"), .init(area: CGRect(12, 396, 248, 34), action: .scrub, label: "Position", inset: 12),
-                .init(area: CGRect(14, 434, 140, 40), action: .key(.shuffle), label: "Shuffle"), .init(area: CGRect(180, 434, 84, 40), action: .key(.menu), label: "Back"),
+                .init(area: CGRect(14, 434, 128, 40), action: .key(.shuffle), label: "Shuffle"), .init(area: CGRect(142, 434, 42, 40), action: .key(.repeats), label: "Repeat"), .init(area: CGRect(180, 434, 84, 40), action: .key(.menu), label: "Back"),
             ]
         } else {
             let isTop = now.tab != nil && !now.canGoBack, top = isTop ? 112.0 : 84, area = CGRect(0, top, w, h - top)
@@ -195,7 +197,7 @@ extension Firmware {
                     var d = Drawing()
                     guard rows.indices.contains(index) else { return d }
                     let row = rows[index], x = isAlbums ? 76.0 : 20, right = row.value.isEmpty ? 252.0 : 166
-                    if isAlbums { d.steps.append(.image(row.art, CGRect(20, 4, 46, 46))) }
+                    if isAlbums { d.steps.append(.image(row.art, CGRect(20, 4, 46, 46), name: row.title)) }
                     if row.isCurrent { d.fill(Sign.play(CGRect(6, 17, 8, 11)), 0xEC008C) }
                     d.text(row.title, CGRect(x, row.detail.isEmpty ? 11 : 3, right - x, 32), Typeface(.roundLight, 25), .white(0.97))
                     if !row.detail.isEmpty { d.text(row.detail, CGRect(x, 33, right - x, 17), Typeface(.round, 13), .white(0.55)) }

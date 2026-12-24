@@ -8,7 +8,7 @@ extension Firmware {
     static let cali = Firmware(title: "Main Menu", visible: 4, home: [
         Entry("Play Music", .menu([Entry("Play All", .shuffleSongs), Entry("Play Track", .songs), Entry("Artists", .artists), Entry("Albums", .albums), Entry("Playlists", .playlists)])),
         Entry("Tuner", .empty("No stations")), Entry("Stopwatch", .empty("00:00.0")),
-        Entry("Settings", .menu([Entry("Shuffle", .shuffle), Entry("Backlight", .backlight), Entry("Key Beep", .clicker), Entry("Clickabilly", .app)])), Entry("About", .app),
+        Entry("Settings", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Backlight", .backlight), Entry("Key Beep", .clicker), Entry("Clickabilly", .app)])), Entry("About", .app),
     ], screen: { now in
         var picture = Picture()
         var lcd = Pixels(100, 68, [0x14161A])
@@ -17,6 +17,8 @@ extension Firmware {
             // Rising bars for the volume, then what is switched on.
             for bar in 0..<7 { let h = 1 + bar; bar < Int((now.volume ?? now.level) * 7 + 0.5) ? lcd.fill(1 + bar * 3, 9 - h, 2, h) : lcd.fill(1 + bar * 3, 8, 2, 1) }
             if now.shuffle { lcd.picture("..####.#. .#....##. .#...###. ......... .###...#. .##....#. .#.####..", 37, 1) }
+            if now.repeatMode != .off { lcd.picture(".#..... ######. .#....# #....#. .######", 61, 2) }
+            if now.repeatMode == .one { lcd.picture(".# ## .# .# .#", 70, 2) }
             lcd.picture("########. ......... .######.. ......... ########. ......... .#####...", 48, 1)
             lcd.frame(79, 1, 15, 8, round: true)
             lcd.fill(94, 3, 2, 4)
@@ -54,11 +56,11 @@ extension Firmware {
                 message.wrapped(to: 90, words).enumerated().forEach { lcd.text($1, in: 4, 28 + $0 * 13, 92, words, .centre) }
             }
             for (line, entry) in now.window(4).enumerated() where now.message == nil {
-                let y = 15 + line * 13, x = entry.isSelected ? 8 : 13, value = entry.row.value.isEmpty ? 0 : words.width(entry.row.value) + 3
+                let y = 15 + line * 13, x = entry.isSelected ? 8 : 13, said = short(entry.row.value), value = said.isEmpty ? 0 : words.width(said) + 3
                 tab(x, y, 13, filled: entry.isSelected)
                 let ink: UInt8 = entry.isSelected ? 0 : 1
                 if lcd.text(entry.row.title, in: x + 7, y + 1, 90 - x - value, entry.isSelected ? bold : words, .leading, ink, slide: entry.isSelected ? now.age : nil) { picture.isMoving = true }
-                if value > 0 { lcd.text(entry.row.value, in: 98 - value, y + 1, value, words, .trailing, ink) }
+                if value > 0 { lcd.text(said, in: 98 - value, y + 1, value, words, .trailing, ink) }
             }
             if now.top + 4 < now.rows.count { lcd.picture("####### .#####. ..###.. ...#...", 1, 61) }
             if now.top > 0 { lcd.picture("...#... ..###.. .#####. #######", 1, 18) }
@@ -83,8 +85,9 @@ extension Firmware {
         // Labels printed on the glass, dark when they apply.
         func label(_ words: String, _ x: Double, _ y: Double, _ isOn: Bool, _ width: Double = 40) { d.text(words, CGRect(x, y, width, 9), small, isOn ? ink : ghost) }
         label("TRACK", 6, 5, true)
-        label("NORMAL", 42, 5, true)
-        label("RANDOM", 82, 5, now.shuffle)
+        label("NORMAL", 36, 5, true)
+        label("RANDOM", 73, 5, now.shuffle)
+        label(now.repeatMode == .one ? "RPT 1" : "RPT ALL", 109, 5, now.repeatMode != .off)
         d.stroke(.round(CGRect(143, 6, 17, 7.5), 1), ink, 1)
         d.fill(CGRect(160, 8, 1.6, 3.5), ink)
         d.fill(CGRect(144.8, 7.8, 13.4 * now.battery, 4), ink)

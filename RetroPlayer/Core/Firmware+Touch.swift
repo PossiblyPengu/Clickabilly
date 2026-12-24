@@ -49,10 +49,10 @@ extension Firmware {
     private enum Era { case first, fourth, sixth }
 
     private static let musicTabs: [Entry] = [Entry("Playlists", .playlists, .playlists), Entry("Artists", .artists, .artists), Entry("Songs", .songs, .songs), Entry("Albums", .albums, .albums)]
-    private static let touchSettings = Entry("Settings", .menu([Entry("Shuffle", .shuffle), Entry("Sounds", .clicker), Entry("Auto-Lock", .backlight), Entry("Clickabilly", .app)]), .settings)
+    private static let touchSettings = Entry("Settings", .menu([Entry("Sounds", .clicker), Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Volume Limit", .volumeLimit), Entry("Sleep Timer", .sleepTimer), Entry("Auto-Lock", .autoLock), Entry("Clickabilly", .app)]), .settings)
 
     private static func phone(_ era: Era, height: Double) -> Firmware {
-        let home = [Entry("Calendar", .empty("No events"), .calendar), Entry("Contacts", .empty("No contacts"), .contacts), Entry("Clock", .empty("No alarms"), .clock),
+        let home = [Entry("Calendar", .empty("No events"), .calendar), Entry("Contacts", .empty("No contacts"), .contacts), Entry("Clock", .clock, .clock),
                     Entry("Calculator", .empty("Nothing to add up"), .calculator), Entry("Notes", .empty("No notes"), .notes), touchSettings, Entry("Clickabilly", .app, .app),
                     Entry("Shuffle", .shuffleSongs, .shuffle),
                     Entry("Music", .playlists, .music), Entry("Videos", .empty("No videos"), .videos), Entry("Photos", .empty("No photos"), .photos), Entry("Store", .empty("The store has closed"), .store)]
@@ -108,9 +108,10 @@ extension Firmware {
                     slider(&d, CGRect(58, 71, 204, 16), now.fraction, knob: 7)
                     if let place = now.place, let count = now.count { d.text("\(place) of \(count)", CGRect(100, 94, 120, 16), Typeface(.helveticaBold, 12), 0xC9CCD0, .centre) }
                     d.fill(Sign.shuffle(CGRect(282, 101, 22, 14)), now.shuffle ? 0x5AA5F2 : 0xFFFFFF)
-                    d.fill(Sign.loop(CGRect(16, 101, 22, 14)), 0xFFFFFF)
+                    d.fill(now.repeatMode == .one ? Sign.loopOnce(CGRect(16, 101, 25, 14)) : Sign.loop(CGRect(16, 101, 22, 14)), now.repeatMode == .off ? 0xFFFFFF : 0x5AA5F2)
                     picture.targets.append(.init(area: CGRect(48, 60, 224, 36), action: .scrub, label: "Position", inset: 10))
                     picture.targets.append(.init(area: CGRect(270, 92, 50, 34), action: .key(.shuffle), label: "Shuffle"))
+                    picture.targets.append(.init(area: CGRect(0, 92, 50, 34), action: .key(.repeats), label: "Repeat"))
                 }
                 let panelTop = min(height - 96, 384), panel = CGRect(0, panelTop, w, height - panelTop)
                 d.fill(panel, silver ? .down(panel, 0xFBFCFC, 0xC4C8CD) : .down(panel, at: [(0, Tint(0x55585C, 0.9)), (0.24, Tint(0x232527, 0.92)), (0.25, Tint(0x0A0B0C, 0.95)), (1, 0x000000)]))
@@ -138,7 +139,9 @@ extension Firmware {
                     var x = 0.0
                     while x < w { d.fill(CGRect(x, 64, 5, area.height), Tint(0xCBD2D8)); x += 7 }
                 }
-                if let message = now.message ?? (now.page == .playing ? "Nothing is playing" : nil) {
+                if now.isClock {
+                    d.clock(now, in: area, Typeface(.helveticaBold, 28), Typeface(.helvetica, 18), ink: 0x4C566C, grey: 0x7D838A)
+                } else if let message = now.message ?? (now.page == .playing ? "Nothing is playing" : nil) {
                     d.text(message, CGRect(30, 120, 260, 180), Typeface(.helveticaBold, 18), 0x7D838A, .centre, .wrap)
                 } else if isMusic {
                     let rows = now.rows, row = 44.0
@@ -146,7 +149,7 @@ extension Firmware {
                         var d = Drawing()
                         guard rows.indices.contains(index) else { return d }
                         let entry = rows[index], art = entry.art != nil && entry.opens
-                        if art { d.steps.append(.image(entry.art, CGRect(0, 0, 43, 43))) }
+                        if art { d.steps.append(.image(entry.art, CGRect(0, 0, 43, 43), name: entry.title)) }
                         let x = art ? 52.0 : 10, room = entry.opens ? 34.0 : entry.isCurrent ? 38 : 12
                         if entry.isCurrent { d.fill(Sign.speaker(CGRect(w - 28, 14, 18, 15), waves: 2), 0x3B78D8) }
                         if entry.detail.isEmpty {
@@ -279,7 +282,7 @@ extension Firmware {
                         guard rows.indices.contains(index) else { return d }
                         let entry = rows[index]
                         var x = 9.0
-                        if entry.opens, entry.art != nil { d.steps.append(.image(entry.art, CGRect(0, 0, 58, 58))); x = 66 }
+                        if entry.opens, entry.art != nil { d.steps.append(.image(entry.art, CGRect(0, 0, 58, 58), name: entry.title)); x = 66 }
                         else if let icon = entry.icon { d.fill(icon.forms(CGRect(9, 17, 25, 25)), 0x7F868E); x = 44 }
                         let room = entry.opens || entry.isCurrent ? 28.0 : 8, value = entry.value.isEmpty ? 0 : 70.0
                         d.text(entry.title, CGRect(x, entry.detail.isEmpty ? 0 : 8, w - x - room - value, entry.detail.isEmpty ? row : 24), Typeface(.helveticaBold, 19), 0x141414)
@@ -358,9 +361,11 @@ extension Firmware {
                 slider(&d, CGRect(18, 187, 204, 16), now.fraction, knob: 9)
             }
             d.fill(Sign.shuffle(CGRect(205, 215, 22, 14)), now.shuffle ? 0x6DB4F5 : .white(0.7))
+            d.fill(now.repeatMode == .one ? Sign.loopOnce(CGRect(109, 215, 25, 14)) : Sign.loop(CGRect(109, 215, 22, 14)), now.repeatMode == .off ? .white(0.7) : 0x6DB4F5)
             d.fill(Sign.back(CGRect(14, 214, 11, 14)), .white(0.85))
             picture.targets = [
                 .init(area: CGRect(0, 204, 60, 36), action: .key(.menu), label: "Back"), .init(area: CGRect(180, 204, 60, 36), action: .key(.shuffle), label: "Shuffle"),
+                .init(area: CGRect(84, 204, 72, 36), action: .key(.repeats), label: "Repeat"),
                 .init(area: CGRect(4, 76, 76, 84), action: .key(.previous), label: "Previous"), .init(area: CGRect(82, 76, 76, 84), action: .key(.play), label: "Play or pause"),
                 .init(area: CGRect(160, 76, 76, 84), action: .key(.next), label: "Next"), now.volume == nil ? .init(area: CGRect(8, 172, 224, 32), action: .scrub, label: "Position", inset: 10)
                     : .init(area: CGRect(28, 172, 182, 32), action: .volume, label: "Volume", inset: 12),
@@ -375,7 +380,7 @@ extension Firmware {
                     var d = Drawing()
                     guard rows.indices.contains(index) else { return d }
                     let entry = rows[index], art = entry.opens && entry.art != nil, x = art ? 56.0 : 9, room = entry.isCurrent ? 30.0 : 8
-                    if art { d.steps.append(.image(entry.art, CGRect(0, 0, 47, 47))) }
+                    if art { d.steps.append(.image(entry.art, CGRect(0, 0, 47, 47), name: entry.title)) }
                     d.text(entry.title, CGRect(x, entry.detail.isEmpty ? 0 : 5, w - x - room - (entry.value.isEmpty ? 0 : 74), entry.detail.isEmpty ? row : 22), Typeface(.helveticaBold, 18), 0x141414)
                     d.text(entry.detail, CGRect(x, 25, w - x - room, 18), Typeface(.helvetica, 14), 0x7D8187)
                     d.text(entry.value, CGRect(w - 80, 0, 71, row), Typeface(.helvetica, 16), 0x385487, .trailing)

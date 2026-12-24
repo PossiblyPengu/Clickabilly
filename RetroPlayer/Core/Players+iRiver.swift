@@ -5,6 +5,7 @@ extension Blueprint {
         let w = 54.0, h = 95.5, tint = Tint(skin.body), dark: Tint = 0x232427, x = w / 2 + 0.6
         // The sides curve away, black between two bright edges.
         d.edgeKey(CGRect(-0.7, 11.5, 1.6, 9), 0x6B6F75)
+        d.holdSwitch(CGRect(11.4, -0.6, 7, 1.4), 0x5C6066, dx: 1.5)
         for (top, length) in [(6.6, 12.0), (18.9, 12.6), (31.8, 12)] { d.edgeKey(CGRect(w - 0.9, top, 1.7, length), 0x5C6066) }
         d.body(.round(CGRect(0, 0, w, h), 2.4), dark, .gloss, roll: 1.4)
         for left in [0.0, w - 3.4] {
@@ -105,51 +106,79 @@ extension Blueprint {
     }
 
     static let fizz = Blueprint(width: 85.8, height: 40.8, depth: 29.4, input: .keys, firmware: .t10) { skin, d in
-        let tint = Tint(skin.body), white: Tint = 0xF4F5F6, x = 58.4, y = 22.8
-        // A chrome loop to hang it by.
-        let loop = Form.path([.move(CGPoint(x: 73, y: 13)), .curve(CGPoint(x: 78, y: 13), CGPoint(x: 84.4, y: 14.6), CGPoint(x: 84.6, y: 18)), .curve(CGPoint(x: 84.8, y: 23), CGPoint(x: 81.6, y: 29.4), CGPoint(x: 79.6, y: 33)),
-                              .curve(CGPoint(x: 78.4, y: 35), CGPoint(x: 76, y: 35), CGPoint(x: 73, y: 34.6))])
-        d.behind.stroke(loop, 0x4E5257, 3.2)
-        d.behind.stroke(loop, .slant(CGRect(73, 13, 12, 22), at: [(0, 0xF6F7F8), (0.3, 0x9EA3A9), (0.5, 0xFFFFFF), (0.75, 0x7D8288), (1, 0xD9DCDF)]), 2.6)
-        // Three keys stand on the hump.
-        for (left, top) in [(45.4, 3.6), (54.6, 2.0), (63.8, 3.4)] { d.edgeKey(CGRect(left, top, 7, 3), 0xD9DCE0) }
-        let form = Form.path([.move(CGPoint(x: 1.6, y: 12)), .curve(CGPoint(x: 1.8, y: 9.6), CGPoint(x: 3, y: 8.6), CGPoint(x: 6, y: 8.3)), .line(CGPoint(x: 38, y: 6.4)), .curve(CGPoint(x: 43, y: 6), CGPoint(x: 45, y: 4.6), CGPoint(x: 50, y: 4.2)),
-                              .curve(CGPoint(x: 58, y: 3.4), CGPoint(x: 66, y: 4), CGPoint(x: 71, y: 6.6)), .curve(CGPoint(x: 76, y: 9.6), CGPoint(x: 79, y: 14.6), CGPoint(x: 78.6, y: 18.6)), .curve(CGPoint(x: 78, y: 25), CGPoint(x: 76, y: 31), CGPoint(x: 73.6, y: 36)),
-                              .curve(CGPoint(x: 72.4, y: 38.6), CGPoint(x: 70, y: 39.4), CGPoint(x: 67, y: 39.4)), .line(CGPoint(x: 7, y: 38.6)), .curve(CGPoint(x: 3.6, y: 38.4), CGPoint(x: 2.4, y: 37.2), CGPoint(x: 1.6, y: 34)),
-                              .curve(CGPoint(x: 0.2, y: 27), CGPoint(x: 0.2, y: 19), CGPoint(x: 1.6, y: 12)), .close])
-        d.body(form, tint, .gloss, roll: 3)
-        // The lower edge is a darker shell.
-        d.art.group(clip: form) { a in
-            let low = CGRect(0, 35, 80, 6)
-            a.fill(low, .down(low, .black(0), .black(0.3)))
+        // Its lines are traced from the drawing in iriver's guide.
+        let tint = Tint(skin.body), dark: Tint = 0x26282B, x = 58.35, y = 18.2
+        // A chrome loop to hang it by, and the catch that holds its end.
+        let loop = Form.traced("""
+            M 77.96 12.52 C 78.48 12.21 78.74 12.31 79 12.39 C 80.83 13.05 82.14 13.57 83.19 14.25 C 85.28 15.76 86.11 18.27 85.33 21.15 C 83.45 27.42 80.31 33.7 \
+            77.49 38.4 C 76.39 39.97 74.82 40.65 73.25 40.34 L 72.78 39.87 L 73.62 37.1 C 74.3 37.2 74.66 36.94 74.92 36.47 C 77.7 31.61 80.31 26.12 82.19 20.26 \
+            C 82.66 18.8 82.19 17.49 81.09 16.81 C 80.05 16.23 79 15.92 78.01 15.66 L 77.38 15.29 Z
+            """)
+        let chrome = Ink.slant(loop.bounds, at: [(0, 0xF6F7F8), (0.28, 0x9EA3A9), (0.5, 0xFFFFFF), (0.72, 0x7D8288), (1, 0xD9DCDF)])
+        d.behind.fill(loop, chrome)
+        d.behind.stroke(loop, 0x4E5257, 0.25)
+        let clip = Form.traced("""
+            M 68.55 35.27 L 73.51 37.1 L 72.62 39.87 L 71.42 39.61 L 70.79 40.91 L 59.4 36.52 L 65.28 38.56 C 66.19 38.72 66.85 38.4 66.93 37.72 Z
+            """)
+        d.behind.fill(clip, .slant(clip.bounds, 0x55585D, 0x2B2D30, 0x151617))
+        d.behind.stroke(clip, .black(0.6), 0.2)
+        // Three keys along the hump: play and stop, A-B and record.
+        for (left, top, angle) in [(50.46, 1.18, -8.5), (61.23, 1.54, 14), (71.11, 4.78, 24)] {
+            let key = CGRect(at: left, top, 7.3, 2.6)
+            d.behind.turned(angle, about: key.centre) { d in
+                d.fill(.round(key, 0.9), .down(key, 0xF1F3F5, 0xAEB3B9, 0x6E7379))
+                d.stroke(.round(key, 0.9), .black(0.45), 0.15)
+            }
         }
-        d.art.fill(.round(d.at(6.6, 21, 0.9, 3), 0.45), .black(0.7))
-        d.art.turned(-90, about: CGPoint(x: 6.6, y: 27)) { $0.text("MIC", CGRect(at: 6.6, 27, 7, 2.4), Typeface(.neueMedium, 1.8), .black(0.6), .centre) }
-        d.display(CGRect(14.2, 13.6, 25.4, 12.7), pixels: (128, 64), bezel: CGRect(11.2, 11.2, 31.2, 21), corner: 1.6, colour: 0x050506)
-        // The pad: a white ring round a small wheel.
-        let ring = Form.circle(x, y, 11.4)
-        d.art.group(blur: 0.8) { $0.fill(ring.moved(0.5, 0.9), .black(0.35)) }
-        d.art.fill(ring, .slant(ring.bounds, white.lighter(0.5), 0xDADDE0, 0xA5A9AE))
-        d.art.stroke(ring, .slant(ring.bounds, .white(0.9), .black(0.4)), 0.3)
-        let ink: Tint = 0x4A4E54
-        d.art.fill(Sign.plus(d.at(x, y - 8.4, 2.8, 2.8), 0.6), ink)
-        d.art.fill(Sign.minus(d.at(x, y + 8.4, 2.8, 2.8), 0.6), ink)
-        d.art.fill(Sign.previous(d.at(x - 8.5, y, 2.7, 1.6)), ink)
-        d.art.fill(Sign.next(d.at(x + 8.5, y, 2.7, 1.6)), ink)
-        d.art.fill(.circle(x, y, 5.6), .slant(d.at(x, y, 11.2, 11.2), 0x8A8F95, 0xF2F3F4))
-        d.raised(.circle(x, y, 4.4), 0xD6D9DD, height: 0.6, shine: 0.8)
-        d.art.fill(Icon.settings.forms(d.at(x, y, 3.4, 3.4)), ink)
-        // A small speaker grille of six holes.
-        for row in [0.0, 1, 2] {
-            let left = 73.2 - row * 0.4, top = 20.6 + row * 2
-            d.art.fill(.circle(left, top, 0.5), .black(0.55))
-            d.art.fill(.circle(left + 1.9, top, 0.5), .black(0.55))
-        }
-        d.compass(x, y, inner: 4.8, outer: 12.4, [(.up, "Volume up, or up"), (.right, "Next, or open"), (.down, "Volume down, or down"), (.left, "Previous, or back")])
-        d.key(.circle(x, y, 5), .select, "Navi and menu")
-        for (left, top, key, label) in [(45.4, 3.6, Device.Key.play, "Play or pause"), (54.6, 2.0, .shuffle, "A-B: shuffle"), (63.8, 3.4, .home, "Main menu")] {
-            d.key(.rect(CGRect(left - 0.6, top - 2.6, 8.2, 5.4)), key, label, reach: 0.8, sinks: false)
-        }
-        d.shine(.round(CGRect(11.2, 11.2, 31.2, 21), 1.6), 0.12, at: 0.6)
+        let form = Form.traced("""
+            M 3.06 2.2 L 43.71 2.22 C 47.89 2.27 51.03 1.07 55.74 1.07 C 59.4 1.02 62.01 1.8 65.15 2.95 C 69.33 4.42 73.51 6.14 77.17 7.87 L 78.32 8.44 C 79 8.81 \
+            79.26 9.39 79.16 10.04 L 78.77 12.31 L 77.96 15.66 C 76.91 20.1 75.34 24.29 74.04 26.64 L 69.33 35.32 L 67.5 37.62 C 66.85 38.4 66.19 38.72 65.28 \
+            38.56 L 57.83 35.84 C 54.69 34.61 52.6 34.22 50.51 34.17 L 3.06 34.19 C 2.04 34.19 1.57 33.65 1.41 32.7 C 0.94 30.04 0 24.55 0 18.2 C 0 11.84 0.94 \
+            6.35 1.41 3.69 C 1.57 2.74 2.04 2.2 3.06 2.2 Z
+            """)
+        d.body(form, dark, .gloss, roll: 2.6)
+        // The coloured face, set between dark sides.
+        let face = Form.traced("""
+            M 1.41 6.27 L 51.16 6.17 C 53.64 6.17 55.21 4.94 58.3 4.94 C 62.01 4.94 64.62 6.25 66.45 7.66 C 67.24 8.34 68.02 8.86 68.81 9.23 L 77.12 13.05 C \
+            77.43 13.2 77.43 13.36 77.36 13.62 L 76.07 18.01 C 74.82 22.98 73.51 25.59 71.68 28.73 L 68.6 34.33 C 68.49 34.53 68.39 34.53 68.18 34.43 L 60.44 \
+            31.66 C 59.13 31.29 58.35 31.5 57.04 31.34 C 54.17 30.98 53.38 30.14 51.81 30.14 L 1.41 30.12 C 0.94 27.69 0.55 22.98 0.55 18.2 C 0.55 13.57 0.94 \
+            8.86 1.41 6.27 Z
+            """)
+        d.art.group(blur: 0.5) { $0.stroke(face, .black(0.6), 0.9) }
+        d.art.fill(face, .slant(face.bounds, tint.lighter(0.3), tint, tint.darker(0.14)))
+        d.art.stroke(face, .slant(face.bounds, .white(0.7), .white(0.1), .black(0.3)), 0.25)
+        let print = Typeface(.neueMedium, 1.8)
+        d.art.fill(.round(d.at(6.35, 18.1, 0.7, 3.2), 0.35), .black(0.7))
+        d.art.turned(-90, about: CGPoint(x: 8.6, y: 18.3)) { $0.text("MIC", CGRect(at: 8.6, 18.3, 7, 2.4), print, .black(0.6), .centre) }
+        d.display(CGRect(14.1, 9.9, 24.6, 13), pixels: (128, 64), bezel: CGRect(11.4, 8.4, 30, 19.4), corner: 0.9, colour: 0x050506)
+        d.art.fill(Sign.lock(d.at(65.96, 30.46, 2.1, 2.6)), .black(0.6))
+        // Hold is a ring round the pad: turn its tab down to the padlock.
+        var ring = Drawing()
+        let hoop = Form.joined(.circle(x, y, 11.5), .circle(x, y, 8.16)), tab = Form.box(CGRect(x + 11.5 - 1.2, y - 2.5, 3.7, 5), 0.3, 1.1, 1.1, 0.3)
+        let metal = Ink.slant(d.at(x, y, 23.0, 23.0), at: [(0, 0xF7F8F9), (0.35, 0xC4C8CD), (0.6, 0xE9EBED), (1, 0x9BA0A6)])
+        ring.fill(tab, metal)
+        ring.stroke(tab, .black(0.35), 0.15)
+        ring.fill(hoop, metal)
+        ring.stroke(.circle(x, y, 11.5), .slant(d.at(x, y, 23.0, 23.0), .white(0.8), .black(0.5)), 0.2)
+        ring.fill(CGRect(x + 11.5 - 0.5, y - 2.4, 0.8, 4.8), 0xD5D8DC)
+        for row in [-1.0, 0, 1] { for column in [0.0, 1] { ring.fill(.circle(x + 11.2 + column * 1.4, y + row * 1.5, 0.42), 0x3A3D41) } }
+        d.parts.append(.init(form: .round(CGRect(x + 11.5 - 1.6, y - 4, 7, 15), 2),
+                            action: .slide(.init(frame: CGRect(x + 10.4, y - 2.5, 3.7, 5), travel: .zero, orbit: .init(centre: CGPoint(x: x, y: y), turn: 30, art: ring), tint: 0xD5D8DC)), label: "Hold ring", reach: 0.4, sinks: false))
+        // The pad inside it, and a small wheel in the middle.
+        let pad = Form.circle(x, y, 8.16), ink: Tint = 0x4A4E54
+        d.art.fill(pad, .slant(pad.bounds, 0xFCFDFD, 0xDADDE0, 0xB4B8BD))
+        d.art.stroke(pad, .slant(pad.bounds, .black(0.55), .white(0.6)), 0.35)
+        d.art.fill(Sign.plus(d.at(x, y - 6.1, 2.2, 2.2), 0.55), ink)
+        d.art.fill(Sign.minus(d.at(x, y + 6.1, 2.2, 2.2), 0.55), ink)
+        d.art.fill(Sign.previous(d.at(x - 6.3, y, 2.3, 1.4)), ink)
+        d.art.fill(Sign.next(d.at(x + 6.3, y, 2.3, 1.4)), ink)
+        d.art.fill(.circle(x, y, 4.3), .slant(d.at(x, y, 8.6, 8.6), 0x8A8F95, 0xF2F3F4))
+        d.raised(.circle(x, y, 3.4), 0xD6D9DD, height: 0.6, shine: 0.8)
+        d.art.fill(Icon.settings.forms(d.at(x, y, 2.7, 2.7)), ink)
+        d.compass(x, y, inner: 3.6, outer: 9, [(.up, "Volume up, or up"), (.right, "Next, or open"), (.down, "Volume down, or down"), (.left, "Previous, or back")])
+        d.key(.circle(x, y, 3.7), .select, "Navi and menu")
+        let names: [(Double, Double, Device.Key, String)] = [(50.46, 1.18, .play, "Play or pause"), (61.23, 1.54, .repeats, "A-B: repeat"), (71.11, 4.78, .home, "Main menu")]
+        for (left, top, key, label) in names { d.key(.rect(d.at(left, top - 1, 8, 5)), key, label, reach: 1, sinks: false) }
+        d.shine(.round(CGRect(11.4, 8.4, 30, 19.4), 0.9), 0.12, at: 0.6)
     }
 }

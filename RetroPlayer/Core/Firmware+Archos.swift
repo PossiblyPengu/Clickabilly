@@ -7,7 +7,7 @@ extension Firmware {
     /// Two lines of eleven letters, with fixed signs above and below. Folders open like those on a computer.
     static let jukebox = Firmware(title: "", visible: 1, home: [
         Entry("Playlists", .playlists), Entry("Albums", .albums), Entry("Artists", .artists), Entry("Songs", .songs), Entry("Shuffle", .shuffle),
-        Entry("Settings", .menu([Entry("Beep", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)])),
+        Entry("Settings", .menu([Entry("Repeat", .repeats), Entry("Beep", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)])),
     ], screen: { now in
         var picture = Picture()
         var lcd = Pixels(70, 46, [0x0B2A22, Tint(0x0B2A22, 0.07)])
@@ -40,7 +40,7 @@ extension Firmware {
         } else if now.page == .playing, let track = now.track {
             line("\(track.title) - \(track.artist)", 0)
             if let volume = now.volume { line("Volume" + pad("\(Int(volume * 100 + 0.5))", 5), 1) } else {
-                line((now.shuffle ? "SHF" : "NRM") + pad("\(now.place ?? 1)", 3) + pad(now.played, 5), 1)
+                line((now.shuffle ? "SHF" : now.repeatMode == .one ? "SGL" : now.repeatMode == .all ? "ALL" : "NRM") + pad("\(now.place ?? 1)", 3) + pad(now.played, 5), 1)
             }
             lcd.frame(38, 36, 31, 10, round: true)
             lcd.text("AUDIO", 40, 37, .dots)
@@ -132,7 +132,7 @@ extension Firmware {
         Entry("Music", .menu([Entry("Artist", .artists, .artists), Entry("Album", .albums, .albums), Entry("Title", .songs, .songs), Entry("Genre", .empty("No genres"), .genres), Entry("Year", .empty("No years"), .calendar), Entry("Playlist", .playlists, .playlists), Entry("Shuffle All", .shuffleSongs, .shuffle)]), .music),
         Entry("Photo", .empty("No photos"), .photos), Entry("Files", .playlists, .folder), Entry("Portal", .empty("The content portal has closed"), .store),
         Entry("Web", .empty("No browser plug-in"), .web), Entry("Recorder", .empty("Nothing scheduled"), .clock),
-        Entry("Settings", .menu([Entry("Shuffle", .shuffle, .shuffle), Entry("Key Clicks", .clicker, .voice), Entry("Backlight", .backlight, .power), Entry("Clickabilly", .app, .app)]), .settings),
+        Entry("Settings", .menu([Entry("Shuffle", .shuffle, .shuffle), Entry("Repeat", .repeats, .shuffle), Entry("Key Clicks", .clicker, .voice), Entry("Backlight", .backlight, .power), Entry("Clickabilly", .app, .app)]), .settings),
     ], screen: { now in
         var d = Drawing(), picture = Picture()
         let w = 800.0, h = 480.0, all = CGRect(0, 0, w, h)
@@ -207,7 +207,9 @@ extension Firmware {
             d.fill(Icon.folder.forms(CGRect(left - 13, 226, 24, 24)), orange)
             d.fill(Sign.shuffle(CGRect(100, 230, 30, 17)), .white(now.shuffle ? 0.95 : 0.3))
             picture.targets.append(.init(area: CGRect(86, 212, 62, 52), action: .key(.shuffle), label: "Shuffle"))
-            if let place = now.place, let count = now.count { tall(&d, "Track : \(place)/\(count)", CGRect(150, 223, 260, 30), 21, .white(0.75)) }
+            d.fill(now.repeatMode == .one ? Sign.loopOnce(CGRect(396, 229, 32, 18)) : Sign.loop(CGRect(396, 229, 30, 18)), .white(now.repeatMode == .off ? 0.3 : 0.95))
+            picture.targets.append(.init(area: CGRect(380, 212, 62, 52), action: .key(.repeats), label: "Repeat"))
+            if let place = now.place, let count = now.count { tall(&d, "Track : \(place)/\(count)", CGRect(150, 223, 226, 30), 21, .white(0.75)) }
             d.fill(CGRect(56, 268, 376, 2), line)
             let art = CGRect(451, 56, 290, 290)
             d.fill(art.insetBy(dx: -2, dy: -2), 0x03070F)

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A real player, measured in millimetres and seen from straight above. docs/players.md lists where the numbers came from.
+/// A real player, measured in millimetres and seen from straight above. Docs/Players.md lists where the numbers came from.
 struct Device {
     /// What a finger does to scroll, which decides what "more" means.
     enum Input: Sendable {
@@ -14,6 +14,10 @@ struct Device {
 
     enum Key: String, Sendable {
         case menu, home, play, next, previous, up, down, left, right, select, louder, quieter, power, options, shuffle, speak
+        /// Steps through the repeat modes.
+        case repeats
+        /// Locks all the other keys, or lets them go.
+        case hold
         /// Stops the song and leaves it. In menus it goes back.
         case stop
         /// Changes what the display tells about the song.
@@ -41,6 +45,58 @@ struct Device {
         /// A wheel seen from above, that turns to the left and right. Given two keys it works them again and again;
         /// given four it works the last two instead once it has been turned a quarter of the way round.
         case band([Key])
+        /// The Hold switch: slide it over, or tap it.
+        case slide(Slider)
+    }
+
+    /// The switch that locks the keys. On an edge it slides, and only what stands out past the case shows.
+    struct Slider: Equatable, Sendable {
+        var frame: CGRect
+        /// How far it slides to lock.
+        var travel: CGSize
+        /// Which way it lies, in degrees.
+        var angle = 0.0
+        /// A switch that goes round a point instead, by this many degrees, and what it looks like. It lies on the case.
+        var orbit: Orbit?
+        struct Orbit: Equatable, Sendable {
+            var centre: CGPoint
+            var turn: Double
+            var art: Drawing
+        }
+        var tint: Tint
+        /// The colour that comes into view when it is locked.
+        var mark: Tint = 0xFF7A1A
+        /// What a tap does where the switch also turns the player off, as many did when pushed the other way.
+        var tap: Key?
+
+        /// How it looks when it has gone this far, from 0 to 1.
+        func drawing(_ along: Double) -> Drawing {
+            var d = Drawing()
+            if let orbit {
+                d.turned(orbit.turn * along, about: orbit.centre) { $0.add(orbit.art) }
+                return d
+            }
+            let radius = min(frame.width, frame.height) * 0.45, moved = frame.offsetBy(dx: travel.width * along, dy: travel.height * along)
+            if along > 0.1 { d.turned(angle, about: frame.centre) { $0.fill(.round(frame, radius), mark) } }
+            d.turned(angle, about: moved.centre) { d in
+                d.fill(.round(moved, radius), .slant(moved, tint.lighter(0.4), tint, tint.darker(0.45)))
+                d.stroke(.round(moved, radius), .black(0.35), 0.12)
+            }
+            return d
+        }
+
+        /// How far a finger that has moved this much, from this place, has taken it.
+        func progress(from start: CGPoint, by move: CGSize) -> Double {
+            if let orbit {
+                let x: Double = start.x - orbit.centre.x, y: Double = start.y - orbit.centre.y
+                let turned: Double = atan2(y + move.height, x + move.width) - atan2(y, x)
+                let degrees: Double = atan2(sin(turned), cos(turned)) * 180 / .pi
+                return degrees / orbit.turn
+            }
+            let far: Double = travel.width * travel.width + travel.height * travel.height
+            let gone: Double = move.width * travel.width + move.height * travel.height
+            return far > 0 ? gone / far : 0
+        }
     }
 
     struct Part: Equatable, Sendable {
@@ -84,6 +140,13 @@ struct Device {
     var extra = 0.0
     var fills: Bool { extra > 0 }
 
+    /// The Hold switch. A player that fills the phone has no edges, so then it is in the drawer.
+    mutating func holdSwitch(_ frame: CGRect, _ tint: Tint, dx: Double = 0, dy: Double = 0, angle: Double = 0, mark: Tint = 0xFF7A1A, tap: Key? = nil, reach: Double = 3) {
+        guard !fills else { return }
+        let slider = Slider(frame: frame, travel: CGSize(width: dx, height: dy), angle: angle, tint: tint, mark: mark, tap: tap)
+        parts.append(Part(form: .rect(frame.union(frame.offsetBy(dx: dx, dy: dy))), action: .slide(slider), label: tap == .power ? "Power and Hold switch" : "Hold switch", reach: reach, sinks: false))
+    }
+
     mutating func key(_ form: Form, _ key: Key, _ label: String, reach: Double = 0, repeats: Bool = false, sinks: Bool = true) {
         parts.append(Part(form: form, action: .key(key), label: label, reach: reach, repeats: repeats, sinks: sinks))
     }
@@ -119,6 +182,8 @@ extension Device.Key {
         case .on: "Volume with the next keys"
         case .first, .second, .third, .fourth: "Open"
         case .light: "Light"
+        case .repeats: "Repeat"
+        case .hold: "Hold switch"
         }
     }
 }
@@ -188,6 +253,11 @@ struct Showing: Equatable, Sendable {
     var count: Int?
     var isPlaying = false
     var shuffle = false
+    var repeatMode = RepeatMode.off
+    /// The keys are locked.
+    var isHeld = false
+    /// The rows are album sleeves to leaf through.
+    var isCovers = false
     /// Set for a moment after the volume changes.
     var volume: Double?
     /// The volume all the time.
@@ -206,7 +276,13 @@ struct Showing: Equatable, Sendable {
     /// A shake would change something now.
     var isArmed = false
 
+    /// The message is the time and the day, one on each line.
+    var isClock = false
+    /// Which sleeve faces you, in between two while they move. Without it, the chosen one.
+    var flow: Double?
     var clock = "9:41"
+    var hour = 9
+    var minute = 41
     var second = 27
     var weekday = "TH"
     var date = "12-24"
@@ -245,8 +321,11 @@ struct Firmware {
             case menu([Entry])
             /// Something this app has nothing to put in, with what the player would say.
             case empty(String)
-            /// Settings that work.
-            case shuffle, clicker, backlight
+            /// Albums by their sleeves.
+            case covers
+            case clock
+            /// Settings that work. Auto-lock is the phone's own; the backlight only dims the player's display.
+            case shuffle, repeats, clicker, backlight, autoLock, volumeLimit, sleepTimer
             /// This app's own settings, which no player had.
             case app
         }
@@ -340,15 +419,11 @@ extension Firmware {
 extension Blueprint {
     /// Every player's design, by the id of its skin.
     nonisolated(unsafe) static let all: [String: Blueprint] = {
-        let all: [(String, Blueprint)] = [
-            ("pearl", pearl), ("marathon", marathon), ("encore", encore), ("ember", ember), ("sorbet", sorbet), ("sliver", sliver),
-            ("locket", locket), ("ribbon", ribbon), ("lapel", lapel), ("slate", slate), ("summit", summit), ("reef", reef), ("ripple", ripple),
-            ("stamp", stamp), ("halo", halo), ("beacon", beacon), ("snippet", snippet), ("dash", dash), ("zipper", zipper), ("sprint", sprint),
-            ("vista", vista), ("relay", relay), ("glide", glide), ("shuttle", shuttle), ("nugget", nugget), ("maraca", maraca),
-            ("campfire", campfire), ("duet", duet), ("facet", facet), ("marshmallow", marshmallow), ("flint", flint), ("groove", groove),
-            ("prism", prism), ("fizz", fizz), ("trail", trail), ("origin", origin), ("brick", brick), ("cinema", cinema), ("pebble", pebble),
-            ("plectrum", plectrum), ("memo", memo), ("discus", discus), ("jellybean", jellybean), ("yolk", yolk), ("dice", dice), ("wristy", wristy),
-        ]
-        return Dictionary(uniqueKeysWithValues: all)
+        // In parts, because the compiler is slow with one long list.
+        let first: [String: Blueprint] = ["pearl": pearl, "marathon": marathon, "encore": encore, "ember": ember, "sorbet": sorbet, "sliver": sliver, "locket": locket, "ribbon": ribbon, "lapel": lapel, "slate": slate, "summit": summit, "reef": reef]
+        let second: [String: Blueprint] = ["ripple": ripple, "stamp": stamp, "halo": halo, "beacon": beacon, "snippet": snippet, "dash": dash, "zipper": zipper, "sprint": sprint, "vista": vista, "relay": relay, "glide": glide, "shuttle": shuttle]
+        let third: [String: Blueprint] = ["nugget": nugget, "chip": nugget, "maraca": maraca, "campfire": campfire, "duet": duet, "facet": facet, "marshmallow": marshmallow, "flint": flint, "groove": groove, "prism": prism, "fizz": fizz, "trail": trail]
+        let fourth: [String: Blueprint] = ["origin": origin, "brick": brick, "cinema": cinema, "pebble": pebble, "plectrum": plectrum, "memo": memo, "discus": discus, "jellybean": jellybean, "yolk": yolk, "dice": dice, "wristy": wristy]
+        return [first, second, third, fourth].reduce(into: [:]) { $0.merge($1) { old, _ in old } }
     }()
 }

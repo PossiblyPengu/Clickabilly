@@ -33,7 +33,7 @@ extension Blueprint {
         let w = 44.0, h = 89.0, tint = Tint(skin.body), ink = Tint(skin.controlText), x = w / 2, y = 67.0
         // Record on the left, the card slot on the right, Hold on top.
         d.edgeKey(CGRect(-0.5, 17, 1.2, 8), 0x2A2C30)
-        d.edgeKey(CGRect(13, -0.4, 7, 1.1), 0x3A3C41)
+        d.holdSwitch(CGRect(13, -0.5, 7, 1.2), 0x3A3C41, dx: 1.5)
         d.body(.round(CGRect(0, 0, w, h), 6.6), tint, .gloss, roll: 2.2)
         // The front stands a little proud, with polished sides falling away from it.
         let front = Form.round(CGRect(2.9, 1.6, w - 5.8, h - 4.2), 4.6)
@@ -80,7 +80,8 @@ extension Blueprint {
 
     static let beacon = Blueprint(width: 48, height: 78, depth: 8.3, input: .dial, firmware: .sansaWide) { skin, d in
         let w = 48.0, h = 78.0, tint = Tint(skin.body), isDark = tint.brightness < 0.45, ink: Tint = isDark ? 0xC8CCD2 : 0x3A3D42, x = w / 2, y = 57.6
-        d.edgeKey(CGRect(w - 0.7, 66, 1.3, 7), 0x3A3C41)
+        // Push it up for power, or slide it down to hold.
+        d.holdSwitch(CGRect(w - 0.7, 66, 1.3, 7), 0x3A3C41, dy: 1.6, tap: .power, reach: 2)
         d.rocker(x: w, 44, 13, 0x4A4D53)
         // Its top and bottom bow outwards a little.
         let form = Form.path([.move(CGPoint(x: 0, y: 4)), .curve(CGPoint(x: 0, y: 1.8), CGPoint(x: 1.2, y: 1.1), CGPoint(x: 3.2, y: 0.8)), .curve(CGPoint(x: 16, y: -0.3), CGPoint(x: 32, y: -0.3), CGPoint(x: w - 3.2, y: 0.8)),
@@ -115,7 +116,7 @@ extension Blueprint {
     static let vista = Blueprint(width: 49.5, height: 109, depth: 8.7, input: .dial, firmware: .sansaVideo) { skin, d in
         let w = 49.5, h = 109.0, tint = Tint(skin.body), x = w / 2, y = 85.2
         d.rocker(x: 0, 71, 13, 0x3A3C41)
-        d.edgeKey(CGRect(w - 0.7, 70, 1.3, 8), 0x3A3C41)
+        d.holdSwitch(CGRect(w - 0.7, 70, 1.3, 8), 0x3A3C41, dy: 1.6, tap: .power)
         let form = Form.path([.move(CGPoint(x: 0.4, y: 5)), .curve(CGPoint(x: 0.4, y: 2), CGPoint(x: 2, y: 1.1), CGPoint(x: 4.6, y: 0.8)), .curve(CGPoint(x: 18, y: -0.3), CGPoint(x: 32, y: -0.3), CGPoint(x: w - 4.6, y: 0.8)),
                               .curve(CGPoint(x: w - 2, y: 1.1), CGPoint(x: w - 0.4, y: 2), CGPoint(x: w - 0.4, y: 5)), .curve(CGPoint(x: w + 0.2, y: 40), CGPoint(x: w + 0.2, y: 70), CGPoint(x: w - 0.4, y: h - 6)),
                               .curve(CGPoint(x: w - 0.6, y: h - 1.6), CGPoint(x: w - 3, y: h - 0.8), CGPoint(x: w - 6, y: h - 0.4)), .curve(CGPoint(x: 32, y: h + 0.2), CGPoint(x: 18, y: h + 0.2), CGPoint(x: 6, y: h - 0.4)),
@@ -145,7 +146,7 @@ extension Blueprint {
 
     static let relay = Blueprint(width: 52, height: 91, depth: 16, input: .dial, firmware: .sansaRadio) { skin, d in
         let w = 52.0, h = 91.0, x = 26.4, y = 74.4, tint: Tint = 0x1A1B1E, ink = Tint(0xD6DADF)
-        d.edgeKey(CGRect(38.5, 5.3, 7, 1.6), 0x2A2C30)
+        d.holdSwitch(CGRect(38.5, 5.1, 7, 1.8), 0x3A3C41, dx: 1.5, tap: .power)
         // Volume, on the left where the case bulges.
         for (top, key, label) in [(19.5, Device.Key.louder, "Volume up"), (32.0, .quieter, "Volume down")] {
             d.edgeKey(CGRect(-0.2, top, 1.8, 11), 0x35373B)
@@ -193,7 +194,7 @@ extension Blueprint {
     static let snippet = Blueprint(width: 34.5, height: 55, depth: 16.5, input: .keys, firmware: .sansaGlow) { skin, d in
         let w = 34.5, h = 55.0, tint = Tint(skin.body), isDark = tint.brightness < 0.5, ink: Tint = isDark ? 0xF2F4F6 : 0x2E3034, x = w / 2, y = 39.4
         d.rocker(x: w, 15, 13, 0xB9BDC2)
-        d.edgeKey(CGRect(-0.5, 19, 1.2, 9), 0xB9BDC2)
+        d.holdSwitch(CGRect(-0.5, 19, 1.2, 9), 0xB9BDC2, dy: 1.6, tap: .power)
         // Straight sides with bowed ends.
         let form = Form.path([.move(CGPoint(x: 0.2, y: 4.6)), .curve(CGPoint(x: 0.2, y: 3), CGPoint(x: 0.8, y: 2.6), CGPoint(x: 2.2, y: 2.2)), .curve(CGPoint(x: 11, y: -0.7), CGPoint(x: 23.5, y: -0.7), CGPoint(x: w - 2.2, y: 2.2)),
                               .curve(CGPoint(x: w - 0.8, y: 2.6), CGPoint(x: w - 0.2, y: 3), CGPoint(x: w - 0.2, y: 4.6)), .line(CGPoint(x: w - 0.2, y: h - 4.6)),
@@ -225,7 +226,9 @@ extension Blueprint {
 
     static let zipper = Blueprint(width: 36.9, height: 57.4, depth: 14.5, input: .keys, firmware: .sansaZip) { skin, d in
         let w = 36.9, h = 57.4, tint = Tint(skin.body), x = w / 2, isBlack = tint.brightness < 0.25, plate: Tint = isBlack ? 0x232427 : 0xE9EAEC, ink: Tint = isBlack ? 0xD8DBDF : 0x8D9197
+        // A quick press of the power key locks the others.
         d.edgeKey(CGRect(13, -0.5, 11, 1.2), tint)
+        d.key(.rect(CGRect(12.4, -1.4, 12.2, 2.6)), .hold, "Lock", reach: 1.8, sinks: false)
         d.rocker(x: 0, 14, 16, tint)
         d.body(.round(CGRect(0, 0, w, h), 5.8), tint, .gloss, roll: 1.6)
         // Its front is one shallow tray: colour above, white below.
@@ -279,28 +282,33 @@ extension Blueprint {
 
     // MARK: Touch pad
 
-    static let glide = Blueprint(width: 50, height: 88, depth: 9.7, input: .pad, firmware: .sansaPlus) { skin, d in
-        let w = 50.0, h = 88.0, tint = Tint(skin.body), isPale = tint.brightness > 0.7, x = w / 2, y = 71.4, ink: Tint = isPale ? 0x6A6E75 : .white()
-        d.rocker(x: 0, 18, 15, 0xD0D4D8)
-        d.edgeKey(CGRect(w - 13, -0.5, 7, 1.2), 0xD0D4D8)
+    static let glide = Blueprint(width: 51.6, height: 97, depth: 8.1, input: .pad, firmware: .sansaPlus) { skin, d in
+        let w = 51.6, h = 97.0, tint = Tint(skin.body), isPale = tint.brightness > 0.7, x = w / 2, y = 77.1, ink: Tint = isPale ? 0x6A6E75 : .white()
+        // The volume at the left, and power in the middle of the top.
+        d.rocker(x: 0, 16.5, 19.4, 0xD0D4D8)
+        d.edgeKey(CGRect(20, -0.7, 12, 1.5), 0xD0D4D8)
+        d.key(.rect(CGRect(19.4, -1.6, 13.2, 3)), .power, "Turn the display off", reach: 1.8, sinks: false)
         // Very round corners on sides that bow outwards.
-        let form = Form.path([.move(CGPoint(x: 0.6, y: 12)), .curve(CGPoint(x: 1, y: 4.4), CGPoint(x: 5, y: 1.6), CGPoint(x: 11, y: 0.9)), .curve(CGPoint(x: 20, y: -0.3), CGPoint(x: 30, y: -0.3), CGPoint(x: w - 11, y: 0.9)),
-                              .curve(CGPoint(x: w - 5, y: 1.6), CGPoint(x: w - 1, y: 4.4), CGPoint(x: w - 0.6, y: 12)), .curve(CGPoint(x: w + 0.2, y: 34), CGPoint(x: w + 0.2, y: 54), CGPoint(x: w - 0.6, y: h - 12)),
-                              .curve(CGPoint(x: w - 1, y: h - 4.4), CGPoint(x: w - 5, y: h - 1.6), CGPoint(x: w - 11, y: h - 0.9)), .curve(CGPoint(x: 30, y: h + 0.3), CGPoint(x: 20, y: h + 0.3), CGPoint(x: 11, y: h - 0.9)),
-                              .curve(CGPoint(x: 5, y: h - 1.6), CGPoint(x: 1, y: h - 4.4), CGPoint(x: 0.6, y: h - 12)), .curve(CGPoint(x: -0.2, y: 54), CGPoint(x: -0.2, y: 34), CGPoint(x: 0.6, y: 12)), .close])
+        let form = Form.path([.move(CGPoint(x: 0.5, y: 11)), .curve(CGPoint(x: 0.8, y: 4), CGPoint(x: 4.4, y: 1.4), CGPoint(x: 10.5, y: 0.8)), .curve(CGPoint(x: 20, y: -0.2), CGPoint(x: w - 20, y: -0.2), CGPoint(x: w - 10.5, y: 0.8)),
+                              .curve(CGPoint(x: w - 4.4, y: 1.4), CGPoint(x: w - 0.8, y: 4), CGPoint(x: w - 0.5, y: 11)), .curve(CGPoint(x: w + 0.2, y: 36), CGPoint(x: w + 0.2, y: 60), CGPoint(x: w - 0.5, y: h - 11)),
+                              .curve(CGPoint(x: w - 0.8, y: h - 4), CGPoint(x: w - 4.4, y: h - 1.4), CGPoint(x: w - 10.5, y: h - 0.8)), .curve(CGPoint(x: w - 20, y: h + 0.2), CGPoint(x: 20, y: h + 0.2), CGPoint(x: 10.5, y: h - 0.8)),
+                              .curve(CGPoint(x: 4.4, y: h - 1.4), CGPoint(x: 0.8, y: h - 4), CGPoint(x: 0.5, y: h - 11)), .curve(CGPoint(x: -0.2, y: 60), CGPoint(x: -0.2, y: 36), CGPoint(x: 0.5, y: 11)), .close])
         d.body(form, tint, .gloss, roll: 2.4)
         let front = form.inset(1.7)
         d.art.fill(front, isPale ? .down(front.bounds, 0xFFFFFF, 0xEDEEEF) : .down(front.bounds, at: [(0, 0x0A0B0C), (0.62, 0x0A0B0C), (1, tint.brightness < 0.25 ? 0x0D0E10 : tint.darker(0.45))]))
         d.art.stroke(front, .slant(front.bounds, .white(0.35), .white(0.05), .white(0.2)), 0.2)
-        d.display(CGRect(7.2, 7.8, 35.6, 47.5), pixels: (240, 320), bezel: CGRect(6.9, 7.5, 36.2, 48.1), corner: 0.3, sunk: false)
-        // Signs that light up under the glass.
-        d.art.fill(CGRect(at: x, y, 20, 0.42), ink.faded(0.9))
-        d.art.fill(CGRect(at: x, y, 0.42, 22), ink.faded(0.9))
-        d.art.fill(Sign.returning(d.at(10.6, 60.4, 3.4, 2.1)), ink)
-        d.art.sansaPlay(d.at(w - 10.6, 60.4, 3, 1.7), ink)
-        d.parts.append(.init(form: .round(CGRect(5, 63.4, w - 10, 20.4), 6), action: .pad([.up, .right, .down, .left], middle: .select), label: "Touch pad", sinks: false))
-        d.key(.round(CGRect(3.6, 57, 14, 6.4), 2), .menu, "Back", reach: 0.4, sinks: false)
-        d.key(.round(CGRect(w - 17.6, 57, 14, 6.4), 2), .play, "Play or pause", reach: 0.4, sinks: false)
+        d.display(CGRect(7.3, 10.4, 37, 49.3), pixels: (240, 320), bezel: CGRect(6.9, 10, 37.8, 50.1), corner: 0.3, sunk: false)
+        // Signs that light up under the glass: a cross whose arms taper from the middle, which is left open.
+        for (dx, dy, far) in [(-1.0, 0.0, 11.3), (1, 0, 11.3), (0, -1, 11.1), (0, 1, 11.1)] {
+            let near = 2.1, wide = 0.62, thin = 0.16
+            d.art.fill(.polygon([(x + dx * near + dy * wide, y + dy * near + dx * wide), (x + dx * far + dy * thin, y + dy * far + dx * thin),
+                                 (x + dx * far - dy * thin, y + dy * far - dx * thin), (x + dx * near - dy * wide, y + dy * near - dx * wide)]), ink.faded(0.92))
+        }
+        d.art.fill(Sign.returning(d.at(10.3, 64.8, 3.6, 2.2)), ink)
+        d.art.sansaPlay(d.at(w - 10.3, 64.8, 3.2, 1.8), ink)
+        d.parts.append(.init(form: .round(CGRect(5, 68.2, w - 10, 23.6), 6), action: .pad([.up, .right, .down, .left], middle: .select), label: "Touch pad", sinks: false))
+        d.key(.round(CGRect(3.6, 61.2, 14, 7), 2), .menu, "Back", reach: 0.4, sinks: false)
+        d.key(.round(CGRect(w - 17.6, 61.2, 14, 7), 2), .play, "Play or pause", reach: 0.4, sinks: false)
         d.shine(front, isPale ? 0.05 : 0.09, at: 0.45)
     }
 
@@ -326,7 +334,7 @@ extension Blueprint {
     static let dash = Blueprint(width: 79, height: 34, depth: 14, input: .keys, firmware: .sansaShort) { skin, d in
         let w = 79.0, h = 34.0, tint = Tint(skin.body), isPale = tint.brightness > 0.55, ink: Tint = isPale ? 0x4A2A38 : 0xB9BEC6
         d.rocker(y: 0, 16, 14, 0x2A2C30)
-        d.edgeKey(CGRect(48, -0.5, 8, 1.2), 0x2A2C30)
+        d.holdSwitch(CGRect(48, -0.6, 8, 1.4), 0x3A3C41, dx: 1.6)
         let form = Form.path([.move(CGPoint(x: 0.3, y: 6)), .curve(CGPoint(x: 0.4, y: 2), CGPoint(x: 2.6, y: 0.8), CGPoint(x: 6, y: 0.6)), .curve(CGPoint(x: 28, y: -0.2), CGPoint(x: 51, y: -0.2), CGPoint(x: w - 6, y: 0.6)),
                               .curve(CGPoint(x: w - 2.6, y: 0.8), CGPoint(x: w - 0.4, y: 2), CGPoint(x: w - 0.3, y: 6)), .curve(CGPoint(x: w + 0.1, y: 13), CGPoint(x: w + 0.1, y: 21), CGPoint(x: w - 0.3, y: h - 6)),
                               .curve(CGPoint(x: w - 0.4, y: h - 2), CGPoint(x: w - 2.6, y: h - 0.8), CGPoint(x: w - 6, y: h - 0.6)), .curve(CGPoint(x: 51, y: h + 0.2), CGPoint(x: 28, y: h + 0.2), CGPoint(x: 6, y: h - 0.6)),
@@ -346,6 +354,7 @@ extension Blueprint {
     static let shuttle = Blueprint(width: 77, height: 25, depth: 16, input: .keys, firmware: .sansaGlow) { skin, d in
         let w = 77.0, h = 25.0, tint = Tint(skin.body), ink: Tint = 0xC6CBD2, y = 12.4
         d.rocker(y: h, 56, 13, 0x9DA1A6)
+        d.holdSwitch(CGRect(w - 0.8, 9, 1.5, 6.6), 0x9DA1A6, dy: 1.5)
         d.body(.round(CGRect(0, 0, w, h), 2.6), tint, .gloss, roll: 1.4)
         // The cap over the USB plug, held by a thin line of shadow.
         d.art.fill(CGRect(13.6, 0, 0.35, h), .black(0.75))
@@ -363,7 +372,7 @@ extension Blueprint {
         d.key(.rect(CGRect(6.6, -1.4, 9, 5)), .home, "Main menu", reach: 1, sinks: false)
         d.key(.rect(CGRect(20.4, -1.8, 7, 5)), .louder, "Volume up", reach: 1, repeats: true, sinks: false)
         d.key(.rect(CGRect(27.4, -1.8, 7, 5)), .quieter, "Volume down", reach: 1, repeats: true, sinks: false)
-        d.edgeKey(CGRect(20.5, h - 2.7, 9, 1.8), 0xD5D9DE)
+        d.holdSwitch(CGRect(20.5, h - 2.8, 9, 1.9), 0xD5D9DE, dx: 1.6, reach: 2.4)
         // A waist between the display and a flared end.
         let form = Form.path([.move(CGPoint(x: 1.6, y: 6)), .curve(CGPoint(x: 2.2, y: 2.6), CGPoint(x: 3.4, y: 2.2), CGPoint(x: 6, y: 2.2)), .line(CGPoint(x: 34, y: 2.4)), .curve(CGPoint(x: 41, y: 2.4), CGPoint(x: 42, y: 0.2), CGPoint(x: 49, y: 0.2)),
                               .line(CGPoint(x: 73, y: 0.2)), .curve(CGPoint(x: 75.6, y: 0.2), CGPoint(x: 76.2, y: 0.8), CGPoint(x: 76.6, y: 3)), .curve(CGPoint(x: 78.4, y: 13), CGPoint(x: 78.4, y: 24), CGPoint(x: 76.6, y: 34)),
@@ -394,7 +403,7 @@ extension Blueprint {
         d.art.sansaSkip(d.at(x - 10.6, y, 3.2, 1.5), ink, back: true)
         d.art.sansaSkip(d.at(x + 10.6, y, 3.2, 1.5), ink, back: false)
         d.art.text("REPEAT / AB", d.at(x, y + 9.8, 16, 2.6), Typeface(.neueMedium, 1.7), ink, .centre)
-        d.compass(x, y, inner: 5, outer: 15.5, [(.up, "Up, or play and pause"), (.right, "Next"), (.down, "Down, or shuffle"), (.left, "Previous")])
+        d.compass(x, y, inner: 5, outer: 15.5, [(.up, "Up, or play and pause"), (.right, "Next"), (.down, "Down, or repeat"), (.left, "Previous")])
         d.key(.circle(x, y, 4), .select, "Select", reach: 0.5)
     }
 

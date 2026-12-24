@@ -43,7 +43,7 @@ extension Blueprint {
         d.raised(bar, dial.lighter(0.08), height: 0.3, shine: 0.6)
         d.art.text("A-B", CGRect(at: 7, step * 2 + 12, 4, 2), Typeface(.neueBold, 1.15), mark, .centre)
         d.art.text("MENU", CGRect(at: 14.8, step * 2 + 12, 8, 2.4), Typeface(.neueBold, 1.7), mark, .centre)
-        d.key(round, .shuffle, "A-B: shuffle", reach: 1.6)
+        d.key(round, .repeats, "A-B: repeat", reach: 1.6)
         d.key(bar, .menu, "Menu", reach: 1.4)
         d.shine(.round(glass, 2.5), isDark ? 0.12 : 0.16, at: 0.45)
     }

@@ -7,9 +7,9 @@ extension Firmware {
     /// Black on blue, 160 by 104: a title, a rule and five rows.
     static let zenMicro = Firmware(title: "Menu", visible: 5, home: [
         Entry("Music Library", .menu([Entry("Playlists", .playlists), Entry("Albums", .albums), Entry("Artists", .artists), Entry("Genres", .empty("No genres")), Entry("All Tracks", .songs), Entry("DJ", .shuffleSongs)])),
-        Entry("Now Playing", .nowPlaying), Entry("Play Mode", .menu([Entry("Shuffle", .shuffle)])), Entry("FM Radio", .empty("No stations")),
-        Entry("Extras", .menu([Entry("Clock", .empty("No alarm set")), Entry("Calendar", .empty("Nothing planned"))])),
-        Entry("System", .menu([Entry("Button Feel", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)])),
+        Entry("Now Playing", .nowPlaying), Entry("Play Mode", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats)])), Entry("FM Radio", .empty("No stations")),
+        Entry("Extras", .menu([Entry("Clock", .clock), Entry("Calendar", .empty("Nothing planned"))])),
+        Entry("System", .menu([Entry("Button Click", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)])),
     ]) { now in
         var picture = Picture()
         var lcd = Pixels(160, 104, [0x061426])
@@ -26,7 +26,7 @@ extension Firmware {
             header("Now Playing")
             if now.isPlaying { lcd.picture("#.... ##... ###.. ####. ##### ####. ###.. ##... #....", 5, 21) } else { lcd.picture("##.##*9", 5, 21) }
             if let place = now.place, let count = now.count { lcd.text("\(place) of \(count)", 14, 19, words) }
-            if now.shuffle { lcd.picture("##....#. ..#..### ...##.#. ..#..### ##....#.", 143, 23) }
+            lcd.modes(now, right: 154, 23)
             for (line, name) in [track.title, track.album, track.artist].enumerated() {
                 if lcd.text(name, in: 4, 34 + line * 15, 152, words, .centre, slide: now.age) { picture.isMoving = true }
             }
@@ -86,7 +86,7 @@ extension Firmware {
     /// A strip of a display, 96 by 32: four pictures at a time and the name of one below.
     static let muvo = Firmware(title: "", visible: 2, home: [
         Entry("Music", .menu([Entry("Playlists", .playlists), Entry("Albums", .albums), Entry("Artists", .artists), Entry("All Songs", .songs)]), .music),
-        Entry("Play Mode", .menu([Entry("Shuffle", .shuffle)]), .shuffle), Entry("Settings", .menu([Entry("Scroller", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)]), .settings),
+        Entry("Play Mode", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats)]), .shuffle), Entry("Settings", .menu([Entry("Key Click", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)]), .settings),
         Entry("FM Radio", .empty("No stations"), .radio), Entry("Voice", .empty("No recordings"), .voice),
     ], screen: { now in
         var picture = Picture()
@@ -118,6 +118,7 @@ extension Firmware {
                 lcd.fill(80, 5, 1, 4)
                 for bar in 0..<3 where now.battery > Double(bar) * 0.3 + 0.04 { lcd.fill(91 - bar * 4, 5, 2, 4) }
                 if now.shuffle { lcd.picture("##...#. ..#.### ..##.#. ##..###", 86, 13) }
+                if now.repeatMode != .off { lcd.picture(now.repeatMode == .one ? ".####.# #.##.## #.##.#. .####.." : ".####.# #....## #....#. .####..", 77, 13) }
                 lcd.picture("....## ....#.# ....#.. ....#.. .####.. #####.. .###...", 1, 21)
                 if lcd.text("\(track.title) - \(track.artist)", in: 10, 19, 86, words, slide: now.age) { picture.isMoving = true }
             }
@@ -125,10 +126,10 @@ extension Firmware {
             message.wrapped(to: 92, .plain10).prefix(2).enumerated().forEach { lcd.text($1, in: 2, 4 + $0 * 13, 92, .plain10, .centre) }
         } else {
             for (line, entry) in now.window(2).enumerated() {
-                let y = line * 16, value = entry.row.value.isEmpty ? 0 : words.width(entry.row.value) + 3
+                let y = line * 16, said = short(entry.row.value), value = said.isEmpty ? 0 : words.width(said) + 3
                 if entry.row.value.isEmpty, !entry.row.opens { lcd.picture("....## ....#.# ....#.. ....#.. .####.. #####.. .###...", 1, y + 4) } else { lcd.picture(".##..... #..##### #......# #......# #......# ########", 1, y + 4) }
                 if lcd.text(entry.row.title, in: 12, y + 2, 80 - value, words, slide: entry.isSelected ? now.age : nil) { picture.isMoving = true }
-                if value > 0 { lcd.text(entry.row.value, in: 93 - value, y + 2, value, words, .trailing) }
+                if value > 0 { lcd.text(said, in: 93 - value, y + 2, value, words, .trailing) }
                 if entry.isSelected { lcd.invert(0, y, 95, 16) }
             }
             if now.rows.count > 2 {

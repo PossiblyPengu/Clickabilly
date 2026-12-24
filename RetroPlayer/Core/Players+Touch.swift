@@ -5,7 +5,8 @@ extension Blueprint {
     static let plectrum = Blueprint(width: 78, height: 55.4, depth: 16.6, input: .touch, firmware: .cowon) { skin, d in
         let w = 78.0, h = 55.4, tint = Tint(skin.body), silver: Tint = 0xBFC2C5, isDark = tint.brightness < 0.5
         // Power and hold slide, then minus, M and plus, on the top edge.
-        for (left, width) in [(12.6, 13.6), (52, 5.6), (58.6, 5.6), (65.2, 5.6)] { d.edgeKey(CGRect(left, -1, width, 1.6), 0xA5A8AC) }
+        d.holdSwitch(CGRect(12.6, -1, 13.6, 1.8), 0xA5A8AC, dx: 1.8, tap: .power)
+        for (left, width) in [(52.0, 5.6), (58.6, 5.6), (65.2, 5.6)] { d.edgeKey(CGRect(left, -1, width, 1.6), 0xA5A8AC) }
         d.body(.round(CGRect(0, 0, w, h), 3.2), silver, .metal, roll: 1.4)
         // The front is one pane, wrapped over at the left; a metal strip closes it at the right.
         let pane = Form.box(CGRect(0.9, 0.5, 70.8, h - 1), 2.7, 0.6, 0.6, 2.7), box = pane.bounds
@@ -21,7 +22,7 @@ extension Blueprint {
         d.art.fill(slot, 0x121315)
         d.art.stroke(slot.moved(0.1, 0.15), .white(0.7), 0.2)
         d.art.fill(.circle(74.4, 8, 0.7), 0x2A2C2F)
-        for (left, width, key, label) in [(12.6, 13.6, Device.Key.power, "Power"), (50.4, 7.4, .quieter, "Volume down"), (57.8, 7.2, .home, "Menu"), (65, 7.4, .louder, "Volume up")] {
+        for (left, width, key, label) in [(50.4, 7.4, Device.Key.quieter, "Volume down"), (57.8, 7.2, .home, "Menu"), (65, 7.4, .louder, "Volume up")] {
             d.key(.rect(CGRect(left, -1, width, 3.6)), key, label, reach: 3, repeats: key == .quieter || key == .louder)
         }
         for (x, sign) in [(54.8, Sign.minus(CGRect(at: 54.8, 2.7, 1.6, 1.6), 0.35)), (68, Sign.plus(CGRect(at: 68, 2.7, 1.6, 1.6), 0.35))] where x > 0 { d.art.fill(sign, isDark ? .white(0.45) : .black(0.4)) }

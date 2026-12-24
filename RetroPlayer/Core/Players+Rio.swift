@@ -8,7 +8,7 @@ extension Blueprint {
         d.behind.fill(.round(CGRect(395 * k, -4 * k, 200 * k, 60 * k), 2.6), .slant(CGRect(395 * k, 0, 200 * k, 6), 0xC9CBCD, 0x6F7276))
         let power = Form.round(CGRect(94 * k, 96 * k, 60 * k, 44 * k), 1.4), hold = Form.round(CGRect(196 * k, 38 * k, 92 * k, 40 * k), 1.4)
         d.behind.turned(-40, about: power.bounds.centre) { $0.fill(power, 0x1A1B1D) }
-        d.behind.turned(-26, about: hold.bounds.centre) { $0.fill(hold, 0x1A1B1D) }
+        d.holdSwitch(hold.bounds, 0x2A2C30, dx: 1.5, dy: -0.75, angle: -26, reach: 1.6)
         // Rubber wraps the right side.
         let wing = Form.path([.move(p(330, 24)), .curve(p(440, 2), p(560, 10), p(596, 50)), .curve(p(640, 130), p(652, 330), p(622, 440)), .curve(p(608, 520), p(580, 562), p(548, 558)), .curve(p(500, 548), p(480, 556), p(430, 580)), .line(p(300, 400)), .close])
         d.body(wing, 0x1B1C1E, .matte, roll: 2.2)
@@ -69,7 +69,7 @@ extension Blueprint {
         d.art.fill(ring, .conic(Ink.stops([(0, 0xB9BDC1), (0.1, 0x8D9297), (0.25, 0xC5C9CC), (0.4, 0xF1F2F3), (0.55, 0xD2D5D8), (0.7, 0xF6F7F7), (0.85, 0x9CA1A6), (1, 0xB9BDC1)]), CGPoint(x: x, y: y)))
         d.art.stroke(.circle(x, y, 24.2), .slant(d.at(x, y, 48.4, 48.4), .white(0.9), .black(0.5)), 0.3)
         d.art.fill(.circle(x, y, 15.6), 0x0F0F11)
-        for (from, to, key, label) in [(-131.0, -98.0, Device.Key.quieter, "Volume down"), (-82, -49, .louder, "Volume up"), (165, 195, .shuffle, "Random"), (121, 151, .info, "Repeat"), (77, 104, .info, "A to B")] {
+        for (from, to, key, label) in [(-131.0, -98.0, Device.Key.quieter, "Volume down"), (-82, -49, .louder, "Volume up"), (165, 195, .shuffle, "Random"), (121, 151, .repeats, "Repeat"), (77, 104, .repeats, "A to B: repeat")] {
             let form = Form.arc(x, y, inner: 17, outer: 22.6, from: from, to: to)
             d.art.stroke(form, .black(0.75), 0.9)
             d.raised(form, plum, height: 0.35, shine: 0.35)

@@ -74,17 +74,15 @@ struct SVG {
                 // Small type is drawn large and scaled down, because browsers have a smallest size.
                 let k = 10.0
                 out += "<g transform='translate(\(number(box.minX)) \(number(box.minY - type.size))) scale(\(1 / k))'><foreignObject width='\(number(box.width * k))' height='\(number((box.height + type.size * 2) * k))'><div xmlns='http://www.w3.org/1999/xhtml' style='width:100%;height:100%;display:flex;flex-direction:column;justify-content:center'><div style='font-family:\(family);font-size:\(number(type.size * k))px;line-height:1.2;color:\(colour(tint));text-align:\(align);\(flow)'>\(escape(words))</div></div></foreignObject></g>"
-            case .cover(let r, let lean):
+            case .cover(let r, let lean), .image(_, let r, let lean, _):
                 let slices = lean == 0 ? 1 : 46
                 for i in 0..<slices {
                     let x = r.minX + r.width * Double(i) / Double(slices), w = r.width / Double(slices)
-                    let clip = id(), shrink = lean * (Double(i) + 0.5) / Double(slices)
+                    let clip = id(), along = (Double(i) + 0.5) / Double(slices), shrink = lean > 0 ? lean * along : -lean * (1 - along)
                     let y = r.minY + r.height * shrink * 0.5, h = r.height * (1 - shrink)
                     defs += "<clipPath id='\(clip)'><rect x='\(number(x))' y='\(number(y))' width='\(number(min(w * 2, r.maxX - x)))' height='\(number(h))'/></clipPath>"
                     out += "<g clip-path='url(#\(clip))'><image href='cover.svg' preserveAspectRatio='none' x='\(number(r.minX))' y='\(number(y))' width='\(number(r.width))' height='\(number(h))'/></g>"
                 }
-            case .image(_, let r):
-                out += "<image href='cover.svg' x='\(number(r.minX))' y='\(number(r.minY))' width='\(number(r.width))' height='\(number(r.height))'/>"
             case .pixels(let dots, let r):
                 let sx = r.width / Double(dots.width), sy = r.height / Double(dots.height)
                 var boxes: [Tint: String] = [:]
@@ -117,6 +115,12 @@ struct SVG {
     }
 }
 
+/// The menu that holds the most settings.
+func settings(_ entries: [Firmware.Entry]) -> [Firmware.Entry] {
+    let menus = entries.compactMap { if case .menu(let inner) = $0.kind { inner } else { nil } }
+    return menus.max { a, b in a.filter { if case .clicker = $0.kind { true } else { false } }.count < b.filter { if case .clicker = $0.kind { true } else { false } }.count } ?? []
+}
+
 func showing(_ screen: String, _ firmware: Firmware) -> Showing {
     var now = Showing()
     now.track = Track(uri: "a", title: screen == "long" ? "A Rather Long Name for a Song That Won't Fit" : "Velvet Harbour", artist: "The Placeholders", album: "Paper Satellites", duration: 254)
@@ -125,6 +129,8 @@ func showing(_ screen: String, _ firmware: Firmware) -> Showing {
     now.place = 6
     now.count = 14
     now.shuffle = screen == "long"
+    if screen == "one" || screen == "long" { now.repeatMode = screen == "one" ? .one : .all }
+    now.isHeld = screen == "hold"
     now.before = Track(uri: "b", title: "Copper Tide", artist: "Drift Signal", album: "Low Water", duration: 201)
     now.after = Track(uri: "c", title: "Static Hollow", artist: "Maple Neon", album: "Night Bus", duration: 233)
     let kind = screen
@@ -153,7 +159,31 @@ func showing(_ screen: String, _ firmware: Firmware) -> Showing {
         now.page = .menu
         now.canGoBack = true
         now.title = "Settings"
-        now.rows = [.init(title: "Shuffle", value: "Off"), .init(title: "Backlight", value: "Normal"), .init(title: "Clicker", value: "Strong"), .init(title: "Clickabilly", opens: true)]
+        now.rows = settings(firmware.home).map { entry in
+            let value = switch entry.kind {
+            case .shuffle: "Off"
+            case .repeats: "One"
+            case .clicker: "Loud"
+            case .backlight: "Always On"
+            case .autoLock: "Never"
+            case .volumeLimit: "80%"
+            case .sleepTimer: "90 min"
+            default: ""
+            }
+            return .init(title: entry.title, value: value, opens: value.isEmpty, icon: entry.icon)
+        }
+    case "covers":
+        now.page = .list
+        now.isCovers = true
+        now.title = "Cover Flow"
+        now.rows = ["Low Water", "Night Bus", "Paper Satellites", "Quiet Machines", "Red Kites", "Small Hours", "The Long Way", "Under Glass", "Winter Maps"].map { Showing.Row(title: $0, detail: "The Placeholders", opens: true) }
+        now.selection = 4
+    case "clock":
+        now.page = .menu
+        now.canGoBack = true
+        now.isClock = true
+        now.title = "Clock"
+        now.message = "9:41:27 AM\nThursday\nDecember 24, 2026"
     default:
         now.page = .playing
         now.canGoBack = true
@@ -180,6 +210,13 @@ for name in arguments.dropFirst(2) {
     var shadow = Drawing()
     shadow.group(blur: device.depth * 0.22) { $0.fill(device.outline.moved(device.depth * 0.14, device.depth * 0.2), .black(0.5)) }
     svg.draw(shadow.steps + device.behind.steps + device.art.steps)
+    for part in device.parts {
+        guard case .slide(let slider) = part.action else { continue }
+        var over = Drawing()
+        let around = Form.joined(.rect(CGRect(-margin, -margin, device.size.width + margin * 2, device.size.height + margin * 2)), device.outline)
+        over.group(clip: slider.orbit == nil ? around : nil) { $0.add(slider.drawing(screen == "hold" ? 1 : 0)) }
+        svg.draw(over.steps)
+    }
     if let glass = device.glass {
         let clip = svg.id(), picture = blueprint.firmware.screen(showing(screen, blueprint.firmware))
         svg.defs += "<clipPath id='\(clip)'>\(svg.path(.round(glass.frame, glass.corner)))/></clipPath>"

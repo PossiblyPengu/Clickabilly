@@ -3,7 +3,8 @@ import Foundation
 extension Blueprint {
     static let marshmallow = Blueprint(width: 51, height: 84, depth: 19, input: .pad, firmware: .zenMicro, isLCD: true) { skin, d in
         let w = 51.0, h = 84.0, tint = Tint(skin.body), isPale = tint.brightness > 0.62, x = w / 2, lit: Tint = tint.brightness < 0.5 && (tint.hex & 0xFF) > 0x80 ? 0xBFE4FF : 0x2B8BF2
-        d.edgeKey(CGRect(7, -0.5, 8, 1.3), 0xD5D9DD)
+        // Push it one way for power, slide it the other to lock.
+        d.holdSwitch(CGRect(7, -0.6, 8, 1.5), 0xD5D9DD, dx: 1.6, tap: .power)
         // A white tub, with the coloured front set into it under a clear edge.
         let form = Form.path([.move(CGPoint(x: 0.5, y: 7)), .curve(CGPoint(x: 0.7, y: 2.4), CGPoint(x: 2.6, y: 1), CGPoint(x: 7, y: 0.6)), .curve(CGPoint(x: 18, y: -0.2), CGPoint(x: 33, y: -0.2), CGPoint(x: w - 7, y: 0.6)),
                               .curve(CGPoint(x: w - 2.6, y: 1), CGPoint(x: w - 0.7, y: 2.4), CGPoint(x: w - 0.5, y: 7)), .curve(CGPoint(x: w + 0.2, y: 30), CGPoint(x: w + 0.2, y: 54), CGPoint(x: w - 0.5, y: h - 7)),

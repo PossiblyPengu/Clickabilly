@@ -313,8 +313,10 @@ struct Skin: Equatable, Identifiable, Sendable {
              colour: "Slate Blue", paints: [
                  Paint("Blue", 0x3370B5),
                  Paint("Silver", 0xCDD0D4),
-                 Paint("Black", 0x2B2C2F, control: 0x4A4D53, text: 0xF0F2F5, on: .init(pattern: .plain, top: 0xE8D9BE, bottom: 0xC6B08A)),
              ]),
+        Skin(id: "chip", name: "Chip", basis: "SanDisk Sansa m250 (2005)", style: .wide, body: 0x2B2C2F,
+             control: 0x4A4D53, controlText: 0xF0F2F5,
+             backdrop: .init(pattern: .plain, top: 0xE8D9BE, bottom: 0xC6B08A)),
         // Pocket sticks
         Skin(id: "flint", name: "Flint", basis: "Creative MuVo TX (2004)", style: .wide, body: 0xB9BEC5,
              control: 0x1E2024, controlText: 0xE8EBEF,

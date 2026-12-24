@@ -22,7 +22,7 @@ struct PlayerView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             ForEach(device.parts.indices, id: \.self) { index in
-                PartView(model: model, part: device.parts[index], scale: scale)
+                PartView(model: model, part: device.parts[index], outline: device.outline, scale: scale)
             }
         }
         // Touch areas can reach past the case, which mustn't move it.
@@ -82,6 +82,7 @@ struct CaseArt: View, Equatable {
 private struct PartView: View {
     let model: PlayerModel
     let part: Device.Part
+    let outline: Form
     let scale: Double
 
     var body: some View {
@@ -92,6 +93,7 @@ private struct PartView: View {
             case .ring(let edges): RingView(model: model, part: part, edges: edges, scale: scale)
             case .pad(let edges, let middle): TouchPadView(model: model, part: part, edges: edges, middle: middle, scale: scale)
             case .band(let keys): BandView(model: model, part: part, keys: keys, scale: scale)
+            case .slide(let slider): SliderView(model: model, part: part, slider: slider, outline: outline, scale: scale)
             }
         }
         .frame(width: box.width * scale, height: box.height * scale)
@@ -340,6 +342,86 @@ private struct BandView: View {
         rest += last
         last = 0
         clicks = 0
+    }
+}
+
+/// The Hold switch: slide it one way to lock the player, and back again.
+private struct SliderView: View {
+    let model: PlayerModel
+    let part: Device.Part
+    let slider: Device.Slider
+    let outline: Form
+    let scale: Double
+    @GestureState private var touch: DragGesture.Value?
+    @State private var last: DragGesture.Value?
+
+    var body: some View {
+        let box = part.form.bounds.insetBy(dx: -part.reach, dy: -part.reach)
+        let along = min(max((model.isHeld ? 1 : 0) + (touch.map { progress($0) } ?? 0), 0), 1)
+        SliderArt(slider: slider, outline: outline, scale: scale, along: along)
+            .frame(width: (outline.bounds.width + SliderArt.margin * 2) * scale, height: (outline.bounds.height + SliderArt.margin * 2) * scale)
+            .offset(x: (outline.bounds.minX - SliderArt.margin - box.minX) * scale, y: (outline.bounds.minY - SliderArt.margin - box.minY) * scale)
+            .frame(width: box.width * scale, height: box.height * scale, alignment: .topLeading)
+            .animation(touch == nil ? .easeOut(duration: 0.12) : nil, value: along)
+            .contentShape(part.path(scale: scale, grown: true))
+            .gesture(DragGesture(minimumDistance: 0).updating($touch) { value, touch, _ in touch = value })
+            .onChange(of: touch) { old, new in
+                if let new { last = new }
+                if old == nil { Haptics.shared.press() }
+                if new == nil, let last { end(last) }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(part.label)
+            .accessibilityValue(model.isHeld ? "On" : "Off")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.setHold(!model.isHeld) }
+            .accessibilityActions { if slider.tap == .power { Button("Turn the display off or on") { model.press(.power) } } }
+    }
+
+    private func progress(_ value: DragGesture.Value) -> Double {
+        let start = CGPoint(x: value.startLocation.x / scale + part.form.bounds.minX - part.reach, y: value.startLocation.y / scale + part.form.bounds.minY - part.reach)
+        return slider.progress(from: start, by: CGSize(width: value.translation.width / scale, height: value.translation.height / scale))
+    }
+
+    private func end(_ value: DragGesture.Value) {
+        Haptics.shared.release()
+        let moved = progress(value), isTap = hypot(value.translation.width, value.translation.height) < 6
+        if model.isHeld {
+            if isTap || moved < -0.5 { model.setHold(false) }
+        } else if let key = slider.tap, isTap || moved < -0.4 {
+            // Pushed the other way, it turns the player off.
+            model.press(key)
+        } else if isTap || moved > 0.5 {
+            model.setHold(true)
+        }
+    }
+}
+
+/// Moves smoothly between its two ends.
+private struct SliderArt: View, Animatable {
+    static let margin = 6.0
+    let slider: Device.Slider
+    let outline: Form
+    let scale: Double
+    var along: Double
+    var animatableData: Double {
+        get { along }
+        set { along = newValue }
+    }
+
+    var body: some View {
+        Canvas { context, _ in
+            var context = context
+            let all = outline.bounds.insetBy(dx: -Self.margin, dy: -Self.margin)
+            context.translateBy(x: -all.minX * scale, y: -all.minY * scale)
+            if slider.orbit == nil {
+                // Only what stands out past the case shows.
+                let around = Form.joined(.rect(all), outline).path.applying(CGAffineTransform(scaleX: scale, y: scale))
+                context.clip(to: around, style: FillStyle(eoFill: true))
+            }
+            Painter(scale: scale).draw(slider.drawing(along), in: context)
+        }
+        .allowsHitTesting(false)
     }
 }
 

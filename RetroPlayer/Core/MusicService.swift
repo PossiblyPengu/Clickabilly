@@ -32,6 +32,21 @@ struct Page<Item: Sendable>: Sendable {
     var nextOffset: Int?
 }
 
+/// How playback continues when a song ends.
+enum RepeatMode: String, CaseIterable, Sendable {
+    case off = "Off"
+    case all = "All"
+    case one = "One"
+
+    func next() -> RepeatMode {
+        switch self {
+        case .off: .all
+        case .all: .one
+        case .one: .off
+        }
+    }
+}
+
 struct PlaybackState: Equatable, Sendable {
     /// Who controls how loud the music is.
     enum Volume: Equatable, Sendable {
@@ -46,6 +61,7 @@ struct PlaybackState: Equatable, Sendable {
     var track: Track?
     var isPlaying = false
     var shuffle = false
+    var repeatMode = RepeatMode.off
     var progress: TimeInterval = 0
     var deviceName: String?
     var volume = Volume.phone
@@ -99,6 +115,7 @@ protocol MusicService: Sendable {
     func previous() async throws
     func seek(to position: TimeInterval) async throws
     func setShuffle(_ on: Bool) async throws
+    func setRepeat(_ mode: RepeatMode) async throws
     /// Plays a song after the current one, and after any others added this way.
     func addToQueue(_ track: Track) async throws
     /// Only used when playback reports a remote volume.

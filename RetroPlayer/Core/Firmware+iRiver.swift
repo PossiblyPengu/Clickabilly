@@ -47,7 +47,7 @@ extension Firmware {
         Entry("Music", .menu([Entry("Artists", .artists), Entry("Albums", .albums), Entry("Genres", .empty("No genres")), Entry("Titles", .songs), Entry("Playlists", .playlists)]), .music),
         Entry("FM Radio", .empty("No stations"), .radio), Entry("Recordings", .empty("No recordings"), .voice), Entry("Photo", .empty("No photos"), .photos),
         Entry("Text", .empty("No text files"), .notes), Entry("Browser", .menu([Entry("Now Playing", .nowPlaying), Entry("Shuffle All", .shuffleSongs)]), .folder),
-        Entry("Settings", .menu([Entry("Shuffle", .shuffle), Entry("Key Tone", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)]), .settings),
+        Entry("Settings", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Key Tone", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)]), .settings),
     ], screen: { now in
         var d = Drawing()
         let all = CGRect(0, 0, 128, 128), words = Typeface(.round, 12.4)
@@ -74,7 +74,7 @@ extension Firmware {
                 }
                 let ink: Tint = entry.isSelected ? .white() : 0x14202C
                 d.text(entry.row.title, CGRect(4, r.minY, 78, r.height), Typeface(.round, 13), ink)
-                d.text(entry.row.value, CGRect(60, r.minY, 42, r.height), Typeface(.roundBold, 11), entry.isSelected ? .white() : 0x14202C, .trailing)
+                d.text(short(entry.row.value), CGRect(60, r.minY, 42, r.height), Typeface(.roundBold, 11), entry.isSelected ? .white() : 0x14202C, .trailing)
             }
         } else if now.page == .playing, let track = now.track {
             d.fill(all, .down(all, 0x9FB4C8, 0x61788F, 0x7B92A8))
@@ -106,7 +106,7 @@ extension Firmware {
                 let badge = CGRect(82, 78, 18, 8.5)
                 d.fill(.round(badge, 2.5), 0x14202C)
                 d.text("MP3", badge, Typeface(.roundBold, 6.8), .white(), .centre)
-                d.fill(Sign.loop(CGRect(103, 79, 9, 7)), 0x14202C)
+                if now.repeatMode != .off { d.fill(now.repeatMode == .one ? Sign.loopOnce(CGRect(102, 79, 11, 7)) : Sign.loop(CGRect(103, 79, 9, 7)), 0x14202C) }
                 if now.shuffle { d.fill(Sign.shuffle(CGRect(114, 79, 10, 7)), 0x14202C) }
                 let bar = CGRect(5, 90, 118, 11)
                 d.fill(.round(bar, 2.5), .down(bar, 0x3F5264, 0x8699AB))
@@ -160,7 +160,7 @@ extension Firmware {
     static let ifp = Firmware(title: "", visible: 4, home: [
         Entry("MP3", .menu([Entry("Playlists", .playlists), Entry("Albums", .albums), Entry("Artists", .artists), Entry("Songs", .songs)]), .music),
         Entry("FM", .empty("No stations"), .radio), Entry("VOICE", .empty("No recordings"), .voice),
-        Entry("MENU", .menu([Entry("Shuffle", .shuffle), Entry("Beep", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)]), .settings),
+        Entry("MENU", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Beep", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)]), .settings),
     ], screen: { now in
         var picture = Picture()
         var lcd = Pixels(128, 64, [0x101820])
@@ -194,7 +194,7 @@ extension Firmware {
             lcd.text(String(format: "%03d", now.place ?? 1), 4, 0, .fixed13)
             lcd.text(Showing.time(now.elapsed, digits: 2), 36, 0, .fixed13)
             if now.isScrubbing { lcd.invert(35, 0, 37, 13) }
-            if now.shuffle { lcd.text("SFL", 78, 1, small) }
+            lcd.text((now.shuffle ? "S" : "") + (now.repeatMode == .one ? "1" : now.repeatMode == .all ? "A" : ""), 78, 1, small)
             if !now.isPlaying { lcd.picture("##.##*8", 99, 1) }
             battery()
             lcd.frame(1, 14, 126, 16)
@@ -260,7 +260,7 @@ extension Firmware {
     static let t10 = Firmware(title: "", visible: 3, home: [
         Entry("MUSIC", .menu([Entry("Playlists", .playlists), Entry("Albums", .albums), Entry("Artists", .artists), Entry("Songs", .songs)]), .music),
         Entry("BROWSER", .menu([Entry("Now Playing", .nowPlaying), Entry("Shuffle All", .shuffleSongs)]), .folder), Entry("FM RADIO", .empty("No stations"), .radio),
-        Entry("RECORDING", .empty("No recordings"), .voice), Entry("SETTINGS", .menu([Entry("Shuffle", .shuffle), Entry("Key Tone", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)]), .settings),
+        Entry("RECORDING", .empty("No recordings"), .voice), Entry("SETTINGS", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Key Tone", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)]), .settings),
     ], screen: { now in
         var d = Drawing()
         let all = CGRect(0, 0, 128, 64), bold = Typeface(.roundBold, 12)
@@ -282,7 +282,7 @@ extension Firmware {
         } else if now.page == .playing, let track = now.track {
             stripes(0x5B6E86, 0x27323F)
             d.text(now.clock, CGRect(3, 0, 50, 13), Typeface(.roundBold, 10.5), .white())
-            for (x, name, isOn) in [(63.0, "S", now.shuffle), (75, "A", true)] {
+            for (x, name, isOn) in [(63.0, "S", now.shuffle), (75, now.repeatMode == .one ? "1" : "A", now.repeatMode != .off)] {
                 let r = CGRect(x, 2.5, 9, 8.5)
                 d.stroke(.round(r, 1.5), .white(isOn ? 0.95 : 0.3), 1)
                 d.text(name, r, Typeface(.roundBold, 7), .white(isOn ? 0.95 : 0.3), .centre)

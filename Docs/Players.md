@@ -35,9 +35,9 @@ photo that was cropped to the player's edges. They are good to about half a perc
 | Clip Sport | 44.5 × 65.8 × 16.8 | 128 × 128, 1.44" | Manual | Manual |
 | Sansa View | 49.5 × 109 × 8.7 | 240 × 320, 2.4" | Manual | Manual |
 | Sansa Connect | 52 × 91 × 16 | 240 × 320, 2.2" | Rockbox | Manual |
-| Sansa Fuze+ | 50 × 88 × 9.7 | 240 × 320, 2.4" | Rockbox | Manual |
+| Sansa Fuze+ | 51.6 × 97 × 8.1 | 240 × 320, 2.4" | Rockbox, `PlayerReferences` | Manual |
 | Sansa Express | 77 × 25 × 16 | 128 × 64 OLED, 1.1" | Manual | Manual |
-| Sansa m200 | 78 × 37 × 18 | 128 × 64, 1.2" | Rockbox, maker's brochure | Maker's brochure |
+| Sansa m200 and m250 | 78 × 37 × 18 | 128 × 64, 1.2" | Rockbox, maker's brochure | Maker's brochure |
 | Sansa Shaker | 38 × 69 × 38 | none | Manual | none |
 | Zune 30 | 61.3 × 112.2 × 14.7 | 240 × 320, 3" | Manual | Manual |
 | Zune 4 | 41.4 × 91.5 × 8.5 | 240 × 320, 1.8" | Manual | Manual |
@@ -60,7 +60,7 @@ photo that was cropped to the player's edges. They are good to about half a perc
 | MobiBLU DAH-1500i | 24 × 24 × 24 | 1", OLED | Reviews | Reviews |
 | Casio WMP-1 | 62 × 60 × 19 | segments, one colour | Casio's own pages | Casio's own pages |
 
-Least certain, because the sources disagree or only show them at an angle: the outline of the T10, the Rolly's and the
+Least certain, because the sources disagree or only show them at an angle: the T10's colours, the Rolly's and the
 eXpanium's curves, the angle the Bean is seen from, and the dial colours of the blue and orange cubes.
 
 The cube has keys on three sides, so those are laid out flat, one above the other.

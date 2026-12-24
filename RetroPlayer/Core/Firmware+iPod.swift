@@ -2,11 +2,17 @@ import Foundation
 
 /// The software of the iPods with a click wheel.
 extension Firmware {
-    private static let extras = Entry("Extras", .menu([Entry("Clock", .empty("No clocks")), Entry("Contacts", .empty("No contacts")), Entry("Calendar", .empty("No calendars")),
-                                                       Entry("Notes", .empty("No notes")), Entry("Games", .empty("No games"))]))
-    private static func settings(_ more: [Entry] = []) -> Entry {
-        Entry("Settings", .menu([Entry("Shuffle", .shuffle), Entry("Backlight", .backlight), Entry("Clicker", .clicker)] + more + [Entry("Clickabilly", .app)]))
+    /// The sleep timer sat under Clock at first, and with the alarms from 2007.
+    private static func extras(_ clocks: [Entry]) -> Entry {
+        Entry("Extras", .menu(clocks + [Entry("Contacts", .empty("No contacts")), Entry("Calendar", .empty("No calendars")), Entry("Notes", .empty("No notes")), Entry("Games", .empty("No games"))]))
     }
+    private static let clock = Entry("Clock", .menu([Entry("Date & Time", .clock), Entry("Alarm Clock", .empty("No alarm is set")), Entry("Sleep Timer", .sleepTimer)]))
+    private static let clocks = [Entry("Clocks", .clock), Entry("Alarms", .menu([Entry("Create Alarm", .empty("Alarms are in your phone's Clock app")), Entry("Sleep Timer", .sleepTimer)]))]
+    private static let volumeLimit = Entry("Volume Limit", .volumeLimit)
+    private static func settings(_ more: [Entry] = []) -> Entry {
+        Entry("Settings", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats)] + more + [Entry("Backlight", .backlight), Entry("Clicker", .clicker), Entry("Clickabilly", .app)]))
+    }
+    private static let sleeves = Entry("Cover Flow", .covers)
     private static let songs: [Entry] = [Entry("Playlists", .playlists), Entry("Artists", .artists), Entry("Albums", .albums), Entry("Songs", .songs)]
 
     // MARK: One colour
@@ -20,6 +26,7 @@ extension Firmware {
             let textY = (barHeight - 1 - font.ascent) / 2
             if now.isPlaying { lcd.picture("##..... ####... ######. ####### ######. ####... ##.....", small ? 11 : 7, textY + 1) }
             else if now.track != nil { lcd.picture("##.##*7", small ? 11 : 7, textY + 1) }
+            if now.isHeld { lcd.lock(small ? 22 : 18, textY + 1) }
             lcd.text(now.title, in: 28, textY, width - 56, font, .centre)
             lcd.frame(width - 24, textY, 19, 10)
             lcd.fill(width - 5, textY + 3, 1, 4)
@@ -34,7 +41,7 @@ extension Firmware {
                 let x = small ? 9 : 10, w = width - 2 * x
                 let y = barHeight + (small ? 4 : 5), step = small ? 17 : 19
                 if let place = now.place, let count = now.count { lcd.text("\(place) of \(count)", x, y, font) }
-                if now.shuffle { lcd.picture("##...##.# ..#.#..## ...#...## ..#.#..## ##...##.#", width - x - 9, y + 2) }
+                lcd.modes(now, right: width - x , y + 2)
                 for (line, words) in [track.title, track.artist, track.album].prefix(small ? 2 : 3).enumerated() {
                     if lcd.text(words, in: x, y + step * (line + 1) - (small ? 0 : 2), w, font, .centre, slide: now.age) { picture.isMoving = true }
                 }
@@ -85,12 +92,12 @@ extension Firmware {
     /// 1 to 4 lines of grey-blue dots: the iPods of 2003 and 2004.
     static let podClassicGrey = grey(.menu, width: 160, height: 128, title: 21, row: 18, title: "iPod",
                                      home: [Entry("Playlists", .playlists), Entry("Browse", .menu([Entry("Artists", .artists), Entry("Albums", .albums), Entry("Songs", .songs)])),
-                                            extras, settings(), Entry("Now Playing", .nowPlaying)], ink: 0x20244A)
+                                            extras([clock]), settings(), Entry("Now Playing", .nowPlaying)], ink: 0x20244A)
     static let podPhotoGrey = grey(.menu, width: 160, height: 128, title: 21, row: 18, title: "iPod",
-                                   home: [Entry("Music", .menu(songs)), extras, settings(), Entry("Shuffle Songs", .shuffleSongs), Entry("Now Playing", .nowPlaying)], ink: 0x20244A)
+                                   home: [Entry("Music", .menu(songs)), extras([clock]), settings(), Entry("Shuffle Songs", .shuffleSongs), Entry("Now Playing", .nowPlaying)], ink: 0x20244A)
     static let podMini = grey(.mini, width: 138, height: 110, title: 20, row: 18, title: "iPod mini",
                               home: [Entry("Playlists", .playlists), Entry("Browse", .menu([Entry("Artists", .artists), Entry("Albums", .albums), Entry("Songs", .songs)])),
-                                     extras, settings(), Entry("Now Playing", .nowPlaying)], ink: 0x23264C, small: true)
+                                     extras([clock]), settings(), Entry("Now Playing", .nowPlaying)], ink: 0x23264C, small: true)
 
     // MARK: Colour, 2005
 
@@ -138,10 +145,13 @@ extension Firmware {
             d.fill(CGRect(0, bar - 1, width, 1), 0x8B9DAA)
             playSign(&d, CGRect(5 * scale, bar * 0.24, 12 * scale, bar * 0.48), now)
             battery(&d, CGRect(width - 30 * scale, bar * 0.27, 25 * scale, bar * 0.44), now)
+            if now.isHeld { d.fill(Sign.lock(CGRect(22 * scale, bar * 0.2, 10 * scale, bar * 0.54)), 0x4A5056) }
             d.text(now.title, CGRect(34 * scale, 0, width - 68 * scale, bar), words, 0x1A1C1E, .centre)
             let body = CGRect(0, bar, width, height - bar)
             if now.page == .playing, now.track != nil {
                 playing(now, &d)
+            } else if now.isClock {
+                d.clock(now, in: body.insetBy(dx: 6 * scale, dy: 0), Typeface(.humanist, size * 1.1), Typeface(.humanist, size * 0.78), ink: 0x1A1C1E, grey: 0x5E6469)
             } else if let message = now.message ?? (now.page == .playing ? "Nothing is playing" : nil) {
                 d.text(message, body.insetBy(dx: 20 * scale, dy: 10 * scale), words, 0x3A3E42, .centre, .wrap)
             } else {
@@ -151,7 +161,7 @@ extension Firmware {
                     if entry.isSelected { d.fill(r, .down(r, at: [(0, 0x5DB2EA), (0.5, 0x3A94DC), (1, 0x2A78C4)])) }
                     let tint: Tint = entry.isSelected ? 0xFFFFFF : 0x1A1C1E
                     let end = entry.row.opens || entry.row.isCurrent ? 22 * scale : 8 * scale
-                    let value = entry.row.value.isEmpty ? 0 : 74 * scale
+                    let value = breadth(entry.row.value, size)
                     d.text(entry.row.title, CGRect(8 * scale, r.minY, w - 8 * scale - end - value, row), words, tint, .leading, entry.isSelected ? .slide : .cut)
                     if value > 0 { d.text(entry.row.value, CGRect(w - value - 8 * scale, r.minY, value, row), words, tint, .trailing) }
                     if entry.row.isCurrent { d.fill(Sign.speaker(CGRect(w - 20 * scale, r.minY + row * 0.28, 12 * scale, row * 0.44), waves: 2), tint) }
@@ -173,11 +183,11 @@ extension Firmware {
     }
 
     static let podColour = colour(320, 240, bar: 25, row: 24, type: 18.5,
-                                  home: [Entry("Music", .menu(songs)), Entry("Photos", .empty("No photos")), Entry("Videos", .empty("No videos")), extras, settings(),
+                                  home: [Entry("Music", .menu(songs)), Entry("Photos", .empty("No photos")), Entry("Videos", .empty("No videos")), extras([clock]), settings([volumeLimit]),
                                          Entry("Shuffle Songs", .shuffleSongs), Entry("Now Playing", .nowPlaying)], scale: 1) { now, d in
         let words = Typeface(.humanist, 18.5), ink: Tint = 0x1A1C1E
         if let place = now.place, let count = now.count { d.text("\(place) of \(count)", CGRect(16, 33, 200, 24), words, ink) }
-        if now.shuffle { d.fill(Sign.shuffle(CGRect(284, 38, 20, 14)), 0x4C9BDD) }
+        d.modes(now, CGRect(284, 38, 20, 14), 0x4C9BDD)
         d.cover(CGRect(16, 66, 100, 100))
         for (line, name) in [now.track?.title, now.track?.artist, now.track?.album].enumerated() {
             d.text(name ?? "", CGRect(132, 73 + Double(line) * 29, 176, 26), words, ink, .leading, .slide)
@@ -196,11 +206,11 @@ extension Firmware {
     }
 
     static let podSmallColour = colour(176, 132, bar: 20, row: 18.6, type: 14,
-                                       home: [Entry("Music", .menu(songs)), Entry("Photos", .empty("No photos")), extras, settings(), Entry("Shuffle Songs", .shuffleSongs),
+                                       home: [Entry("Music", .menu(songs)), Entry("Photos", .empty("No photos")), extras([clock]), settings([volumeLimit]), Entry("Shuffle Songs", .shuffleSongs),
                                               Entry("Now Playing", .nowPlaying)], scale: 0.72) { now, d in
         let words = Typeface(.humanist, 13.5), ink: Tint = 0x1A1C1E
         if let place = now.place, let count = now.count { d.text("\(place) of \(count)", CGRect(8, 22, 110, 16), words, ink) }
-        if now.shuffle { d.fill(Sign.shuffle(CGRect(153, 25, 14, 10)), 0x4C9BDD) }
+        d.modes(now, CGRect(153, 25, 14, 10), 0x4C9BDD)
         d.cover(CGRect(8, 41, 50, 50))
         for (line, name) in [now.track?.title, now.track?.artist, now.track?.album].enumerated() {
             d.text(name ?? "", CGRect(64, 40 + Double(line) * 17, 106, 17), words, ink, .leading, .slide)
@@ -226,13 +236,43 @@ extension Firmware {
     }
     private static let highlight: [(Double, Tint)] = [(0, 0x63B4E4), (0.5, 0x3C93D2), (1, 0x2E78BC)]
 
+    /// How wide a setting's value gets.
+    private static func breadth(_ value: String, _ size: Double) -> Double { value.isEmpty ? 0 : Double(value.count) * size * 0.52 + 6 }
+
+    private static func isFlowing(_ now: Showing) -> Bool { now.isCovers && abs((now.flow ?? Double(now.selection)) - Double(now.selection)) > 0.004 }
+
+    /// Album sleeves on a shiny floor, the chosen one facing you. Measured from the picture in Apple's guide.
+    private static func sleeves(_ d: inout Drawing, _ now: Showing) {
+        let flow = now.flow ?? Double(now.selection), middle = Int(flow.rounded())
+        let near = now.rows.indices.filter { abs($0 - middle) <= 5 }.sorted { abs(Double($0) - flow) > abs(Double($1) - flow) }
+        func place(_ index: Int) -> (CGRect, Double) {
+            let away = Double(index) - flow, turn = min(abs(away), 1), out = turn * 83 + max(abs(away) - 1, 0) * 28
+            let box = CGRect(at: 160 + (away < 0 ? -out : out), 105, 128 - 84 * turn, 128 + 6 * turn)
+            return (box, (away < 0 ? 0.27 : -0.27) * turn)
+        }
+        for index in near {
+            let (box, lean) = place(index), row = now.rows[index]
+            d.turned(0, about: CGPoint(x: box.midX, y: box.maxY - box.height * abs(lean) / 2), scale: (1, -1)) { $0.steps.append(.image(row.art, box, lean: lean, name: row.title)) }
+        }
+        let floor = CGRect(0, 140, 320, 100)
+        d.fill(floor, .down(floor, at: [(0, .white(0.62)), (0.62, .white(1)), (1, .white(1))]))
+        for index in near {
+            let (box, lean) = place(index), row = now.rows[index]
+            d.steps.append(.image(row.art, box, lean: lean, name: row.title))
+        }
+        guard now.rows.indices.contains(now.selection) else { return }
+        let row = now.rows[now.selection]
+        d.text(row.title, CGRect(20, 190, 280, 20), Typeface(.helveticaBold, 15.5), 0x141414, .centre, .slide)
+        d.text(row.detail, CGRect(20, 209, 280, 18), Typeface(.helvetica, 14.5), 0x141414, .centre, .slide)
+    }
+
     static let podSplit = Firmware(title: "iPod", visible: 8,
-                                   home: [Entry("Music", .menu(songs)), Entry("Videos", .empty("No videos")), Entry("Photos", .empty("No photos")), Entry("Podcasts", .empty("No podcasts")),
-                                          extras, settings(), Entry("Shuffle Songs", .shuffleSongs), Entry("Now Playing", .nowPlaying)]) { now in
+                                   home: [Entry("Music", .menu([sleeves] + songs)), Entry("Videos", .empty("No videos")), Entry("Photos", .empty("No photos")), Entry("Podcasts", .empty("No podcasts")),
+                                          extras(clocks), settings([volumeLimit]), Entry("Shuffle Songs", .shuffleSongs), Entry("Now Playing", .nowPlaying)]) { now in
         var d = Drawing()
         let words = Typeface(.helveticaBold, 15.5), small = Typeface(.helveticaBold, 13.5), ink: Tint = 0x141414
         d.fill(CGRect(0, 0, 320, 240), 0xFFFFFF)
-        let isMenu = now.page == .home || now.page == .menu
+        let isMenu = (now.page == .home || now.page == .menu) && !now.isClock
         let w = isMenu ? 160.0 : 320.0
         if now.page == .playing, now.track != nil {
             // The cover stands at a slight angle on a shiny floor.
@@ -248,7 +288,7 @@ extension Firmware {
             d.text(now.track?.artist ?? "", CGRect(x, 70, 146, 18), Typeface(.helvetica, 14), 0x5E6063, .leading, .slide)
             d.text(now.track?.album ?? "", CGRect(x, 89, 146, 18), Typeface(.helvetica, 14), 0x5E6063, .leading, .slide)
             if let place = now.place, let count = now.count { d.text("\(place) of \(count)", CGRect(x, 128, 146, 18), Typeface(.helvetica, 14), 0x5E6063) }
-            if now.shuffle { d.fill(Sign.shuffle(CGRect(292, 27, 18, 12)), 0x4C9BDD) }
+            d.modes(now, CGRect(292, 27, 18, 12), 0x4C9BDD)
             let bar = now.volume == nil ? CGRect(52, 217, 212, 12) : CGRect(38, 217, 244, 12)
             d.fill(.round(bar, 2), .down(bar, 0xC4C7CA, 0xF4F5F6))
             let share = CGRect(bar.minX, bar.minY, bar.width * (now.volume ?? now.fraction), bar.height)
@@ -262,6 +302,10 @@ extension Firmware {
                 d.text(now.played, CGRect(4, 213, 44, 20), small, ink, .trailing)
                 d.text(now.left, CGRect(268, 213, 48, 20), small, ink)
             }
+        } else if now.isCovers, now.message == nil {
+            sleeves(&d, now)
+        } else if now.isClock {
+            d.clock(now, in: CGRect(6, 24, 308, 200), Typeface(.helveticaBold, 19), Typeface(.helvetica, 14), ink: ink, grey: 0x5E6063)
         } else if let message = now.message ?? (now.page == .playing ? "Nothing is playing" : nil) {
             d.text(message, CGRect(10, 40, w - 20, 150), words, 0x55585B, .centre, .wrap)
         } else {
@@ -272,7 +316,7 @@ extension Firmware {
                 if entry.isSelected { d.fill(r, .down(r, at: highlight)) }
                 let tint: Tint = entry.isSelected ? 0xFFFFFF : ink
                 let room = entry.row.opens || entry.row.isCurrent ? 20.0 : 6
-                let value = entry.row.value.isEmpty ? 0 : 52.0
+                let value = breadth(entry.row.value, 13.5)
                 d.text(entry.row.title, CGRect(6, r.minY, end - 6 - room - value, r.height), words, tint, .leading, entry.isSelected ? .slide : .cut)
                 if value > 0 { d.text(entry.row.value, CGRect(end - value - 6, r.minY, value, r.height), Typeface(.helvetica, 13.5), tint, .trailing) }
                 if entry.row.isCurrent { d.fill(Sign.speaker(CGRect(end - 18, r.midY - 5, 12, 10), waves: 2), tint) }
@@ -300,20 +344,33 @@ extension Firmware {
         greyBar(&d, top)
         d.text(now.title, isMenu ? CGRect(6, 0, w - 60, 20) : CGRect(60, 0, 200, 20), Typeface(.helveticaBold, 14), ink, isMenu ? .leading : .centre)
         playSign(&d, CGRect(w - 46, 4, 10, 11), now)
+        if now.isHeld { d.fill(Sign.lock(CGRect(w - 60, 3.5, 9, 12)), 0x3E4246) }
         battery(&d, CGRect(w - 30, 4.5, 26, 11), now)
         if let place = now.racing { d.badge("\(place)", in: CGRect(0, 20, w, 220), Typeface(.helveticaBold, 34)) }
         if let notice = now.notice { d.banner(notice, in: CGRect(0, 20, 320, 220), small) }
-        return Picture(drawing: d, isMoving: isMenu && now.track != nil)
+        return Picture(drawing: d, isMoving: isMenu && now.track != nil || isFlowing(now))
     }.with { $0.hidesNowPlaying = true }
 
     // MARK: Tall, 2008
 
     static let podTall = Firmware(title: "iPod", visible: 9,
-                                  home: [Entry("Music", .menu(songs)), Entry("Videos", .empty("No videos")), Entry("Photos", .empty("No photos")), Entry("Podcasts", .empty("No podcasts")),
-                                         extras, settings(), Entry("Shuffle Songs", .shuffleSongs), Entry("Now Playing", .nowPlaying)], screen: { now in
+                                  home: [Entry("Music", .menu([sleeves] + songs)), Entry("Videos", .empty("No videos")), Entry("Photos", .empty("No photos")), Entry("Podcasts", .empty("No podcasts")),
+                                         extras(clocks), settings([volumeLimit]), Entry("Shuffle Songs", .shuffleSongs), Entry("Now Playing", .nowPlaying)], screen: { now in
         var d = Drawing()
         let words = Typeface(.helveticaBold, 19), ink: Tint = 0x141414
         d.fill(CGRect(0, 0, 240, 320), 0xFFFFFF)
+        if now.isCovers, now.message == nil {
+            // This one is held sideways for it.
+            d.turned(90, about: CGPoint(x: 120, y: 120)) { d in
+                sleeves(&d, now)
+                greyBar(&d, CGRect(0, 0, 320, 20))
+                d.text(now.title, CGRect(60, 0, 200, 20), Typeface(.helveticaBold, 14), ink, .centre)
+                playSign(&d, CGRect(274, 4, 10, 11), now)
+                battery(&d, CGRect(290, 4.5, 26, 11), now)
+                if let notice = now.notice { d.banner(notice, in: CGRect(0, 20, 320, 220), Typeface(.helveticaBold, 13.5)) }
+            }
+            return Picture(drawing: d, isMoving: isFlowing(now))
+        }
         if now.page == .playing, now.track != nil {
             d.fill(CGRect(0, 0, 240, 320), 0x000000)
             d.cover(CGRect(0, 20, 240, 240))
@@ -336,11 +393,13 @@ extension Firmware {
             let top = CGRect(0, 0, 240, 20)
             d.fill(top, .down(top, 0x5A5D60, 0x1C1E20))
             d.text(now.title, CGRect(50, 0, 140, 20), Typeface(.helveticaBold, 13), 0xF2F3F4, .centre)
-            if now.shuffle { d.fill(Sign.shuffle(CGRect(7, 5, 15, 10)), 0xD9DBDD) }
+            d.modes(now, CGRect(now.shuffle && now.repeatMode != .off ? 28 : 7, 5, 15, 10), 0xD9DBDD)
         } else {
             // Covers fill the space under a short menu.
             let isMenu = now.page == .home || now.page == .menu
-            if let message = now.message ?? (now.page == .playing ? "Nothing is playing" : nil) {
+            if now.isClock {
+                d.clock(now, in: CGRect(10, 24, 220, 286), Typeface(.helveticaBold, 22), Typeface(.helvetica, 16), ink: ink, grey: 0x5E6063)
+            } else if let message = now.message ?? (now.page == .playing ? "Nothing is playing" : nil) {
                 d.text(message, CGRect(14, 60, 212, 180), words, 0x55585B, .centre, .wrap)
             } else {
                 let row = isMenu ? 32.0 : 33.0, visible = 9, scrolls = now.rows.count > visible, end = scrolls ? 230.0 : 240
@@ -348,7 +407,7 @@ extension Firmware {
                     let r = CGRect(0, 20 + Double(line) * row, end, row)
                     if entry.isSelected { d.fill(r, .down(r, at: highlight)) }
                     let tint: Tint = entry.isSelected ? 0xFFFFFF : ink
-                    let room = entry.row.opens || entry.row.isCurrent ? 26.0 : 8, value = entry.row.value.isEmpty ? 0 : 74.0
+                    let room = entry.row.opens || entry.row.isCurrent ? 26.0 : 8, value = breadth(entry.row.value, 16)
                     d.text(entry.row.title, CGRect(8, r.minY, end - 8 - room - value, row), words, tint, .leading, entry.isSelected ? .slide : .cut)
                     if value > 0 { d.text(entry.row.value, CGRect(end - value - 8, r.minY, value, row), Typeface(.helvetica, 16), tint, .trailing) }
                     if entry.row.isCurrent { d.fill(Sign.speaker(CGRect(end - 22, r.midY - 6, 15, 12), waves: 2), tint) }
@@ -370,6 +429,7 @@ extension Firmware {
             d.text(now.title, CGRect(50, 0, 140, 20), Typeface(.helveticaBold, 14), ink, .centre)
         }
         playSign(&d, CGRect(194, 4.5, 10, 11), now)
+        if now.isHeld { d.fill(Sign.lock(CGRect(179, 4, 9, 12)), now.page == .playing && now.track != nil ? 0xE6E8EA : 0x3E4246) }
         battery(&d, CGRect(209, 4.5, 26, 11), now)
         if let place = now.racing { d.badge("\(place)", in: CGRect(0, 20, 240, 300), Typeface(.helveticaBold, 40)) }
         if let notice = now.notice { d.banner(notice, in: CGRect(0, 20, 240, 300), Typeface(.helveticaBold, 14)) }

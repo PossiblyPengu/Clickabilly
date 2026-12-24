@@ -77,12 +77,14 @@ actor SpotifyService: MusicService {
             var is_playing: Bool?
             var progress_ms: Double?
             var shuffle_state: Bool?
+            var repeat_state: String?
         }
         let data = try await send("GET", "me/player", query: ["additional_types": "track,episode"])
         guard !data.isEmpty else { return nil } // 204: nothing is active.
         let state = try JSONDecoder().decode(State.self, from: data)
         return PlaybackState(track: state.item?.track(position: 0), isPlaying: state.is_playing ?? false,
-                             shuffle: state.shuffle_state ?? false, progress: (state.progress_ms ?? 0) / 1000,
+                             shuffle: state.shuffle_state ?? false, repeatMode: RepeatMode(spotify: state.repeat_state),
+                             progress: (state.progress_ms ?? 0) / 1000,
                              deviceName: state.device?.name, volume: state.device?.volume ?? .phone)
     }
 
@@ -105,6 +107,10 @@ actor SpotifyService: MusicService {
 
     func setShuffle(_ on: Bool) async throws {
         _ = try await send("PUT", "me/player/shuffle", query: ["state": on ? "true" : "false"])
+    }
+
+    func setRepeat(_ mode: RepeatMode) async throws {
+        _ = try await send("PUT", "me/player/repeat", query: ["state": mode.spotifyValue])
     }
 
     func addToQueue(_ track: Track) async throws {
@@ -199,6 +205,24 @@ actor SpotifyService: MusicService {
 }
 
 // MARK: - Response shapes
+
+private extension RepeatMode {
+    init(spotify value: String?) {
+        switch value {
+        case "context": self = .all
+        case "track": self = .one
+        default: self = .off
+        }
+    }
+
+    var spotifyValue: String {
+        switch self {
+        case .off: "off"
+        case .all: "context"
+        case .one: "track"
+        }
+    }
+}
 
 private struct APIPage<Item: Decodable>: Decodable {
     var items: [Item?]

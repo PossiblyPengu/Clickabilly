@@ -144,7 +144,7 @@ extension Drawing {
 /// The software of SanDisk's players.
 extension Firmware {
     private static func settings(_ title: String = "Settings", _ icon: Icon = .settings) -> Entry {
-        Entry(title, .menu([Entry("Shuffle", .shuffle), Entry("Backlight", .backlight), Entry("Vibration", .clicker), Entry("Clickabilly", .app)]), icon)
+        Entry(title, .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Backlight", .backlight), Entry("Key Beep", .clicker), Entry("Clickabilly", .app)]), icon)
     }
     private static func music(_ title: String = "Music", artist: String = "Artists", genre: String? = "Genres") -> Entry {
         Entry(title, .menu([Entry("Now Playing", .nowPlaying), Entry("Shuffle All", .shuffleSongs), Entry(artist, .artists), Entry("Albums", .albums), Entry("Songs", .songs)]
@@ -186,7 +186,7 @@ extension Firmware {
                 if !dark { d.fill(CGRect(0, s.bar * 0.14, s.width, s.bar * 0.2), .white(0.12)) }
                 d.text(title, CGRect(s.type * 0.9, 0, s.width - s.type * 4, s.bar), Typeface(.helveticaBold, s.type), .white(), .leading)
                 guard now.page == .playing else { return }
-                if now.shuffle { d.fill(Sign.shuffle(CGRect(s.width - s.type * 2.1, s.bar * 0.28, s.type * 1.2, s.bar * 0.42)), .white(0.9)) }
+                d.modes(now, CGRect(s.width - s.type * (s.foot > 0 ? 2.1 : 3.7), s.bar * 0.28, s.type * 1.2, s.bar * 0.42), .white(0.9))
             }
             func foot() {
                 guard s.foot > 0 else { return s.bar > 0 ? d.sansaBattery(CGRect(s.width - s.type * 1.9, s.bar * 0.24, s.type * 1.5, s.bar * 0.5), now) : () }
@@ -244,11 +244,11 @@ extension Firmware {
                         d.fill(Sign.back(CGRect(2, r.midY - h / 2, h * 0.5, h)), pale)
                         if entry.row.opens { d.fill(Sign.play(CGRect(w - 2 - h * 0.5, r.midY - h / 2, h * 0.5, h)), pale) }
                     }
-                    let value = entry.row.value.isEmpty ? 0 : s.width * 0.36
+                    let said = s.foot > 0 ? entry.row.value : short(entry.row.value), value = said.isEmpty ? 0 : s.width * (said.count > 7 ? 0.46 : 0.36)
                     let mark = entry.row.isCurrent ? s.type : 0
                     if mark > 0 { d.fill(Sign.play(CGRect(left, r.midY - s.type * 0.32, s.type * 0.55, s.type * 0.64)), 0x2C8A1C) }
                     d.text(entry.row.title, CGRect(left + mark, r.minY, w - left * 1.9 - mark - value, s.row), type, ink, .leading, entry.isSelected ? .slide : .cut)
-                    if value > 0 { d.text(entry.row.value, CGRect(w - value - left, r.minY, value, s.row), type, ink, .trailing) }
+                    if value > 0 { d.text(said, CGRect(w - value - left, r.minY, value, s.row), type, ink, .trailing) }
                 }
                 head(now.title, isPlain)
                 foot()
@@ -411,7 +411,7 @@ extension Firmware {
                 led.picture("#... ##.. ###. #### ###. ##.. #...", 121, 36, 2)
                 led.text(row.title, in: 42, 34, 76, bold, .trailing, 2)
             } else if now.page == .playing, let track = now.track {
-                if now.shuffle { led.picture("##...##.# ..#.#..## ...#...## ..#.#..## ##...##.#", 2, 5) }
+                led.modes(now, right: 11, 5)
                 if let place = now.place, let count = now.count { led.text(String(format: "%03d/%03d", place, count), in: 24, 2, 74, bold, .centre) }
                 battery()
                 if led.text(track.artist, in: 2, 17, 124, bold, .centre, 2, slide: now.age) { picture.isMoving = true }
@@ -499,7 +499,7 @@ extension Firmware {
             lcd.fill(21, 54, 2, 5)
             lcd.fill(5, 54, Int(14 * now.battery + 0.5), 5)
             if let place = now.place, let count = now.count { lcd.text("\(place)/\(count)", in: 30, 51, 68, small, .centre) }
-            if now.shuffle { lcd.picture("##...##.# ..#.#..## ...#...## ..#.#..## ##...##.#", 114, 54) }
+            lcd.modes(now, right: 123, 54)
         } else {
             lcd.text(now.page == .playing ? "Music" : now.title, in: 2, 1, 124, words, .centre)
             lcd.fill(0, 14, 128, 1)
@@ -524,7 +524,7 @@ extension Firmware {
         return picture
     }.with {
         $0.hidesNowPlaying = true
-        $0.playingKeys = [.up: .play, .down: .shuffle]
+        $0.playingKeys = [.up: .play, .down: .repeats]
         $0.showsVolume = true
     }
 
@@ -561,7 +561,7 @@ extension Firmware {
         d.fill(CGRect(r.maxX, r.midY - h * 0.2, 1.6, h * 0.4), .white(0.95))
         d.fill(CGRect(r.minX + 1, r.minY + 1, (r.width - 2) * now.battery, h - 2), now.battery < 0.15 ? 0xE2391F : 0x43C81C)
         if now.track != nil { d.fill(now.isPlaying ? Sign.play(CGRect(r.minX - s.type * 0.95, y, h * 0.85, h)) : Sign.pause(CGRect(r.minX - s.type * 0.95, y, h * 0.75, h)), ink) }
-        if now.shuffle { d.fill(Sign.shuffle(CGRect(r.minX - s.type * 2.3, y, h * 1.6, h)), ink) }
+        d.modes(now, CGRect(r.minX - s.type * 2.3, y, h * 1.6, h), ink)
     }
 
     /// A card with a picture and the name above, and arrows to its neighbours.
@@ -698,7 +698,7 @@ extension Firmware {
             d.text(now.clock, CGRect(8, 3, 90, 18), Typeface(.helveticaBold, 13), .white())
             d.sansaBattery(CGRect(207, 7, 25, 11), now)
             if now.track != nil { d.fill(now.isPlaying ? Sign.play(CGRect(190, 7, 9, 11)) : Sign.pause(CGRect(190, 7, 8, 11)), .white()) }
-            if now.shuffle { d.fill(Sign.shuffle(CGRect(165, 7, 17, 11)), .white()) }
+            d.modes(now, CGRect(165, 7, 17, 11), .white())
         }
         let row = 33.0, bar = 60.0
         return Firmware(title: "", visible: 7, home: [music(), Entry("Video", .empty("No videos"), .videos), Entry("Photo", .empty("No photos"), .photos), Entry("Radio", .empty("No stations"), .radio),
@@ -813,7 +813,7 @@ extension Firmware {
             d.text(words, CGRect(8, 0, 170, 22), Typeface(.humanist, 14), 0x10202C)
             d.fill(CGRect(176, 2, 1, 18), .black(0.25))
             if now.shuffle { d.fill(Sign.shuffle(CGRect(212, 6, 19, 10)), 0x10202C) }
-            d.fill(Sign.loop(CGRect(184, 6, 18, 10)), .black(0.35))
+            d.fill(now.repeatMode == .one ? Sign.loopOnce(CGRect(184, 6, 21, 10)) : Sign.loop(CGRect(184, 6, 18, 10)), .black(now.repeatMode == .off ? 0.2 : 0.85))
         }
         let sky = Ink.down(all, at: [(0, 0x3E8ECB), (0.6, 0x67AEDD), (1, 0x9FCDE4)])
         if now.page == .home, now.message == nil {

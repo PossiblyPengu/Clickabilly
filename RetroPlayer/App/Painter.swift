@@ -132,9 +132,9 @@ struct Painter {
             case .text(let words, let box, let type, let tint, let side, let overflow):
                 write(words, box, type, tint, side, overflow, in: context)
             case .cover(let rect, let lean):
-                cover(track?.artworkURL.flatMap { covers[$0] }, rect, lean: lean, in: context)
-            case .image(let url, let rect):
-                cover(url.flatMap { covers[$0] }, rect, lean: 0, in: context)
+                cover(track?.artworkURL.flatMap { covers[$0] }, rect, lean: lean, name: track?.album ?? "", in: context)
+            case .image(let url, let rect, let lean, let name):
+                cover(url.flatMap { covers[$0] }, rect, lean: lean, name: name, in: context)
             case .pixels(let pixels, let rect):
                 if let image = pixels.image { context.draw(image, in: rect) }
             case .group(let inner, let clip, let alpha, let blur):
@@ -199,23 +199,23 @@ struct Painter {
         for x in [-offset, distance - offset] { context.draw(text, in: CGRect(x: x, y: y, width: size.width, height: size.height)) }
     }
 
-    private func cover(_ image: Image?, _ rect: CGRect, lean: Double, in context: GraphicsContext) {
+    private func cover(_ image: Image?, _ rect: CGRect, lean: Double, name: String, in context: GraphicsContext) {
         guard lean != 0 else {
             var context = context
             context.clip(to: Path(rect))
             if let image { return context.draw(image, in: rect) }
             var plain = Drawing()
-            plain.plainCover(rect, for: track)
+            plain.plainCover(rect, for: name)
             return draw(plain.steps, in: context)
         }
-        // Upright slices, each a little shorter than the last.
+        // Upright slices, each a little shorter than its neighbour.
         let slices = max(Int(rect.width * scale / 2), 1), width = rect.width / Double(slices)
         for index in 0..<slices {
-            let shrink = lean * (Double(index) + 0.5) / Double(slices)
+            let along = (Double(index) + 0.5) / Double(slices), shrink = lean > 0 ? lean * along : -lean * (1 - along)
             let whole = CGRect(x: rect.minX, y: rect.minY + rect.height * shrink / 2, width: rect.width, height: rect.height * (1 - shrink))
             var slice = context
             slice.clip(to: Path(CGRect(x: rect.minX + Double(index) * width, y: whole.minY, width: index == slices - 1 ? width : width * 1.5, height: whole.height)))
-            cover(image, whole, lean: 0, in: slice)
+            cover(image, whole, lean: 0, name: name, in: slice)
         }
     }
 }
@@ -236,7 +236,13 @@ extension Drawing {
 
     /// Addresses of the covers in it, apart from the current song's.
     var images: [URL] {
-        steps.compactMap { if case .image(let url, _) = $0 { url } else { nil } }
+        steps.flatMap { step -> [URL] in
+            switch step {
+            case .image(let url, _, _, _): url.map { [$0] } ?? []
+            case .group(let inner, _, _, _), .turned(let inner, _, _, _, _): Drawing(steps: inner).images
+            default: []
+            }
+        }
     }
 }
 

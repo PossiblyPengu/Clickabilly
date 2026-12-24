@@ -45,7 +45,10 @@ struct RetroPlayerApp: App {
             // Older versions only knew full screen or not.
             size: defaults.string(forKey: "size").flatMap(PlayerModel.Size.init) ?? (defaults.bool(forKey: "fullScreen") ? .full : .fitted),
             haptics: UserDefaults.standard.string(forKey: "haptics").flatMap(PlayerModel.HapticStrength.init) ?? .strong,
+            keyClicks: defaults.string(forKey: "keyClicks").flatMap(PlayerModel.KeyClicks.init) ?? .off,
             stayAwake: UserDefaults.standard.bool(forKey: "stayAwake"),
+            backlight: defaults.string(forKey: "backlight").flatMap(PlayerModel.Backlight.init) ?? .off,
+            volumeLimit: defaults.string(forKey: "volumeLimit").flatMap(PlayerModel.VolumeLimit.init) ?? .off,
             surfaceID: UserDefaults.standard.string(forKey: "surface"),
             host: .init(
                 signIn: { try await login.signIn() },
@@ -57,10 +60,13 @@ struct RetroPlayerApp: App {
                     UserDefaults.standard.set($0.rawValue, forKey: "haptics")
                     Haptics.shared.strength = $0
                 },
-                saveStayAwake: {
-                    UserDefaults.standard.set($0, forKey: "stayAwake")
-                    UIApplication.shared.isIdleTimerDisabled = $0
+                saveKeyClicks: {
+                    UserDefaults.standard.set($0.rawValue, forKey: "keyClicks")
+                    Haptics.shared.keyClicks = $0
                 },
+                saveStayAwake: { UserDefaults.standard.set($0, forKey: "stayAwake") },
+                saveBacklight: { UserDefaults.standard.set($0.rawValue, forKey: "backlight") },
+                saveVolumeLimit: { UserDefaults.standard.set($0.rawValue, forKey: "volumeLimit") },
                 saveSurface: { UserDefaults.standard.set($0, forKey: "surface") },
                 feel: { Haptics.shared.play($0) },
                 phoneVolume: { Self.isScreenshot ? 0.6 : PhoneVolume.shared.level },
@@ -78,11 +84,13 @@ struct RetroPlayerApp: App {
             DeviceView(model: model)
                 .onChange(of: model.skin.input, initial: true) { _, input in Haptics.shared.input = input }
                 .task { if Self.isScreenshot { await pose(UserDefaults.standard.string(forKey: "screenshot") ?? "") } }
+                .onChange(of: keepsAwake) { _, awake in UIApplication.shared.isIdleTimerDisabled = awake }
                 .onChange(of: model.skin.isSideways) { _, sideways in AppDelegate.turn(sideways: sideways) }
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
-                    UIApplication.shared.isIdleTimerDisabled = model.staysAwake
+                    UIApplication.shared.isIdleTimerDisabled = keepsAwake
                     Haptics.shared.strength = model.haptics
+                    Haptics.shared.keyClicks = model.keyClicks
                     Haptics.shared.start()
                     PhoneVolume.shared.start { model.phoneVolumeChanged(to: $0) }
                     AppDelegate.turn(sideways: model.skin.isSideways)
@@ -95,12 +103,27 @@ struct RetroPlayerApp: App {
         }
     }
 
+    /// The sleep timer can only pause the music while the app runs, so the phone stays awake until then.
+    private var keepsAwake: Bool { model.staysAwake || model.sleepTimer != .off }
+
+    /// Presses through menus, choosing any of these at each step.
+    private func walk(_ titles: Set<String>) async {
+        while let row = model.screen.rows.firstIndex(where: { titles.contains($0.title) }) {
+            model.select(row: row)
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+    }
+
     /// Brings up what a photograph should show.
     private func pose(_ shot: String) async {
         switch shot {
         case "home": return
         case "drawer": model.showsDrawer = true
-        case "menu":
+        case "covers":
+            await walk(["Music", "Cover Flow"])
+            model.scroll(3)
+        case "clock": await walk(["Extras", "Clock", "Clocks", "Date & Time"])
+        case "menu", "settings":
             guard let row = model.screen.rows.firstIndex(where: { $0.title == "Settings" }) else { return }
             model.select(row: row)
         case "list", "fast":
@@ -119,6 +142,14 @@ struct RetroPlayerApp: App {
             try? await Task.sleep(for: .milliseconds(300))
             model.showNowPlaying()
             model.seek(to: 64)
+            if shot == "hold" { model.setHold(true) }
+            if shot == "dim" {
+                model.setBacklight(.fifteen)
+                while !Task.isCancelled {
+                    model.updateBacklight(now: Date().addingTimeInterval(60))
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+            }
             if shot == "scrub" { model.select() }
             // Keep nudging, because the volume bar hides itself.
             while shot == "volume" || shot == "scrub", !Task.isCancelled {

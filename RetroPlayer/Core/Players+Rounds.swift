@@ -167,7 +167,7 @@ extension Blueprint {
         d.art.text("MENU", CGRect(41.1, 2.1, 6, 2.5), Typeface(.neueMedium, 1.75), ink)
         d.art.text("REPEAT/SOUND", CGRect(29, 15, 13.6, 2.4), Typeface(.neueMedium, 1.5), ink, .trailing)
         // Two small keys on the window's edges, and one with a folder on it.
-        for (y, key, label) in [(3.2, Device.Key.info, "Display, or hold for the menu"), (16.4, .shuffle, "Repeat: shuffle")] {
+        for (y, key, label) in [(3.2, Device.Key.info, "Display, or hold for the menu"), (16.4, .repeats, "Repeat")] {
             let form = Form.round(CGRect(at: 47.9, y, 2.9, 2.4), 1.1)
             d.raised(form, 0x6C7076, height: 0.4, shine: 0.5)
             d.key(form, key, label, reach: 1.8)

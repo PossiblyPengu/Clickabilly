@@ -17,6 +17,21 @@ extension Blueprint {
         d.key(.circle(x, y, inner), .select, "Select")
     }
 
+    /// Hold, at the left of the top edge.
+    private static func hold(_ d: inout Device, _ width: Double) {
+        d.holdSwitch(CGRect(width * 0.13, -0.8, width * 0.155, 1.6), 0xC9CCD0, dx: 1.6)
+    }
+
+    /// Keys on the edges of the iPod touch: Sleep on top and the volume at the left.
+    private static func sides(_ d: inout Device, sleep: CGRect, louder: CGRect? = nil, quieter: CGRect? = nil, _ tint: Tint) {
+        guard !d.fills else { return }
+        let keys: [(CGRect?, Device.Key, String)] = [(sleep, .power, "Sleep"), (louder, .louder, "Volume up"), (quieter, .quieter, "Volume down")]
+        for case (let frame?, let key, let label) in keys {
+            d.edgeKey(frame, tint)
+            d.key(.rect(frame.insetBy(dx: -0.6, dy: -0.6)), key, label, reach: 1.6, repeats: key != .power, sinks: false)
+        }
+    }
+
     // MARK: Full size
 
     static let pearl = Blueprint(width: 61.8, height: 103.5, depth: 11, fills: true, firmware: .podColour) { skin, d in
@@ -24,6 +39,7 @@ extension Blueprint {
         d.body(.round(CGRect(0, 0, w, 103.5), 6.2), tint, .gloss, roll: 1.1, rim: 0xC8CCD0, rimWidth: 0.55)
         d.display(CGRect(5.6, 5.7 + up, 50.6, 38), pixels: (320, 240), bezel: CGRect(4.6, 4.7 + up, 52.6, 40), corner: 1.6, colour: isDark ? 0x050506 : 0xB9BDC1)
         clickWheel(&d, skin, w / 2, 72.4 + low, 18.7, 6.9, middle: isDark ? 0x111214 : tint, dish: false)
+        hold(&d, w)
         if isDark { d.shine(d.outline, 0.13, at: 0.5) } else { d.shine(d.outline, 0.16, at: 0.5) }
     }
 
@@ -32,6 +48,7 @@ extension Blueprint {
         d.body(.round(CGRect(0, 0, w, 103.5), 6.2), tint, .metal, roll: 1.2, rim: 0xC8CCD0, rimWidth: 0.5)
         d.display(CGRect(5.6, 5.7 + up, 50.6, 38), pixels: (320, 240), bezel: CGRect(4.6, 4.7 + up, 52.6, 40), corner: 1.6)
         clickWheel(&d, skin, w / 2, 72.8 + low, 18.9, 6.9, middle: tint.brightness < 0.4 ? tint : 0xDDE0E3)
+        hold(&d, w)
     }
 
     static let encore = Blueprint(width: 61, height: 103.5, depth: 14.5, fills: true, firmware: .podPhotoGrey, isLCD: true) { skin, d in
@@ -40,6 +57,7 @@ extension Blueprint {
         d.display(CGRect(10.6, 7.5 + up, 39.8, 31.9), pixels: (160, 128), bezel: CGRect(9.6, 6.5 + up, 41.8, 33.9), corner: 1.4, colour: 0x0A0A0B)
         d.lcdBack(0xAEBFDA)
         clickWheel(&d, skin, w / 2, 70.8 + low, 21, 6.8, middle: Tint(skin.body), dish: false)
+        hold(&d, w)
         d.shine(d.outline, 0.1, at: 0.4)
     }
 
@@ -48,6 +66,7 @@ extension Blueprint {
         d.body(.round(CGRect(0, 0, w, 104), 6.8), tint, .gloss, roll: 2.4, rim: 0xC8CCD0, rimWidth: 0.45)
         d.display(CGRect(11, 7.6 + up, 39, 31.2), pixels: (160, 128), bezel: CGRect(9.8, 6.4 + up, 41.4, 33.6), corner: 1.6, colour: 0x101114)
         d.lcdBack(0xAABAD2)
+        hold(&d, w)
         // Four touch keys that light up red, moulded into the front.
         let keyY = 50.0 + up * 0.4 + low * 0.6
         let keys: [(Double, Device.Key, String)] = [(10.8, .previous, "Previous"), (24.3, .menu, "Menu"), (37.5, .play, "Play or pause"), (50.9, .next, "Next")]
@@ -88,6 +107,7 @@ extension Blueprint {
         d.display(CGRect(8.9, 6.6, 33, 26.3), pixels: (138, 110), bezel: CGRect(8, 5.7, 34.8, 28.1), corner: 1.3, colour: 0x8E97A6)
         d.lcdBack(0xC3CEE4)
         clickWheel(&d, skin, w / 2, 62.6, 19.2, 6.35, middle: Tint(skin.control).darker(0.02), dish: false)
+        hold(&d, w)
         d.shine(.round(CGRect(8, 5.7, 34.8, 28.1), 1.3), 0.12)
     }
 
@@ -96,6 +116,7 @@ extension Blueprint {
         d.body(.round(CGRect(0, 0, w, 88.9), 3.7), tint, .gloss, roll: 0.9, rim: 0xC8CCD0, rimWidth: 0.4)
         d.display(CGRect(5.1, 5 + up, 30.4, 22.8), pixels: (176, 132), bezel: CGRect(4.5, 4.4 + up, 31.6, 24), corner: 0.8, colour: isDark ? 0x050506 : 0xC3C7CB)
         clickWheel(&d, skin, w / 2, 62.2 + low, 14.8, 6.3, middle: isDark ? 0x151618 : tint, dish: false)
+        hold(&d, w)
         d.shine(d.outline, isDark ? 0.12 : 0.18, at: 0.45)
     }
 
@@ -104,6 +125,8 @@ extension Blueprint {
         d.body(.round(CGRect(0, 0, w, 69.8), 6.2), tint, .metal, roll: 1, rim: 0xC8CCD0, rimWidth: 0.45)
         d.display(CGRect(6, 5.1, 40.4, 30.3), pixels: (320, 240), bezel: CGRect(4.4, 4.2, 43.6, 32.1), corner: 1.3)
         clickWheel(&d, skin, w / 2, 52.1, 13.3, 6.5, middle: tint)
+        // Along the bottom on this one, beside the dock connector.
+        d.holdSwitch(CGRect(w * 0.12, 69, 6.8, 1.6), 0xC9CCD0, dx: 1.4)
     }
 
     static let ribbon = Blueprint(width: 38.7, height: 90.7, depth: 6.2, fills: true, firmware: .podTall, shake: .another) { skin, d in
@@ -120,6 +143,7 @@ extension Blueprint {
         let window = CGRect(2.5, 3.2 + up, 33.7, 42.6)
         d.display(CGRect(4.25, 4.5 + up, 30.2, 40.2), pixels: (240, 320), bezel: window, corner: 1.2, sunk: false)
         clickWheel(&d, skin, w / 2, 67.1 + low, 14.4, 6.6, middle: tint)
+        d.holdSwitch(CGRect(w * 0.1, -0.7, w * 0.13, 1.4), tint, dx: 1.3)
         d.shine(.round(window, 1.2), 0.13)
     }
 
@@ -138,7 +162,7 @@ extension Blueprint {
         let w = 61.8, h = 110 + d.extra
         if !d.fills {
             // A steel back that wraps round a black front.
-            d.edgeKey(CGRect(7, -0.5, 8, 1.2), 0x1A1B1D)
+            sides(&d, sleep: CGRect(7, -0.5, 8, 1.2), 0x1A1B1D)
             d.body(.round(CGRect(0, 0, w, h), 9), 0x3A3C3F, .gloss, roll: 0.8, rim: 0xB9BDC1, rimWidth: 0.7)
             d.art.fill(.round(CGRect(1.9, 1.9, w - 3.8, h - 3.8), 7.2), 0x08090A)
         } else { d.body(.rect(.zero), 0x08090A, .gloss) }
@@ -148,9 +172,7 @@ extension Blueprint {
 
     static let summit = Blueprint(width: 58.9, height: 111, depth: 7.2, input: .touch, fills: true, firmware: .touchFourth) { skin, d in
         let w = 58.9, h = 111 + d.extra, tint = Tint(skin.body), isDark = tint.brightness < 0.4
-        d.edgeKey(CGRect(w - 15, -0.5, 8.5, 1.2), 0x9DA1A6)
-        d.edgeKey(CGRect(-0.5, 17, 1.2, 9), 0x9DA1A6)
-        d.edgeKey(CGRect(-0.5, 28, 1.2, 9), 0x9DA1A6)
+        sides(&d, sleep: CGRect(w - 15, -0.5, 8.5, 1.2), louder: CGRect(-0.5, 17, 1.2, 9), quieter: CGRect(-0.5, 28, 1.2, 9), 0x9DA1A6)
         d.body(.round(CGRect(0, 0, w, h), 8.8), isDark ? 0x0B0C0D : tint, .gloss, roll: 0.5, rim: 0xC4C8CC, rimWidth: 0.5)
         d.display(CGRect(4.75, (h - 74.1) / 2, 49.4, 74.1), pixels: (320, 480), bezel: CGRect(4.5, (h - 74.6) / 2, 49.9, 74.6), corner: 0.2, sunk: false)
         lens(&d, w / 2, 8.9 + d.extra * 0.25, 1.1)
@@ -160,9 +182,7 @@ extension Blueprint {
 
     static let reef = Blueprint(width: 58.6, height: 123.4, depth: 6.1, input: .touch, fills: true, firmware: .touchFifth) { skin, d in
         let w = 58.6, h = 123.4 + d.extra, isDark = Tint(skin.body).brightness < 0.4, edge = Tint(skin.edge ?? skin.body)
-        d.edgeKey(CGRect(w - 16, -0.5, 9, 1.2), edge)
-        d.edgeKey(CGRect(-0.5, 18, 1.2, 6), edge)
-        d.edgeKey(CGRect(-0.5, 26, 1.2, 6), edge)
+        sides(&d, sleep: CGRect(w - 16, -0.5, 9, 1.2), louder: CGRect(-0.5, 18, 1.2, 6), quieter: CGRect(-0.5, 26, 1.2, 6), edge)
         // Coloured aluminium shows as a rim round the glass, with a polished edge.
         d.body(.round(CGRect(0, 0, w, h), 7.6), edge, .metal, roll: 0.5)
         if !d.fills { d.art.stroke(.round(CGRect(0.55, 0.55, w - 1.1, h - 1.1), 7.1), .slant(d.outline.bounds, .white(0.9), edge.lighter(0.3), .white(0.6)), 0.3) }

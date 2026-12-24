@@ -34,7 +34,32 @@ struct Drawer: View {
                             model.shuffleSongs()
                             dismiss()
                         }
+                        Toggle("Shuffle", isOn: Binding { model.shuffle } set: { _ in model.toggleShuffle() })
+                        Picker("Repeat", selection: Binding { model.repeatMode } set: { model.setRepeat($0) }) {
+                            ForEach(RepeatMode.allCases, id: \.self) { Text($0.rawValue) }
+                        }
                     } header: { Text("Music") } footer: { Text("This player never had menus, so music is put on it from here.") }
+                }
+                Section {
+                    Toggle("Hold", isOn: Binding { model.isHeld } set: { model.setHold($0) })
+                    Picker("Sleep Timer", selection: Binding { model.sleepTimer } set: { model.setSleepTimer($0) }) {
+                        ForEach(PlayerModel.SleepTimer.allCases, id: \.self) { Text($0.rawValue) }
+                    }
+                    Picker("Key Clicks", selection: Binding { model.keyClicks } set: { model.setKeyClicks($0) }) {
+                        ForEach(PlayerModel.KeyClicks.allCases, id: \.self) { Text($0.rawValue) }
+                    }
+                    Picker("Backlight", selection: Binding { model.backlight } set: { model.setBacklight($0) }) {
+                        ForEach(PlayerModel.Backlight.allCases, id: \.self) { Text($0 == .off ? "Always On" : $0.rawValue) }
+                    }
+                    Picker("Volume Limit", selection: Binding { model.volumeLimit } set: { model.setVolumeLimit($0) }) {
+                        ForEach(PlayerModel.VolumeLimit.allCases, id: \.self) { Text($0.rawValue) }
+                    }
+                } header: { Text("Controls") } footer: {
+                    if let minutes = model.sleepTimerMinutes() {
+                        Text("The music pauses in \(minutes) \(minutes == 1 ? "minute" : "minutes"). Leave this app open until then: the phone stays awake.")
+                    } else {
+                        Text("Hold locks the keys and the screen of the player, just as its own Hold switch does.")
+                    }
                 }
                 Section("Table") {
                     NavigationLink { SurfaceList(model: model) } label: { LabeledContent("Surface", value: model.surface?.name ?? "Automatic") }
@@ -64,7 +89,7 @@ struct Drawer: View {
                         }
                     }
                 }
-                Section { NavigationLink("How It Works") { Help(blueprint: model.skin.blueprint) } }
+                Section { NavigationLink("How It Works") { Help(skin: model.skin) } }
             }
             .navigationTitle("Clickabilly")
             .navigationBarTitleDisplayMode(.inline)
@@ -228,7 +253,8 @@ private struct Library: View {
 }
 
 private struct Help: View {
-    let blueprint: Blueprint
+    let skin: Skin
+    private var blueprint: Blueprint { skin.blueprint }
     private var input: Device.Input { blueprint.input }
 
     var body: some View {
@@ -246,6 +272,9 @@ private struct Help: View {
                 case .touch:
                     item("Touch the screen", "Everything on it works as it did, and the button below it goes home.")
                 }
+            }
+            Section("Hold") {
+                item("Hold switch", hold)
             }
             Section("Shortcuts") {
                 if blueprint.hasMenus {
@@ -267,6 +296,16 @@ private struct Help: View {
             }
         }
         .navigationTitle("How It Works")
+    }
+
+    /// Where the switch is, if this player has one that can be seen.
+    private var hold: String {
+        for part in blueprint.device(skin).parts {
+            guard case .slide(let slider) = part.action else { continue }
+            if slider.orbit != nil { return "Turn the ring round the keys to the padlock to lock everything, and back again to unlock it." }
+            return slider.tap == .power ? "Slide the switch on the edge one way to lock everything, and the other way to turn the display off." : "Slide the switch on the edge to lock everything. Colour shows beside it while it is on."
+        }
+        return "Lock everything with Hold in these settings. The real one kept its switch out of sight, or had none."
     }
 
     private func item(_ title: String, _ detail: String) -> some View {

@@ -43,7 +43,7 @@ extension Firmware {
         for (cell, letter) in words.folding(options: .diacriticInsensitive, locale: nil).prefix(12).enumerated() { dots.text(String(letter), cell * 6, 1, .dots) }
         d.lcd(dots, CGRect(10, 103, 270, 33.75))
         small("SHUFFLE", 10, 150, 60, on: now.shuffle)
-        small("REPEAT ALL", 74, 150, 76)
+        small(now.repeatMode == .one ? "REPEAT 1" : "REPEAT ALL", 74, 150, 76, on: now.repeatMode != .off)
         small("ESP", 156, 150, 34)
         small("RESUME", 188, 150, 56, on: false)
         small("DBB", 248, 150, 34, on: false)
@@ -59,7 +59,7 @@ extension Firmware {
     /// One line of white dots under black glass.
     static let bean = Firmware(title: "", visible: 1, home: [
         Entry("Artist", .artists), Entry("Album", .albums), Entry("Track", .songs), Entry("Playlist", .playlists), Entry("Shuffle All", .shuffleSongs),
-        Entry("Setting", .menu([Entry("Shuffle", .shuffle), Entry("Beep", .clicker), Entry("Brightness", .backlight), Entry("Clickabilly", .app)])),
+        Entry("Setting", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Beep", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)])),
     ], screen: { now in
         var picture = Picture(), oled = Pixels(118, 20, [0xE9F4FF])
         let y = 4
@@ -134,7 +134,7 @@ extension Firmware {
     /// Blue letters in the upper half of black glass.
     static let mobiblu = Firmware(title: "", visible: 5, home: [
         Entry("Navigation", .playlists), Entry("Artist", .artists), Entry("Album", .albums), Entry("Song", .songs), Entry("Shuffle", .shuffleSongs),
-        Entry("Setting", .menu([Entry("Repeat/Shuffle", .shuffle), Entry("Beep", .clicker), Entry("Light", .backlight), Entry("Clickabilly", .app)])),
+        Entry("Setting", .menu([Entry("Repeat", .repeats), Entry("Shuffle", .shuffle), Entry("Beep", .clicker), Entry("Light", .backlight), Entry("Clickabilly", .app)])),
     ], screen: { now in
         var picture = Picture(), oled = Pixels(88, 66, [0x48A9F5, 0x05070C])
         /// Dark letters on a lit label.
@@ -157,7 +157,7 @@ extension Firmware {
             oled.picture("...#. ..##. ####. ####. ####. ..##. ...#.", 1, 2)
             oled.text("\(Int((now.volume ?? now.level) * 32 + 0.5))", in: 7, 1, 12, .plain10)
             oled.picture(now.isPlaying ? "#.... ##... ###.. ####. ###.. ##... #...." : "##.## ##.## ##.## ##.## ##.## ##.## ##.##", 23, 2)
-            _ = badge(now.shuffle ? "SHF" : "R-A", 32, 0)
+            _ = badge(now.shuffle ? "SHF" : now.repeatMode == .one ? "R-1" : now.repeatMode == .all ? "R-A" : "NOR", 32, 0)
             battery(70, 1)
             if let volume = now.volume {
                 oled.text("VOLUME", in: 0, 16, 88, .bold10, .centre)
@@ -202,7 +202,7 @@ extension Firmware {
         d.fill(CGRect(2, 91, 274, 1.6), ink.faded(0.75))
         let isPlayer = now.info % 2 == 0
         // The way it plays, in four little labels.
-        for (words, x, on) in [("RANDOM", 74.0, now.shuffle), ("REPEAT", 114, true), ("INTRO", 153, false), ("MP3", 188, true)] where isPlayer {
+        for (words, x, on) in [("RANDOM", 74.0, now.shuffle), (now.repeatMode == .one ? "RPT 1" : "REPEAT", 114, now.repeatMode != .off), ("INTRO", 153, false), ("MP3", 188, true)] where isPlayer {
             let r = CGRect(x, 22, 36, 11)
             if on { d.fill(.round(r, 2), ink) }
             d.text(words, r, Typeface(.neueBold, 7.4), on ? 0xA9B7A6 : ink.faded(0.08), .centre)

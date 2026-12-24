@@ -35,16 +35,21 @@ you would then have to sign in to Spotify each time the app starts.
 ## Controls
 
 Every player is a copy of a real one, which the player list names: its size and shape, its keys, and the menus and
-screens of its own software. So they work the way the real ones did, and differ from each other. `docs/players.md`
-says where the measurements came from. The names belong to their owners, who have nothing to do with this app, and the
+screens of its own software. So they work the way the real ones did, and differ from each other. `Docs/Players.md`
+says where the measurements came from, and `Docs/PlayerReferences` holds the research behind them. The names belong to their owners, who have nothing to do with this app, and the
 players carry no logos.
 
-**Tap the table** next to the player to change players, colours, size and surface, for the strength of the haptics, to
-keep the phone awake, and for sign-in. In full screen there is no table, so look for **Clickabilly** in the player's own
+**Tap the table** next to the player to change players, colours, size and surface, for the haptics and key clicks, the
+backlight, the volume limit and the sleep timer, to keep the phone awake, and for sign-in. In full screen there is no table, so look for **Clickabilly** in the player's own
 menu.
 
 - **Fitted** makes the player as big as fits, **Actual Size** as big as the real one, and **Full Screen** stretches it over
   the whole phone, for the shapes that allow it. Wide players turn the app to landscape.
+- **Hold** locks everything on the player. Slide the switch on its edge, where the real one had it: colour shows while it
+  is on. The iriver T10 turns the ring round its keys instead. The table has the switch too.
+- Shuffle, Repeat, the backlight and the key clicks are in each player's own settings, by the name it used. The iPods add
+  a clock, a sleep timer and a volume limit, and those that had it, Cover Flow.
+- The sleep timer pauses the music only while the app is open, so it keeps the phone awake until then.
 - In Now Playing, a wheel, pad, or up and down change the volume. Press the middle to move through the song instead.
 - Players that never had menus (the shuffle, Shaker, PMP300, BeoSound 2, eXpanium, Rolly and wrist player) get their
   music from the table: **Choose Music**.
@@ -72,7 +77,7 @@ Keys for something Spotify can't do, such as recording or bass boost, shuffle or
   `swift run Preview <folder> pearl:home sorbet/green:playing`.
 - `scripts/screenshots.sh` photographs players in the Simulator. The **Screenshots** workflow runs it, for every player or
   only the ones you name.
-- New player: measure a real one, add it to `docs/players.md`, draw it in `Players+*.swift`, give it a firmware, then list
+- New player: measure a real one, add it to `Docs/Players.md`, draw it in `Players+*.swift`, give it a firmware, then list
   it in `Blueprint.all` and `Skin.all`. The tests press its keys and draw all of its screens.
 - New colour: add a `Paint` to a skin. Only add colours the real player was sold in.
 - New streaming service: implement `MusicService`.

@@ -10,6 +10,8 @@ struct GlassView: View {
     @State private var start = Date()
     @State private var since = Self.now
     @State private var isMoving = false
+    /// Where Cover Flow was when it was last nudged, so it can glide from there.
+    @State private var glide = (from: 0.0, start: Date.distantPast)
 
     /// Screenshots skip the first rest, to catch names sliding.
     private static var now: Date { Date().addingTimeInterval(RetroPlayerApp.isScreenshot ? -Slide.rest : 0) }
@@ -17,7 +19,7 @@ struct GlassView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            TimelineView(.periodic(from: start, by: isMoving ? 1 / 30 : 1)) { timeline in
+            TimelineView(.periodic(from: start, by: isMoving ? (model.screen.kind == .covers ? 1 / 60 : 1 / 30) : 1)) { timeline in
                 let show = showing(at: timeline.date), picture = firmware.screen(show)
                 let covers = Artwork.shared.images(for: ([show.track?.artworkURL] + picture.drawing.images).compactMap { $0 })
                 Canvas { context, _ in
@@ -29,6 +31,10 @@ struct GlassView: View {
                 .accessibilityHidden(model.skin.input == .touch && show.page != .playing)
             }
             if model.skin.input == .touch { touches }
+            // With the backlight out, a plain LCD can still be read and a colour one hardly.
+            Color.black.opacity(model.isDimmed ? (model.skin.blueprint.isLCD ? 0.3 : 0.66) : 0)
+                .animation(.easeInOut(duration: 0.35), value: model.isDimmed)
+                .allowsHitTesting(false)
             if model.isAsleep {
                 Color.black.opacity(0.94)
                     .onTapGesture { model.press(.power) }
@@ -36,13 +42,29 @@ struct GlassView: View {
             }
         }
         .onChange(of: "\(model.screen.id) \(model.screen.selection) \(model.playback?.track?.uri ?? "")") { since = Self.now }
+        .onChange(of: Place(screen: model.screen.id, row: model.screen.selection)) { old, new in
+            glide = (old.screen == new.screen ? flow(to: old.row, at: Date()) : Double(new.row), Date())
+        }
+    }
+
+    private struct Place: Equatable {
+        var screen: UUID
+        var row: Int
+    }
+
+    private func flow(to row: Int, at date: Date) -> Double {
+        let left = 1 - min(max(date.timeIntervalSince(glide.start) / 0.38, 0), 1)
+        return reduceMotion ? Double(row) : Double(row) + (glide.from - Double(row)) * left * left * left
     }
 
     private func showing(at date: Date) -> Showing {
         var show = model.showing(at: date)
         show.age = reduceMotion ? 0 : max(date.timeIntervalSince(since), 0)
         show.clock = date.formatted(.dateTime.hour(.conversationalDefaultDigits(amPM: .omitted)).minute())
+        show.hour = Calendar.current.component(.hour, from: date)
+        show.minute = Calendar.current.component(.minute, from: date)
         show.second = Calendar.current.component(.second, from: date)
+        if show.isCovers { show.flow = flow(to: show.selection, at: date) }
         show.weekday = String(Calendar(identifier: .gregorian).shortWeekdaySymbols[Calendar.current.component(.weekday, from: date) - 1].prefix(2)).uppercased()
         show.date = "\(Calendar.current.component(.month, from: date))-\(Calendar.current.component(.day, from: date))"
         let phone = UIDevice.current
@@ -204,7 +226,7 @@ private struct TargetView: View {
         case .key(let key): model.press(key)
         case .row(let index): model.select(row: index)
         case .tab(let index): model.openTab(index)
-        case .nowPlaying: model.showNowPlaying()
+        case .nowPlaying: model.tapNowPlaying()
         case .scrub, .volume: break
         }
     }

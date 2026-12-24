@@ -94,7 +94,7 @@ extension Firmware {
         Entry("Music", .menu([Entry("Playlists", .playlists, .folder), Entry("Artists", .artists, .folder), Entry("Albums", .albums, .folder), Entry("Songs", .songs, .folder), Entry("Shuffle All", .shuffleSongs, .music)]), .music),
         Entry("Video", .empty("No video files"), .videos), Entry("Picture", .empty("No pictures"), .photos), Entry("Text", .empty("No text files"), .notes),
         Entry("FM Radio", .empty("No stations"), .radio), Entry("Record", .empty("No recordings"), .voice), Entry("Utilities", .menu([Entry("Clickabilly", .app, .app)]), .calculator),
-        Entry("Settings", .menu([Entry("Shuffle", .shuffle, .shuffle), Entry("Touch Feel", .clicker, .settings), Entry("Backlight", .backlight, .power), Entry("Clickabilly", .app, .app)]), .settings),
+        Entry("Settings", .menu([Entry("Shuffle", .shuffle, .shuffle), Entry("Repeat", .repeats, .shuffle), Entry("Beep", .clicker, .settings), Entry("Backlight", .backlight, .power), Entry("Clickabilly", .app, .app)]), .settings),
     ], screen: { now in
         var d = Drawing(), picture = Picture()
         let all = CGRect(0, 0, 320, 240)
@@ -155,12 +155,13 @@ extension Firmware {
                 d.stroke(.rect(r), 0x8C8F93, 0.9)
                 d.stroke(.rect(r.insetBy(dx: 1, dy: 1)), .white(0.6), 0.6)
                 switch slot {
-                case 0: d.fill(Sign.loop(CGRect(at: x + 20, 117.5, 13, 8)), pencil.faded(0.45))
+                case 0: d.fill(Sign.loop(CGRect(at: x + 20, 117.5, 13, 8)), pencil.faded(now.repeatMode == .off ? 0.4 : 1))
                 case 1: d.fill(Sign.shuffle(CGRect(at: x + 20, 117.5, 16, 8)), pencil.faded(now.shuffle ? 1 : 0.4))
-                default: d.text("All", r, Typeface(.neueBold, 10), pencil, .centre)
+                default: d.text(now.repeatMode == .one ? "1" : "All", r, Typeface(.neueBold, 10), pencil, .centre)
                 }
             }
             picture.targets.append(.init(area: CGRect(168, 101, 44, 34), action: .key(.shuffle), label: "Shuffle"))
+            picture.targets.append(.init(area: CGRect(124, 101, 44, 34), action: .key(.repeats), label: "Repeat"))
             // Whether it plays, with its meters at both sides.
             if now.isPlaying {
                 d.stroke(Sign.play(CGRect(at: 162, 146, 12, 14))[0], pencil, 1)

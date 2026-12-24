@@ -26,7 +26,7 @@ struct DeviceView: View {
                 .accessibilityAddTraits(.isButton)
                 .ignoresSafeArea()
         }
-        .background { if model.screen.kind == .nowPlaying || skin.firmware.showsVolume { HiddenVolumeSlider().frame(width: 1, height: 1) } }
+        .background { HiddenVolumeSlider().frame(width: 1, height: 1) }
         .animation(.easeInOut(duration: 0.25), value: skin.key)
         .animation(.easeInOut(duration: 0.25), value: fills)
         .animation(.easeInOut(duration: 0.25), value: model.size)

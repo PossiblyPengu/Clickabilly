@@ -105,7 +105,7 @@ extension Firmware {
         Entry("Address", .empty("No addresses")), Entry("Calc", .empty("0")), Entry("Card Info", .empty("No card in the slot")),
         Entry("Date Book", .empty("No events today")), Entry("Expense", .empty("No expenses")), Entry("HotSync", .empty("Put the handheld in its cradle")),
         Entry("Memo Pad", .empty("No memos")), Entry("Music", .menu([Entry("Songs", .songs), Entry("Playlists", .playlists), Entry("Artists", .artists), Entry("Albums", .albums), Entry("Random Play", .shuffleSongs)])), Entry("Note Pad", .empty("No notes")),
-        Entry("Photos", .empty("No photos")), Entry("Prefs", .menu([Entry("Random Play", .shuffle), Entry("System Sound", .clicker), Entry("Brightness", .backlight), Entry("Clickabilly", .app)])), Entry("To Do List", .empty("Nothing to do")),
+        Entry("Photos", .empty("No photos")), Entry("Prefs", .menu([Entry("Random Play", .shuffle), Entry("Repeat", .repeats), Entry("System Sound", .clicker), Entry("Auto-off", .backlight), Entry("Clickabilly", .app)])), Entry("To Do List", .empty("Nothing to do")),
     ], screen: { now in
         // Everything is laid out on 160 by 160 and drawn at twice that.
         var inner = Drawing(), picture = Picture()
@@ -164,9 +164,11 @@ extension Firmware {
             inner.fill(CGRect(2, 92.8, 107.4, 1.4), 0x04051F)
             inner.fill(.circle(along, 93.5, now.isScrubbing ? 5.8 : 4.7), .radial(Ink.even([0xA9C6FF, 0x4E86FF, 0x2B5BE0]), CGPoint(x: along - 1, y: 92), 6))
             target(CGRect(0, 84, 114, 19), .scrub, "Position", inset: 6)
-            round(&inner, 126, 93.5, 9.2, violet)
+            round(&inner, 126, 93.5, 9.2, now.repeatMode == .off ? violet : 0x7CC4FF)
             inner.stroke(.path([.move(CGPoint(x: 129, y: 90.4)), .curve(CGPoint(x: 121, y: 86.4), CGPoint(x: 118.6, y: 98.4), CGPoint(x: 126, y: 98.2)), .curve(CGPoint(x: 128, y: 98.2), CGPoint(x: 129.6, y: 97), CGPoint(x: 130, y: 95))]), ring, 1.5)
             inner.fill(.polygon([(127.4, 86.8), (131.6, 89.6), (127.6, 92.4)]), ring)
+            if now.repeatMode == .one { palm(&inner, "1", CGRect(at: 124.6, 93.6, 6, 8), 7, ring, .centre, bold: true) }
+            target(CGRect(at: 126, 93.5, 21, 20), .key(.repeats), "Repeat")
             round(&inner, 147, 93.5, 9.2, now.shuffle ? 0x7CC4FF : violet)
             for (dx, top, tall) in [(-3.4, -1.2, 5.0), (-0.7, -4, 5), (2, -1.8, 5.8)] { inner.fill(CGRect(147 + dx, 93.5 + top, 1.5, tall), ring) }
             target(CGRect(at: 147, 93.5, 21, 20), .key(.shuffle), "Random play")

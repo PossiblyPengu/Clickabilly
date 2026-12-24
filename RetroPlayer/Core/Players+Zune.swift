@@ -4,7 +4,7 @@ extension Blueprint {
     static let campfire = Blueprint(width: 61.3, height: 112.2, depth: 14.7, input: .keys, fills: true, firmware: .zunePad) { skin, d in
         let w = 61.3, up = d.extra * 0.34, low = d.extra * 0.66, tint = Tint(skin.body), isPale = tint.brightness > 0.6, x = w / 2
         // Hold and the headphones on top.
-        d.edgeKey(CGRect(30, -0.5, 9, 1.2), 0x2A2B2E)
+        d.holdSwitch(CGRect(30, -0.6, 9, 1.4), 0x2A2B2E, dx: 1.6, mark: 0xD8322A)
         // Two layers were moulded into one case: brown over see-through green, and the rest over their own colour.
         let isBrown = skin.body == 0x5A4032
         d.body(.round(CGRect(0, 0, w, 112.2), 4.6), tint, .matte, roll: 1.8, rim: isBrown ? 0x76803E : tint.lighter(isPale ? 0.4 : 0.22), rimWidth: 0.9)
@@ -35,7 +35,7 @@ extension Blueprint {
 
     static let duet = Blueprint(width: 41.4, height: 91.5, depth: 8.5, input: .pad, fills: true, firmware: .zunePad) { skin, d in
         let w = 41.4, up = d.extra * 0.34, low = d.extra * 0.66, tint = Tint(skin.body), isPale = tint.brightness > 0.6, x = w / 2
-        d.edgeKey(CGRect(24, -0.5, 7, 1.2), 0x2A2B2E)
+        d.holdSwitch(CGRect(24, -0.6, 7, 1.4), 0x2A2B2E, dx: 1.5, mark: 0xD8322A)
         d.body(.round(CGRect(0, 0, w, 91.5), 3.2), tint, .matte, roll: 1.4)
         // Black glass over the top half, flush with the case.
         let glass = Form.box(CGRect(d.fills ? 0 : 0.7, d.fills ? 0 : 0.7, d.fills ? w : w - 1.4, 47.2 + up), d.fills ? 0 : 2.6, d.fills ? 0 : 2.6, 0, 0)

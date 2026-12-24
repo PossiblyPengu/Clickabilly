@@ -103,6 +103,22 @@ enum Form: Equatable, Sendable {
 
     /// Several outlines as one. Where they overlap, they cut holes in each other.
     static func joined(_ forms: Form...) -> Form { .path(forms.flatMap(\.segments)) }
+    /// From the letters M, L, C and Z, each followed by its points, for shapes traced from a drawing.
+    static func traced(_ words: String) -> Form {
+        var segments: [Segment] = [], letter: Substring = "", numbers: [Double] = []
+        func point(_ index: Int) -> CGPoint { CGPoint(x: numbers[index * 2], y: numbers[index * 2 + 1]) }
+        for word in words.split(whereSeparator: \.isWhitespace) {
+            if let number = Double(word) { numbers.append(number) } else { (letter, numbers) = (word, []) }
+            switch (letter, numbers.count) {
+            case ("M", 2): segments.append(.move(point(0)))
+            case ("L", 2): segments.append(.line(point(0)))
+            case ("C", 6): segments.append(.curve(point(0), point(1), point(2)))
+            case ("Z", _): segments.append(.close)
+            default: break
+            }
+        }
+        return .path(segments)
+    }
 
     var bounds: CGRect {
         switch self {
@@ -223,8 +239,8 @@ struct Drawing: Equatable, Sendable {
         case text(String, CGRect, Typeface, Tint, Side, Overflow)
         /// The cover of the current song. A lean makes the right edge shorter, as if turned away.
         case cover(CGRect, lean: Double)
-        /// Another cover, such as of an album in a list.
-        case image(URL?, CGRect)
+        /// Another cover, such as of an album in a list. A lean below zero makes the left edge the shorter one.
+        case image(URL?, CGRect, lean: Double = 0, name: String = "")
         case pixels(Pixels, CGRect)
         case group([Step], clip: Form?, alpha: Double, blur: Double)
         /// Turned by degrees about a point, then scaled about it.
@@ -340,6 +356,18 @@ enum Sign {
                           (r.maxX - a, r.minY + r.height * 0.15 + t * 1.6), (r.maxX - a, r.minY + r.height * 0.15 + t), (r.minX + t, r.minY + r.height * 0.15 + t), (r.minX + t, r.midY)]),
                 .polygon([(r.maxX, r.midY), (r.maxX, r.maxY - r.height * 0.15), (r.minX + a, r.maxY - r.height * 0.15), (r.minX + a, r.maxY + t * 0.6), (r.minX, r.maxY - r.height * 0.15 - t / 2),
                           (r.minX + a, r.maxY - r.height * 0.15 - t * 1.6), (r.minX + a, r.maxY - r.height * 0.15 - t), (r.maxX - t, r.maxY - r.height * 0.15 - t), (r.maxX - t, r.midY)])]
+    }
+    /// The same with a 1, for one song over and over.
+    static func loopOnce(_ r: CGRect) -> [Form] {
+        let one = CGRect(r.maxX - r.width * 0.2, r.minY, r.width * 0.2, r.height)
+        return loop(CGRect(r.minX, r.minY, r.width * 0.74, r.height)) + [.polygon([
+            (one.minX, one.minY + r.height * 0.22), (one.midX, one.minY + r.height * 0.06), (one.maxX, one.minY + r.height * 0.06), (one.maxX, one.maxY - r.height * 0.06),
+            (one.midX, one.maxY - r.height * 0.06), (one.midX, one.minY + r.height * 0.3), (one.minX, one.minY + r.height * 0.36)])]
+    }
+    /// A closed padlock.
+    static func lock(_ r: CGRect) -> [Form] {
+        let body = CGRect(r.minX, r.minY + r.height * 0.45, r.width, r.height * 0.55)
+        return [.round(body, r.width * 0.12), .arc(r.midX, body.minY + r.height * 0.02, inner: r.width * 0.21, outer: r.width * 0.36, from: -180, to: 0)]
     }
     /// A loudspeaker, with up to three waves coming out of it.
     static func speaker(_ r: CGRect, waves: Int) -> [Form] {
