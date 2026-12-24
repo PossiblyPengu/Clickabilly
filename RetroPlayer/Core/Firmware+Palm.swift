@@ -6,15 +6,15 @@ import CoreGraphics
 extension Firmware {
     // MARK: Palm Zire 71, 2003
 
-    private static let palmBlue: Tint = 0x0E62CB
+    static let palmBlue: Tint = 0x0E62CB
 
     /// Its one typeface, plain or bold. Sizes are for the 160 by 160 grid that everything is laid out on.
-    private static func palm(_ d: inout Drawing, _ words: String, _ rect: CGRect, _ size: Double = 9.4, _ tint: Tint = 0x000000, _ side: Drawing.Side = .leading, bold: Bool = false, slides: Bool = false) {
+    static func palm(_ d: inout Drawing, _ words: String, _ rect: CGRect, _ size: Double = 9.4, _ tint: Tint = 0x000000, _ side: Drawing.Side = .leading, bold: Bool = false, slides: Bool = false) {
         for shift in bold ? [-0.22, 0.22] : [0] { d.text(words, rect.offsetBy(dx: shift, dy: 0), Typeface(.humanist, size), tint, side, slides ? .slide : .cut) }
     }
 
     /// A white button with round corners and a thin outline.
-    private static func palmButton(_ d: inout Drawing, _ words: String, _ rect: CGRect) {
+    static func palmButton(_ d: inout Drawing, _ words: String, _ rect: CGRect) {
         d.fill(.round(rect, 3), .white())
         d.stroke(.round(rect, 3), .black(), 0.7)
         palm(&d, words, rect, 9.4, .black(), .centre)
@@ -108,7 +108,7 @@ extension Firmware {
         Entry("Address", .empty("No addresses")), Entry("Calc", .empty("0")), Entry("Card Info", .empty("No card in the slot")),
         Entry("Date Book", .empty("No events today")), Entry("Expense", .empty("No expenses")), Entry("HotSync", .empty("Put the handheld in its cradle")),
         Entry("Memo Pad", .empty("No memos")), Entry("Music", .menu([Entry("Songs", .songs), Entry("Playlists", .playlists), Entry("Artists", .artists), Entry("Albums", .albums), Entry("Random Play", .shuffleSongs)])), Entry("Note Pad", .empty("No notes")),
-        Entry("Photos", .empty("No photos")), Entry("Prefs", .menu([Entry("Random Play", .shuffle), Entry("Repeat", .repeats), Entry("System Sound", .clicker), Entry("Auto-off", .backlight), Entry("Clickabilly", .app)])), Entry("To Do List", .empty("Nothing to do")),
+        Entry("Photos", .camera), Entry("Prefs", .menu([Entry("Random Play", .shuffle), Entry("Repeat", .repeats), Entry("System Sound", .clicker), Entry("Auto-off", .backlight), Entry("Clickabilly", .app)])), Entry("To Do List", .empty("Nothing to do")),
     ], screen: { now in
         // Everything is laid out on 160 by 160 and drawn at twice that.
         var inner = Drawing(), picture = Picture()
@@ -266,7 +266,8 @@ extension Firmware {
         $0.homeColumns = 3
         $0.homeKeys = [.left: .up, .right: .down]
         $0.tabs = [Entry("Songs", .songs), Entry("Playlists", .playlists)]
-        $0.launches = [.first: Entry("Playlists", .playlists), .second: Entry("Artists", .artists), .third: Entry("Albums", .albums), .fourth: Entry("Songs", .songs)]
+        $0.launches = [.first: Entry("Playlists", .playlists), .second: Entry("Artists", .artists), .third: Entry("Photos", .camera), .fourth: Entry("Songs", .songs)]
         $0.playingKeys = [.select: .play]
+        $0.lens = palmLens
     }
 }

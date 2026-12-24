@@ -28,7 +28,7 @@ app = {
     "category": "entertainment",
     "screenshotURLs": [],
     "versions": [release],
-    "appPermissions": {"entitlements": [], "privacy": {}},
+    "appPermissions": {"entitlements": [], "privacy": {key: text for key, text in info.items() if key.endswith("UsageDescription")}},
     # The same details again, for apps that read the older format.
     "version": version,
     "versionDate": release["date"],

@@ -266,15 +266,19 @@ final class Artwork {
         if let last = asked[url], Date().timeIntervalSince(last) < 15 { return }
         asked[url] = Date()
         Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url), let picture = UIImage(data: data),
-                  let small = await picture.byPreparingThumbnail(ofSize: CGSize(width: 640, height: 640)) else { return }
-            images[url] = Image(uiImage: small)
-            order.append(url)
-            if order.count > 60 {
-                let old = order.removeFirst()
-                images[old] = nil
-                asked[old] = nil
-            }
+            guard let (data, _) = try? await URLSession.shared.data(from: url), let picture = UIImage(data: data) else { return }
+            // Covers are square, but photos aren't.
+            let share = 640 / max(picture.size.width, picture.size.height, 1)
+            guard let small = await picture.byPreparingThumbnail(ofSize: CGSize(width: picture.size.width * share, height: picture.size.height * share)) else { return }
+            keep(small, for: url)
         }
+    }
+
+    func keep(_ image: UIImage, for url: URL) {
+        if images.updateValue(Image(uiImage: image), forKey: url) == nil { order.append(url) }
+        guard order.count > 60 else { return }
+        let old = order.removeFirst()
+        images[old] = nil
+        asked[old] = nil
     }
 }

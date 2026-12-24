@@ -74,7 +74,15 @@ struct RetroPlayerApp: App {
                 speak: {
                     voice.stopSpeaking(at: .immediate)
                     voice.speak(AVSpeechUtterance(string: $0))
-                }
+                },
+                takePhoto: {
+                    let photo = await PhoneCamera.shared.take()
+                    if photo != nil, !Self.isScreenshot { Task { await Album.shared.ask() } }
+                    return photo
+                },
+                dropPhoto: { Album.shared.drop($0) },
+                aim: { PhoneCamera.shared.aim($0) },
+                openSettings: { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
             )
         ))
     }
@@ -83,8 +91,15 @@ struct RetroPlayerApp: App {
         WindowGroup {
             DeviceView(model: model)
                 .onChange(of: model.skin.input, initial: true) { _, input in Haptics.shared.input = input }
-                .task { if Self.isScreenshot { await pose(UserDefaults.standard.string(forKey: "screenshot") ?? "") } }
+                .task {
+                    if Self.isScreenshot { return await pose(UserDefaults.standard.string(forKey: "screenshot") ?? "") }
+                    // Any that were left when the app last closed.
+                    await Album.shared.handOver()
+                }
                 .onChange(of: keepsAwake) { _, awake in UIApplication.shared.isIdleTimerDisabled = awake }
+                .onChange(of: model.lens) { _, lens in PhoneCamera.shared.set(lens) }
+                .onChange(of: model.isCameraOpen) { _, isOpen in if !isOpen { keepPhotos() } }
+                .onChange(of: scenePhase) { _, phase in if phase == .background { Task { await Album.shared.handOver() } } }
                 .onChange(of: model.skin.isSideways) { _, sideways in AppDelegate.turn(sideways: sideways) }
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
@@ -94,6 +109,7 @@ struct RetroPlayerApp: App {
                     Haptics.shared.start()
                     PhoneVolume.shared.start { model.phoneVolumeChanged(to: $0) }
                     AppDelegate.turn(sideways: model.skin.isSideways)
+                    PhoneCamera.shared.report = { model.cameraTrouble($0) }
                     await model.becameActive()
                     while !Task.isCancelled {
                         try? await Task.sleep(for: .seconds(1))
@@ -104,7 +120,13 @@ struct RetroPlayerApp: App {
     }
 
     /// The sleep timer can only pause the music while the app runs, so the phone stays awake until then.
-    private var keepsAwake: Bool { model.staysAwake || model.sleepTimer != .off }
+    private var keepsAwake: Bool { model.staysAwake || model.sleepTimer != .off || model.isCameraOpen }
+
+    /// Photos go to the Photos app when the player's camera is closed.
+    private func keepPhotos() {
+        guard !Self.isScreenshot else { return }
+        Task { if let words = await Album.shared.handOver() { model.photosWent(words) } }
+    }
 
     /// Presses through menus, choosing any of these at each step.
     private func walk(_ titles: Set<String>) async {
@@ -128,6 +150,18 @@ struct RetroPlayerApp: App {
             // Where the stations are listed first, take the live one.
             if model.screen.kind == .stations { model.select(row: 0) }
             for _ in 0..<30 where model.playback?.deviceName == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        case "camera", "sheet", "photo":
+            // The Palm has an icon for it as well as a key.
+            model.openCamera()
+            try? await Task.sleep(for: .milliseconds(400))
+            if shot != "camera" {
+                for _ in 0..<3 {
+                    model.use(.shutter)
+                    while model.camera.isBusy, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+                    try? await Task.sleep(for: .milliseconds(400))
+                }
+                model.use(shot == "sheet" ? .sheet : .photo(1))
+            }
         case "menu", "settings":
             guard let row = model.screen.rows.firstIndex(where: { $0.title == "Settings" }) else { return }
             model.select(row: row)

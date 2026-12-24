@@ -5,12 +5,47 @@ struct PlayerView: View {
     let model: PlayerModel
     let space: CGSize
     var fills = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let blueprint = model.skin.blueprint
         let scale = Self.scale(blueprint, in: space, size: model.size, fills: fills)
         let device = blueprint.device(model.skin, extra: fills ? space.height / scale - blueprint.height : 0)
+        // Some slide up to open their camera, which moves both halves away from the middle.
+        let isOpen = model.isCameraOpen && blueprint.tray != nil, way = isOpen ? (blueprint.tray?.rise ?? 0) * scale / 2 : 0
         return ZStack(alignment: .topLeading) {
+            if let back = blueprint.back(model.skin) {
+                half(back, key: model.skin.key + " back", scale: scale)
+                    // Once shut, nothing of it may peek out.
+                    .opacity(isOpen ? 1 : 0)
+                    .animation(isOpen ? nil : .linear(duration: 0.01).delay(reduceMotion ? 0 : 0.35), value: isOpen)
+                    .offset(y: way)
+                    .allowsHitTesting(isOpen)
+                    .accessibilityHidden(!isOpen)
+            }
+            front(blueprint, device, scale: scale)
+                // The live picture only turns up now, and has to slide along.
+                .geometryGroup()
+                .offset(y: -way)
+        }
+        .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.12), value: isOpen)
+        // Touch areas can reach past the case, which mustn't move it.
+        .frame(width: device.size.width * scale, height: device.size.height * scale, alignment: .topLeading)
+        .id("\(model.skin.id) \(fills)")
+    }
+
+    private func half(_ device: Device, key: String, scale: Double) -> some View {
+        ZStack(alignment: .topLeading) {
+            CaseArt(key: key, device: device, scale: scale)
+            ForEach(device.parts.indices, id: \.self) { index in
+                PartView(model: model, part: device.parts[index], outline: device.outline, scale: scale)
+            }
+        }
+        .frame(width: device.size.width * scale, height: device.size.height * scale, alignment: .topLeading)
+    }
+
+    private func front(_ blueprint: Blueprint, _ device: Device, scale: Double) -> some View {
+        ZStack(alignment: .topLeading) {
             CaseArt(key: model.skin.key, device: device, scale: scale)
             if let glass = device.glass {
                 GlassView(model: model, firmware: blueprint.firmware, glass: glass, scale: scale)
@@ -25,9 +60,7 @@ struct PlayerView: View {
                 PartView(model: model, part: device.parts[index], outline: device.outline, scale: scale)
             }
         }
-        // Touch areas can reach past the case, which mustn't move it.
         .frame(width: device.size.width * scale, height: device.size.height * scale, alignment: .topLeading)
-        .id("\(model.skin.id) \(fills)")
     }
 
     /// The real size, on a screen with this many dots to the inch.
@@ -36,7 +69,7 @@ struct PlayerView: View {
     @MainActor static func scale(_ blueprint: Blueprint, in space: CGSize, size: PlayerModel.Size, fills: Bool) -> Double {
         if fills { return space.width / blueprint.width }
         // Straps and the like stick out, so they count.
-        let largest = min((space.width - 26) / blueprint.width, (space.height - 30) / blueprint.height)
+        let largest = min((space.width - 26) / blueprint.width, (space.height - 30) / (blueprint.height + (blueprint.tray?.rise ?? 0)))
         return size == .actual ? min(actualScale, largest) : min(largest, actualScale * 1.6)
     }
 }

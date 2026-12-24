@@ -55,7 +55,9 @@ extension Firmware {
     private static let touchSettings = Entry("Settings", .menu([Entry("Sounds", .clicker), Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Volume Limit", .volumeLimit), Entry("Sleep Timer", .sleepTimer), Entry("Auto-Lock", .autoLock), Entry("Clickabilly", .app)]), .settings)
 
     private static func phone(_ era: Era, height: Double) -> Firmware {
-        let home = [Entry("Calendar", .empty("No events"), .calendar), Entry("Contacts", .empty("No contacts"), .contacts), Entry("Clock", .clock, .clock),
+        // The first had no camera.
+        let camera = era == .first ? [] : [Entry("Camera", .camera, .camera)]
+        let home = [Entry("Calendar", .empty("No events"), .calendar), Entry("Contacts", .empty("No contacts"), .contacts), Entry("Clock", .clock, .clock)] + camera + [
                     Entry("Calculator", .empty("Nothing to add up"), .calculator), Entry("Notes", .empty("No notes"), .notes), touchSettings, Entry("Clickabilly", .app, .app),
                     Entry("Shuffle", .shuffleSongs, .shuffle),
                     Entry("Music", .playlists, .music), Entry("Videos", .empty("No videos"), .videos), Entry("Photos", .empty("No photos"), .photos), Entry("Store", .empty("The store has closed"), .store)]
@@ -220,6 +222,7 @@ extension Firmware {
             return picture
         }
         firmware.tabs = musicTabs
+        firmware.lens = era == .first ? nil : era == .fourth ? touchLens : tallTouchLens
         return firmware
     }
 

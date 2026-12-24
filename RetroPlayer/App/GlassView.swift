@@ -19,6 +19,13 @@ struct GlassView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            // The firmware leaves this part of the display open.
+            if model.isCameraOpen, let finder = firmware.lens?.finder {
+                FinderView(volumeKeysShoot: firmware.lens?.shootsWithVolume == true) { model.use(.shutter) }
+                    .frame(width: finder.width * zoom, height: finder.height * zoom)
+                    .offset(x: finder.minX * zoom, y: finder.minY * zoom)
+                    .accessibilityHidden(true)
+            }
             TimelineView(.periodic(from: start, by: isMoving ? (model.screen.kind == .covers ? 1 / 60 : 1 / 30) : 1)) { timeline in
                 let show = showing(at: timeline.date), picture = firmware.picture(show)
                 let covers = Artwork.shared.images(for: ([show.track?.artworkURL] + picture.drawing.images).compactMap { $0 })
@@ -64,6 +71,8 @@ struct GlassView: View {
         show.hour = Calendar.current.component(.hour, from: date)
         show.minute = Calendar.current.component(.minute, from: date)
         show.second = Calendar.current.component(.second, from: date)
+        // Without movement, the blades are open or shut.
+        if reduceMotion, let camera = show.camera { show.camera?.closed = camera.isBusy ? 1 : 0 }
         if show.isCovers { show.flow = flow(to: show.selection, at: date) }
         show.weekday = String(Calendar(identifier: .gregorian).shortWeekdaySymbols[Calendar.current.component(.weekday, from: date) - 1].prefix(2)).uppercased()
         show.date = "\(Calendar.current.component(.month, from: date))-\(Calendar.current.component(.day, from: date))"
@@ -197,7 +206,7 @@ private struct TargetView: View {
                 .accessibilityLabel(target.label)
                 .accessibilityValue(Station.written(model.dial))
                 .accessibilityAdjustableAction { model.tune($0 == .increment ? 1 : -1) }
-        case .scrub, .volume:
+        case .scrub, .volume, .zoom:
             Color.clear.contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { touch in
                     let inset = target.inset * zoom, isUpright = target.area.height > target.area.width
@@ -208,20 +217,22 @@ private struct TargetView: View {
                 .accessibilityElement()
                 .accessibilityLabel(target.label)
                 .accessibilityAdjustableAction { change in
-                    let show = model.showing(), share = target.action == .volume ? show.level : show.fraction
+                    let show = model.showing(), share = target.action == .volume ? show.level : target.action == .zoom ? show.camera?.zoom ?? 0 : show.fraction
                     model.drag(target.action, to: min(max(share + (change == .increment ? 0.06 : -0.06), 0), 1))
                 }
         default:
-            Color.black.opacity(isDown ? 0.18 : 0.0001)
+            Color.black.opacity(isDown && !isPicture ? 0.18 : 0.0001)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
                 // Moving away means something else, such as turning the page.
                 .gesture(DragGesture(minimumDistance: 0).updating($isDown) { touch, down, _ in
                     down = hypot(touch.translation.width, touch.translation.height) < 16
                 }.onEnded { touch in
-                    if hypot(touch.translation.width, touch.translation.height) < 16, !timer.didFire { act() }
+                    guard hypot(touch.translation.width, touch.translation.height) < 16, !timer.didFire else { return }
+                    isPicture ? model.aim(at: CGPoint(x: touch.location.x / (target.area.width * zoom), y: touch.location.y / (target.area.height * zoom))) : act()
                 })
                 .onChange(of: isDown) { _, down in
+                    if isPicture { return }
                     if down {
                         Haptics.shared.press()
                         if case .key(let key) = target.action, model.holdLabel(key) != nil, key != .select { timer.begin { model.hold(key) } } else { timer.reset() }
@@ -237,13 +248,17 @@ private struct TargetView: View {
         }
     }
 
+    /// Where it is touched matters, and it isn't a button.
+    private var isPicture: Bool { target.action == .lens(.aim) }
+
     private func act() {
         switch target.action {
+        case .lens(let act): act == .aim ? model.aim(at: CGPoint(x: 0.5, y: 0.5)) : model.use(act)
         case .key(let key): model.press(key)
         case .row(let index): model.select(row: index)
         case .tab(let index): model.openTab(index)
         case .nowPlaying: model.tapNowPlaying()
-        case .scrub, .volume, .dial: break
+        case .scrub, .volume, .dial, .zoom: break
         }
     }
 }
