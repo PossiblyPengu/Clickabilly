@@ -156,7 +156,10 @@ private final class Engine: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             let place: AVCaptureDevice.Position = setting.isFront ? .front : .back
             if device?.position != place { use(place) }
             guard device != nil else { return report("The camera can't be used right now.") }
-            if !session.isRunning { session.startRunning() }
+            guard !session.isRunning else { return }
+            // Each time it opens, it looks at everything again.
+            look(at: CGPoint(x: 0.5, y: 0.5))
+            session.startRunning()
         }
     }
 
@@ -197,16 +200,16 @@ private final class Engine: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
                 connection.isVideoMirrored = place == .front
             }
         }
-        adjust { device in
-            // A new camera starts out looking at everything.
-            if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
-            if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
-        }
+        look(at: CGPoint(x: 0.5, y: 0.5))
     }
 
-    private func adjust(_ change: (AVCaptureDevice) -> Void) {
+    /// Takes the focus and the light from a place in what the camera sees, and keeps following it.
+    private func look(at point: CGPoint) {
         guard let device, (try? device.lockForConfiguration()) != nil else { return }
-        change(device)
+        if device.isFocusPointOfInterestSupported { device.focusPointOfInterest = point }
+        if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+        if device.isExposurePointOfInterestSupported { device.exposurePointOfInterest = point }
+        if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
         device.unlockForConfiguration()
     }
 
@@ -228,17 +231,7 @@ private final class Engine: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             let area = setting.area(in: lock.withLock { size }, onDisplay: true)
             let x = area.minX + area.width * spot.x, y = area.minY + area.height * spot.y
             // The camera itself lies on its side, and the front one shows as in a mirror.
-            let point = CGPoint(x: y, y: setting.isFront ? x : 1 - x)
-            adjust { device in
-                if device.isFocusPointOfInterestSupported, device.isFocusModeSupported(.continuousAutoFocus) {
-                    device.focusPointOfInterest = point
-                    device.focusMode = .continuousAutoFocus
-                }
-                if device.isExposurePointOfInterestSupported, device.isExposureModeSupported(.continuousAutoExposure) {
-                    device.exposurePointOfInterest = point
-                    device.exposureMode = .continuousAutoExposure
-                }
-            }
+            look(at: CGPoint(x: y, y: setting.isFront ? x : 1 - x))
         }
     }
 
