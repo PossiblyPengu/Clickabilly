@@ -100,8 +100,11 @@ extension Blueprint {
         d.art.fill(wheel, .slant(wheel.bounds, matt.lighter(0.1), matt.darker(0.04), matt.darker(0.24)))
         d.art.stroke(wheel, .slant(wheel.bounds, .white(0.35), .black(0.6)), 0.2)
         let hub = Form.circle(x, y, 3.5)
-        d.art.fill(hub, .down(hub.bounds, matt.darker(0.38), matt.darker(0.08), matt.lighter(0.12)))
-        d.art.stroke(hub, .down(hub.bounds, .black(isDark ? 0.8 : 0.5), .white(0.35)), 0.25)
+        // The middle button stands proud of the wheel: it catches the light at the top and throws a shadow below.
+        d.art.fill(.circle(x, y + 0.45, 3.85), .black(isDark ? 0.45 : 0.22))
+        d.art.fill(.circle(x, y + 0.2, 3.7), .black(isDark ? 0.5 : 0.28))
+        d.art.fill(hub, .down(hub.bounds, matt.lighter(isDark ? 0.24 : 0.3), matt.lighter(0.05), matt.darker(0.2)))
+        d.art.stroke(hub, .down(hub.bounds, .white(isDark ? 0.45 : 0.75), .black(0.45)), 0.22)
         d.art.sansaPlay(d.at(x, 43.2, 2.7, 1.3), ink)
         d.art.sansaSkip(d.at(9, y, 2.9, 1.3), ink, back: true)
         d.art.sansaSkip(d.at(39, y, 2.9, 1.3), ink, back: false)
