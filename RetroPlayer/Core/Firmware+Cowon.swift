@@ -96,7 +96,7 @@ extension Firmware {
     static let cowon = Firmware(title: "", visible: 5, home: [
         Entry("Music", .menu([Entry("Playlists", .playlists, .folder), Entry("Artists", .artists, .folder), Entry("Albums", .albums, .folder), Entry("Songs", .songs, .folder), Entry("Shuffle All", .shuffleSongs, .music)]), .music),
         Entry("Video", .empty("No video files"), .videos), Entry("Picture", .empty("No pictures"), .photos), Entry("Text", .empty("No text files"), .notes),
-        Entry("FM Radio", .empty("No stations"), .radio), Entry("Record", .empty("No recordings"), .voice), Entry("Utilities", .menu([Entry("Clickabilly", .app, .app)]), .calculator),
+        Entry("FM Radio", .radio, .radio), Entry("Record", .empty("No recordings"), .voice), Entry("Utilities", .menu([Entry("Clickabilly", .app, .app)]), .calculator),
         Entry("Settings", .menu([Entry("Shuffle", .shuffle, .shuffle), Entry("Repeat", .repeats, .shuffle), Entry("Beep", .clicker, .settings), Entry("Backlight", .backlight, .power), Entry("Clickabilly", .app, .app)]), .settings),
     ], screen: { now in
         var d = Drawing(), picture = Picture()
@@ -204,6 +204,49 @@ extension Firmware {
             button(1, "SETTINGS", .key(.options), gear)
             button(2, "MENU", .key(.home), big)
             button(3, "CLOSE", .key(.menu), cross)
+        } else if now.page == .radio, let radio = now.radio {
+            // It named the country in the second box, which has the station now.
+            for (r, words) in [(CGRect(158, 36, 70, 21), radio.isMuted ? "MUTE" : radio.isStereo ? "STEREO" : "MONO"), (CGRect(232, 36, 83, 21), radio.isSeeking ? "Scanning" : radio.station ?? "")] {
+                d.fill(r, .down(r, 0xE9EAEC, 0xDCDEE0))
+                d.stroke(.rect(r), 0xB9BCBF, 0.8)
+                d.text(words, r.insetBy(dx: 4, dy: 0), Typeface(.neue, 11.5), 0x55585C, .centre, .slide)
+            }
+            if let preset = radio.preset {
+                d.text(String(format: "[%02d/%02d]", preset, radio.presets.count), CGRect(39, 77, 56, 12), Typeface(.neueMedium, 7.5), 0x3E4246, .centre)
+                let r = CGRect(43, 91, 49, 29)
+                plate(&d, r, 0.85)
+                d.text(String(format: "CH %02d", preset), r, Typeface(.neue, 12), 0x55585C, .centre)
+            }
+            // Raised silver numbers.
+            for (words, r, size) in [(radio.written + "0", CGRect(92, 80, 146, 56), 44.0), ("MHz", CGRect(237, 104, 41, 24), 15)] {
+                d.group(blur: 0.9) { $0.text(words, r.offsetBy(dx: 1.5, dy: 1.8), Typeface(.helveticaBold, size), .black(0.6), .centre) }
+                d.text(words, r.offsetBy(dx: -0.8, dy: -0.8), Typeface(.helveticaBold, size), .white(), .centre)
+                d.text(words, r.offsetBy(dx: 0.5, dy: 0.5), Typeface(.helveticaBold, size), 0xA9ADB2, .centre)
+                d.text(words, r, Typeface(.helveticaBold, size), 0xD5D8DC, .centre)
+            }
+            for (r, sign, key, label) in [(CGRect(4, 91, 36, 43), Sign.rewind(CGRect(at: 22, 112, 17, 10)), Device.Key.previous, "Previous"), (CGRect(280, 91, 36, 43), Sign.forward(CGRect(at: 298, 112, 17, 10)), .next, "Next")] {
+                plate(&d, r)
+                d.fill(sign, 0x66696D)
+                picture.targets.append(.init(area: r.insetBy(dx: -4, dy: -10), action: .key(key), label: label))
+            }
+            picture.targets.append(.init(area: CGRect(94, 74, 184, 60), action: .key(.play), label: "Mute"))
+            // The band in green with a tick for every step of a fifth, and grey where it ends.
+            let bar = CGRect(20, 137, 280, 24), band = CGRect(28, 137.6, 264, 22.8), middle = CGRect(28, 145, 264, 8)
+            d.fill(bar, .down(bar, 0xE9EAEC, 0xD3D5D8))
+            d.fill(band, .down(band, 0xB4E23A, 0x9FD321))
+            d.fill(CGRect(band.minX, 148.6, band.width, 0.9), 0x5F6C3A)
+            d.ruler(middle, from: 87.5, to: 108, each: 0.25, long: 4, short: 0.55, stands: false, 0x5F6C3A, 0.7)
+            d.stroke(.rect(bar), 0x9DA0A4, 0.9)
+            d.fill(CGRect(band.minX + band.width * radio.share() - 1.3, 137.6, 2.6, 22.8), 0xE01B1B)
+            picture.targets.append(.init(area: CGRect(28, 134, 264, 34), action: .dial(-20.5), label: "Frequency"))
+            d.text("87.50", CGRect(20, 164, 60, 18), Typeface(.neueMedium, 14), slate)
+            d.text("108.00", CGRect(240, 164, 60, 18), Typeface(.neueMedium, 14), slate, .trailing)
+            d.text(radio.title, CGRect(76, 165, 168, 17), Typeface(.neue, 13), 0x595C60, .centre, .slide)
+            d.text(radio.artist, CGRect(76, 181, 168, 16), Typeface(.neue, 11.5), slate, .centre, .slide)
+            button(0, "PRESET", .key(.presets)) { d, r in d.waves(r.midX, r.midY, 9, pencil) }
+            button(1, radio.byPresets ? "ON PRESET" : "MANUAL", .key(.tuning)) { d, r in d.fill(Sign.list(r.insetBy(dx: 1, dy: 2)), pencil) }
+            button(2, "MENU", .key(.home), big)
+            button(3, "CLOSE", .key(.menu), cross)
         } else {
             let head = CGRect(5, 24, 309, 20)
             d.fill(head, .white(0.35))
@@ -260,5 +303,6 @@ extension Firmware {
     }).with {
         $0.homeColumns = 4
         $0.homeKeys = [.left: .up, .right: .down]
+        $0.tuner = Tuner(list: "Preset List")
     }
 }

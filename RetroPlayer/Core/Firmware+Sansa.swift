@@ -178,28 +178,31 @@ extension Firmware {
         d.fill(wave, .down(CGRect(r.minX, r.minY + r.height * 0.4, r.width, r.height * 0.6), Tint(0x35B4EC, 0.55), Tint(0x1CA8E8, 0.95)))
     }
 
+    /// The title above, and the clock below, or the battery above where there is no room for that.
+    private static func head(_ d: inout Drawing, _ s: Blue, _ now: Showing, _ title: String, _ dark: Bool = false) {
+        let r = CGRect(0, 0, s.width, s.bar)
+        d.fill(r, dark ? .down(r, at: [(0, 0x4A4A4A), (0.12, 0x2B2B2B), (0.5, 0x141414), (1, 0x050505)]) : .down(r, at: [(0, 0x0E77B8), (0.45, 0x0B8BD0), (1, 0x0C9ADF)]))
+        if !dark { d.fill(CGRect(0, s.bar * 0.14, s.width, s.bar * 0.2), .white(0.12)) }
+        d.text(title, CGRect(s.type * 0.9, 0, s.width - s.type * 4, s.bar), Typeface(.helveticaBold, s.type), .white(), .leading)
+        guard now.page == .playing else { return }
+        d.modes(now, CGRect(s.width - s.type * (s.foot > 0 ? 2.1 : 3.7), s.bar * 0.28, s.type * 1.2, s.bar * 0.42), .white(0.9))
+    }
+
+    private static func foot(_ d: inout Drawing, _ s: Blue, _ now: Showing) {
+        guard s.foot > 0 else { return s.bar > 0 ? d.sansaBattery(CGRect(s.width - s.type * 1.9, s.bar * 0.24, s.type * 1.5, s.bar * 0.5), now) : () }
+        let r = CGRect(0, s.height - s.foot, s.width, s.foot)
+        d.fill(r, .down(r, at: [(0, 0x9DB8C4), (0.1, 0x7C9CAB), (0.5, 0x557B8D), (1, 0x3F6779)]))
+        d.stroke(.round(r.insetBy(dx: 0.8, dy: 0.8), 3), .white(0.28), 0.8)
+        d.text(now.clock.lowercased(), CGRect(s.type * 0.95, r.minY, s.width / 2, s.foot), Typeface(.helveticaBold, s.type * 0.95), .white(), .leading)
+        if now.isPlaying, now.page != .playing { d.fill(Sign.play(CGRect(s.width - s.type * 3.1, r.midY - s.type * 0.32, s.type * 0.6, s.type * 0.64)), .white(0.85)) }
+        d.sansaBattery(CGRect(s.width - s.type * 2.1, r.midY - s.type * 0.38, s.type * 1.6, s.type * 0.76), now)
+    }
+
     private static func blue(_ s: Blue, home: [Entry], playing: @escaping (Showing, inout Drawing, CGRect) -> Void) -> Firmware {
         let visible = Int(s.body.height / s.row)
         return Firmware(title: "", visible: visible, home: home, screen: { now in
             var d = Drawing()
             let words = Typeface(.helveticaBold, s.type), all = CGRect(0, 0, s.width, s.height), ink: Tint = 0x10202C
-            func head(_ title: String, _ dark: Bool) {
-                let r = CGRect(0, 0, s.width, s.bar)
-                d.fill(r, dark ? .down(r, at: [(0, 0x4A4A4A), (0.12, 0x2B2B2B), (0.5, 0x141414), (1, 0x050505)]) : .down(r, at: [(0, 0x0E77B8), (0.45, 0x0B8BD0), (1, 0x0C9ADF)]))
-                if !dark { d.fill(CGRect(0, s.bar * 0.14, s.width, s.bar * 0.2), .white(0.12)) }
-                d.text(title, CGRect(s.type * 0.9, 0, s.width - s.type * 4, s.bar), Typeface(.helveticaBold, s.type), .white(), .leading)
-                guard now.page == .playing else { return }
-                d.modes(now, CGRect(s.width - s.type * (s.foot > 0 ? 2.1 : 3.7), s.bar * 0.28, s.type * 1.2, s.bar * 0.42), .white(0.9))
-            }
-            func foot() {
-                guard s.foot > 0 else { return s.bar > 0 ? d.sansaBattery(CGRect(s.width - s.type * 1.9, s.bar * 0.24, s.type * 1.5, s.bar * 0.5), now) : () }
-                let r = CGRect(0, s.height - s.foot, s.width, s.foot)
-                d.fill(r, .down(r, at: [(0, 0x9DB8C4), (0.1, 0x7C9CAB), (0.5, 0x557B8D), (1, 0x3F6779)]))
-                d.stroke(.round(r.insetBy(dx: 0.8, dy: 0.8), 3), .white(0.28), 0.8)
-                d.text(now.clock.lowercased(), CGRect(s.type * 0.95, r.minY, s.width / 2, s.foot), Typeface(.helveticaBold, s.type * 0.95), .white(), .leading)
-                if now.isPlaying, now.page != .playing { d.fill(Sign.play(CGRect(s.width - s.type * 3.1, r.midY - s.type * 0.32, s.type * 0.6, s.type * 0.64)), .white(0.85)) }
-                d.sansaBattery(CGRect(s.width - s.type * 2.1, r.midY - s.type * 0.38, s.type * 1.6, s.type * 0.76), now)
-            }
             if now.page == .home, now.message == nil {
                 water(&d, all)
                 let count = now.rows.count
@@ -213,12 +216,12 @@ extension Firmware {
                 let arrow = CGRect(s.name.maxX + s.type * 0.28, s.name.midY - s.type * 0.38, s.type * 0.4, s.type * 0.76)
                 d.fill(Sign.play(arrow), .white(0.9))
                 d.stroke(Sign.play(arrow)[0], 0x3F9ACB, 0.6)
-                foot()
+                foot(&d, s, now)
                 if s.foot == 0 { d.sansaBattery(CGRect(s.width - s.type * 1.9, s.type * 0.35, s.type * 1.5, s.type * 0.7), now) }
             } else if now.page == .playing, now.track != nil {
                 playing(now, &d, s.body)
-                head("Music", false)
-                foot()
+                head(&d, s, now, "Music")
+                foot(&d, s, now)
             } else {
                 let isPlain = now.page == .menu && now.title != "Music", body = s.body
                 if isPlain {
@@ -253,8 +256,8 @@ extension Firmware {
                     d.text(entry.row.title, CGRect(left + mark, r.minY, w - left * 1.9 - mark - value, s.row), type, ink, .leading, entry.isSelected ? .slide : .cut)
                     if value > 0 { d.text(said, CGRect(w - value - left, r.minY, value, s.row), type, ink, .trailing) }
                 }
-                head(now.title, isPlain)
-                foot()
+                head(&d, s, now, now.title, isPlain)
+                foot(&d, s, now)
             }
             if let place = now.racing { d.badge("\(place)", in: s.body, Typeface(.helveticaBold, s.type * 1.9)) }
             if let notice = now.notice { d.banner(notice, in: CGRect(0, 0, s.width, s.height), Typeface(.helveticaBold, s.type * 0.86)) }
@@ -267,7 +270,7 @@ extension Firmware {
         }
     }
 
-    private static let blueHome: [Entry] = [music(artist: "Artist", genre: "Genre"), Entry("FM Radio", .empty("No stations"), .radio), Entry("Photo", .empty("No photos"), .photos), settings(),
+    private static let blueHome: [Entry] = [music(artist: "Artist", genre: "Genre"), Entry("FM Radio", .radio, .radio), Entry("Photo", .empty("No photos"), .photos), settings(),
                                             Entry("Voice", .empty("No recordings"), .voice), Entry("Video", .empty("No videos"), .videos)]
 
     /// The panel with the bar, the times and what it is doing.
@@ -311,9 +314,50 @@ extension Firmware {
         d.fill(Sign.play(CGRect(x + w + size * 0.4, r.midY - h / 2, h * 0.5, h)), ink.faded(0.55))
     }
 
-    static let sansaTall = blue(Blue(width: 176, height: 220, bar: 22, foot: 22, row: 24.4, type: 13.6, main: CGRect(6, 52, 92, 92),
+    /// Their tuners: the frequency on water, and the dial on the light panel where the position bar is in a song.
+    private static func tuner(_ s: Blue, panel: CGRect, size: Double, _ keys: [Device.Key: Device.Key] = [:]) -> Tuner {
+        Tuner(byPresets: false, keys: keys) { now in
+            guard let radio = now.radio else { return Picture() }
+            var d = Drawing()
+            let ink: Tint = 0x10202C, body = s.body, isShort = s.height < 100, t = s.type
+            let small = Typeface(.helveticaBold, isShort ? t * 0.86 : t * 0.95), line = t * (isShort ? 1.35 : 1.5), left = t * 0.7
+            water(&d, CGRect(0, 0, s.width, s.height), true)
+            // The preset and what comes in, and on the short one those stand beside the number.
+            let above = CGRect(left, body.minY + (isShort ? 2 : t * 0.3), s.width - left * 2, line)
+            d.text(isShort ? radio.preset.map { "P\($0)" } ?? "" : radio.place ?? "", CGRect(above.minX, above.minY, above.width - t * 2, line), small, ink)
+            if radio.isMuted { d.muted(CGRect(above.maxX - t * 1.2, above.midY - t * 0.45, t * 1.2, t * 0.9), ink) }
+            else if radio.isStereo { d.waves(above.maxX - t * 0.8, above.midY, t * 0.86, ink) }
+            let isLow = isShort || s.width > s.height, lines = isLow ? 1.0 : 2, names = panel.minY - lines * line - t * (isShort ? 0 : 0.35), top = isShort ? body.minY : above.maxY
+            let big = min((names - top) * (isShort ? 1.05 : 0.86), s.width * 0.25), middle = (top + names) / 2, wide = Double(radio.written.count) * big * 0.556 - big * 0.278
+            let start = (s.width - wide - t * 2.2) / 2
+            d.text(radio.written, CGRect(start, middle - big * 0.6, wide + big, big * 1.2), Typeface(.helveticaBold, big), ink)
+            d.text("MHz", CGRect(start + wide + t * 0.35, middle + big * 0.36 - t * 0.86, t * 3, t * 1.2), Typeface(.helveticaBold, t * 0.86), ink)
+            if isLow { d.text(radio.words, CGRect(left, names, s.width - left * 2, line), small, ink, .centre, .slide) } else {
+                d.text(radio.title, CGRect(left, names, s.width - left * 2, line), Typeface(.helveticaBold, t * 1.06), ink, .centre, .slide)
+                d.text(radio.artist, CGRect(left, names + line, s.width - left * 2, line), small, ink, .centre, .slide)
+            }
+            if now.volume != nil { deck(&d, panel, now, size, orange: true) } else {
+                d.fill(panel, .slant(panel, 0xEAF7FD, 0xFFFFFF, 0xD5EEFA))
+                d.stroke(.rect(panel.insetBy(dx: 1, dy: 1)), .white(0.9), 1)
+                let dial = CGRect(size, panel.minY + panel.height * 0.2, s.width - size * 2, panel.height * 0.34)
+                d.ruler(dial, from: 87.5, to: 108, each: 1, long: 4, ink, 1)
+                d.numbers(CGRect(dial.minX, dial.maxY, dial.width, panel.maxY - dial.maxY - 1), from: 87.5, to: 108, [88, 92, 96, 100, 104, 108], Typeface(.helveticaBold, size * 0.72), ink)
+                for spot in radio.presets { d.fill(.circle(dial.minX + dial.width * (Double(spot) / 10 - 87.5) / 20.5, dial.minY - 1.6, 1.3), 0x1C8ACB) }
+                let x = dial.minX + dial.width * radio.share()
+                d.fill(CGRect(x - 1.2, dial.minY - 3, 2.4, dial.height + 4), 0xE8720C)
+                d.fill(.polygon([(x - 4, dial.minY - 5), (x + 4, dial.minY - 5), (x, dial.minY + 1)]), 0xE8720C)
+            }
+            head(&d, s, now, "FM Radio")
+            foot(&d, s, now)
+            if let notice = now.notice { d.banner(notice, in: CGRect(0, 0, s.width, s.height), Typeface(.helveticaBold, s.type * 0.86)) }
+            return Picture(drawing: d)
+        }
+    }
+
+    private static let tall = Blue(width: 176, height: 220, bar: 22, foot: 22, row: 24.4, type: 13.6, main: CGRect(6, 52, 92, 92),
                                      around: [(-2, CGRect(103, -22, 34, 34)), (2, CGRect(100, 184, 36, 36)), (-1, CGRect(48, 8, 40, 40)), (1, CGRect(46, 146, 40, 40))],
-                                     name: CGRect(80, 86, 80, 24)), home: blueHome) { now, d, body in
+                                     name: CGRect(80, 86, 80, 24))
+    static let sansaTall = blue(tall, home: blueHome) { now, d, body in
         water(&d, CGRect(0, 0, 176, 220), true)
         let words = Typeface(.helveticaBold, 14.4), ink: Tint = 0x10202C
         for (line, name) in [now.track?.artist, now.track?.album, now.track?.title].enumerated() {
@@ -321,11 +365,12 @@ extension Firmware {
         }
         counter(&d, CGRect(6, 24, 100, 20), now, 12.6, ink, .leading)
         deck(&d, CGRect(0, 152, 176, 46), now, 13, orange: false)
-    }
+    }.with { $0.tuner = tuner(tall, panel: CGRect(0, 152, 176, 46), size: 13, [.select: .nextPreset]) }
 
-    static let sansaWide = blue(Blue(width: 220, height: 176, bar: 21, foot: 21, row: 22.2, type: 13.2, main: CGRect(12, 34, 86, 86),
+    private static let wide = Blue(width: 220, height: 176, bar: 21, foot: 21, row: 22.2, type: 13.2, main: CGRect(12, 34, 86, 86),
                                      around: [(-2, CGRect(126, -20, 34, 34)), (2, CGRect(118, 140, 34, 34)), (-1, CGRect(74, 2, 36, 36)), (1, CGRect(72, 114, 36, 36))],
-                                     name: CGRect(110, 66, 92, 24)), home: blueHome) { now, d, body in
+                                     name: CGRect(110, 66, 92, 24))
+    static let sansaWide = blue(wide, home: blueHome) { now, d, body in
         d.fill(CGRect(0, 0, 220, 176), .down(body, 0x3E9CC4, 0x1D7BA8))
         d.fill(CGRect(8, 29, 64, 64), .white(0.85))
         d.cover(CGRect(9.5, 30.5, 61, 61))
@@ -335,12 +380,12 @@ extension Firmware {
         }
         counter(&d, CGRect(80, 89, 134, 19), now, 12, .white())
         deck(&d, CGRect(0, 111, 220, 44), now, 12.6, orange: true)
-    }
+    }.with { $0.tuner = tuner(wide, panel: CGRect(0, 111, 220, 44), size: 12.6) }
 
-    static let sansaVideo = blue(Blue(width: 240, height: 320, bar: 30, foot: 26, row: 29, type: 17, main: CGRect(10, 134, 118, 118),
+    private static let upright = Blue(width: 240, height: 320, bar: 30, foot: 26, row: 29, type: 17, main: CGRect(10, 134, 118, 118),
                                       around: [(-2, CGRect(146, 6, 52, 52)), (2, CGRect(152, 292, 50, 50)), (-1, CGRect(82, 62, 64, 64)), (1, CGRect(92, 246, 52, 52))],
-                                      name: CGRect(110, 186, 106, 30)),
-                                 home: [music(), Entry("Video", .empty("No videos"), .videos), Entry("Photo", .empty("No photos"), .photos), Entry("Radio", .empty("No stations"), .radio),
+                                      name: CGRect(110, 186, 106, 30))
+    static let sansaVideo = blue(upright, home: [music(), Entry("Video", .empty("No videos"), .videos), Entry("Photo", .empty("No photos"), .photos), Entry("Radio", .radio, .radio),
                                         Entry("Voice", .empty("No recordings"), .voice), settings()]) { now, d, body in
         d.fill(CGRect(0, 0, 240, 320), .down(body, 0x2C89B4, 0x4FA6C8, 0x2A86B0))
         let words = Typeface(.helveticaBold, 16)
@@ -351,11 +396,11 @@ extension Firmware {
         d.cover(CGRect(71, 111, 98, 98))
         counter(&d, CGRect(10, 214, 220, 22), now, 14, .white())
         deck(&d, CGRect(0, 238, 240, 56), now, 15.5, orange: true)
-    }
+    }.with { $0.tuner = tuner(upright, panel: CGRect(0, 238, 240, 56), size: 15.5) }
 
     /// The short, wide display of the c200, without a clock.
-    static let sansaShort = blue(Blue(width: 132, height: 80, bar: 15.5, foot: 0, row: 16, type: 10.6, main: CGRect(6, 12, 60, 60), around: [], name: CGRect(56, 30, 60, 20)),
-                                 home: [music(artist: "Artist", genre: "Genre"), Entry("Photo", .empty("No photos"), .photos), Entry("FM", .empty("No stations"), .radio),
+    private static let squat = Blue(width: 132, height: 80, bar: 15.5, foot: 0, row: 16, type: 10.6, main: CGRect(6, 12, 60, 60), around: [], name: CGRect(56, 30, 60, 20))
+    static let sansaShort = blue(squat, home: [music(artist: "Artist", genre: "Genre"), Entry("Photo", .empty("No photos"), .photos), Entry("FM", .radio, .radio),
                                         Entry("Voice", .empty("No recordings"), .voice), settings()]) { now, d, body in
         water(&d, CGRect(0, 0, 132, 80), true)
         let words = Typeface(.helveticaBold, 10.8), ink: Tint = 0x10202C
@@ -366,6 +411,7 @@ extension Firmware {
     }.with {
         $0.playingKeys = [.up: .play, .down: .options]
         $0.showsVolume = true
+        $0.tuner = tuner(squat, panel: CGRect(0, 53, 132, 27), size: 10)
     }
 
     // MARK: Yellow and blue, 2007
@@ -472,13 +518,43 @@ extension Firmware {
         }
     }
 
-    static let sansaGlow = glow(home: [music(), Entry("Radio", .empty("No stations"), .radio), Entry("Voice", .empty("No recordings"), .voice), settings()])
+    /// The Clip's. The number is in blue, below a yellow line with the preset.
+    private static let glowTuner = Tuner(byPresets: false, keys: [.select: .nextPreset]) { now in
+        guard let radio = now.radio else { return Picture() }
+        var picture = Picture(), led = Pixels(128, 64, [0xFFD91F, 0x2E9BF5])
+        let bold = PixelFont.bold12, small = PixelFont.bold10
+        led.text(radio.place ?? "FM Radio", in: 2, 2, 84, bold)
+        if radio.isMuted { led.muted(90, 4) } else if radio.isStereo { led.waves(88, 5) }
+        led.frame(110, 2, 16, 10)
+        led.fill(108, 5, 2, 4)
+        led.fill(124 - Int(12 * now.battery + 0.5), 4, Int(12 * now.battery + 0.5), 6)
+        let number = PixelFont.bold16.width(radio.written), left = (128 - number - bold.width("FM") - bold.width("MHz") - 10) / 2
+        led.text("FM", left, 21, bold, 2)
+        led.text(radio.written, left + bold.width("FM") + 5, 17, .bold16, 2)
+        led.text("MHz", left + bold.width("FM") + number + 10, 21, bold, 2)
+        picture.isMoving = led.text(radio.words, in: 2, 35, 124, bold, .centre, 2, slide: now.age)
+        if let volume = now.volume {
+            led.picture("...# ..## #### #### #### ..## ...#", 6, 52, 2)
+            led.frame(16, 51, 96, 9, 2)
+            led.fill(18, 53, Int(92 * volume), 5, 2)
+            led.text("\(Int(volume * 20 + 0.5))", 115, 50, small, 2)
+        } else { led.ruler(3, 53, 122, 10, radio, 2) }
+        if let notice = now.notice { led.banner(notice, small) }
+        picture.drawing.fill(CGRect(0, 0, 128, 64), 0x020203)
+        picture.drawing.group(alpha: 0.45, blur: 1.1) { $0.steps.append(.pixels(led, CGRect(0, 0, 128, 64))) }
+        picture.drawing.steps.append(.pixels(led, CGRect(0, 0, 128, 64)))
+        return picture
+    }
+
+    static let sansaGlow = glow(home: [music(), Entry("Radio", .radio, .radio), Entry("Voice", .empty("No recordings"), .voice), settings()]).with { $0.tuner = glowTuner }
+    /// The Express, whose middle key opened the presets instead of picking the next.
+    static let sansaExpress = sansaGlow.with { $0.tuner?.keys = [:] }
 
     // MARK: Black on blue, 2005
 
     /// The m200, with plain lists of words.
     static let sansaPlain = Firmware(title: "Main Menu", visible: 3, home: [
-        music(), Entry("Voice", .empty("No recordings")), Entry("FM", .empty("No stations")), settings(),
+        music(), Entry("Voice", .empty("No recordings")), Entry("FM", .radio), settings(),
     ]) { now in
         var picture = Picture()
         var lcd = Pixels(128, 64, [0x07131E])
@@ -529,6 +605,28 @@ extension Firmware {
         $0.hidesNowPlaying = true
         $0.playingKeys = [.up: .play, .down: .repeats]
         $0.showsVolume = true
+        $0.tuner = Tuner(title: "FM", byPresets: false, keys: [.down: .options, .select: .nextPreset]) { now in
+            guard let radio = now.radio else { return Picture() }
+            var picture = Picture(), lcd = Pixels(128, 64, [0x07131E])
+            let words = PixelFont.bold12, small = PixelFont.plain10
+            lcd.text("FM", 3, 1, words)
+            if radio.isMuted { lcd.muted(58, 4) } else if radio.isStereo { lcd.waves(57, 5) }
+            lcd.text(radio.preset.map { "P" + String(format: "%02d", $0) } ?? "", in: 90, 1, 35, words, .trailing)
+            let number = PixelFont.bold16.width(radio.written), left = (128 - number - small.width("MHz") - 4) / 2
+            lcd.text(radio.written, left, 14, .bold16)
+            lcd.text("MHz", left + number + 4, 19, small)
+            picture.isMoving = lcd.text(radio.words, in: 2, 32, 124, small, .centre, slide: now.age)
+            lcd.fill(0, 47, 128, 1)
+            if let volume = now.volume {
+                lcd.text("Vol", 2, 51, small)
+                lcd.frame(24, 52, 82, 8)
+                lcd.fill(24, 52, Int(82 * volume), 8)
+                lcd.text("\(Int(volume * 20 + 0.5))", in: 108, 51, 18, small, .trailing)
+            } else { lcd.ruler(3, 53, 122, 9, radio) }
+            if let notice = now.notice { lcd.banner(notice, small) }
+            picture.drawing.lcd(lcd)
+            return picture
+        }
     }
 
     // MARK: Big colourful cards, 2010 to 2014
@@ -650,7 +748,38 @@ extension Firmware {
         }
     }
 
-    static let zipHome: [Entry] = [music(), Entry("Radio", .empty("No stations"), .radio), Entry("Books", .empty("No books"), .notes), Entry("Voice", .empty("No recordings"), .voice),
+    /// The tuners of the Clip Zip and the Clip Sport: the radio's own card, with the frequency where its picture was.
+    private static func tuner(_ s: Cards, _ keys: [Device.Key: Device.Key]) -> Tuner {
+        Tuner(byPresets: false, keys: keys) { now in
+            guard let radio = now.radio else { return Picture() }
+            var d = Drawing()
+            let all = CGRect(0, 0, s.width, s.height), tint = shade(.radio), t = s.type, w = s.width, h = s.height
+            d.fill(all, .slant(all, tint.lighter(0.1), tint, tint.darker(0.25)))
+            status(&d, s, now, radio.preset.map { "Preset \($0)" } ?? (s.isLower ? "radio" : "Radio"))
+            let big = w * 0.32, middle = h * 0.36
+            d.text(radio.written, CGRect(0, middle - big * 0.65, w, big * 1.3), Typeface(.roundBold, big), .white(), .centre)
+            d.text("FM", CGRect(t * 0.5, middle + big * 0.5, w * 0.4, t * 1.3), Typeface(.helveticaBold, t * 0.86), .white(0.85))
+            d.text("MHz", CGRect(w * 0.5, middle + big * 0.5, w * 0.5 - t * 0.5, t * 1.3), Typeface(.helveticaBold, t * 0.86), .white(0.85), .trailing)
+            if radio.isMuted { d.muted(CGRect(at: w / 2, middle + big * 0.5 + t * 0.65, t * 1.2, t * 0.9), .white()) }
+            else if radio.isStereo { d.waves(w / 2, middle + big * 0.5 + t * 0.65, t * 0.8, .white()) }
+            d.text(radio.words, CGRect(t * 0.4, h * 0.655, w - t * 0.8, t * 1.4), Typeface(.helveticaBold, t), .white(), .centre, .slide)
+            let strip = CGRect(0, h * 0.82, w, h * 0.18), dial = CGRect(t * 0.8, strip.minY + strip.height * 0.18, w - t * 1.6, strip.height * 0.6)
+            d.fill(strip, .black(0.4))
+            if let volume = now.volume {
+                d.fill(Sign.speaker(CGRect(t * 0.4, strip.midY - t * 0.4, t * 0.9, t * 0.8), waves: 2), .white())
+                let bar = CGRect(t * 1.7, strip.midY - t * 0.2, w - t * 2.2, t * 0.4)
+                d.fill(bar, .white(0.25))
+                d.fill(CGRect(bar.minX, bar.minY, bar.width * volume, bar.height), .white())
+            } else {
+                d.ruler(dial, from: 87.5, to: 108, each: 1, long: 4, stands: true, .white(0.8), 0.9)
+                d.fill(CGRect(dial.minX + dial.width * radio.share() - 1, dial.minY - 1.5, 2, dial.height + 3), 0xFF9A1C)
+            }
+            if let notice = now.notice { d.banner(notice, in: all, Typeface(.helveticaBold, s.type * 0.9)) }
+            return Picture(drawing: d)
+        }
+    }
+
+    static let zipHome: [Entry] = [music(), Entry("Radio", .radio, .radio), Entry("Books", .empty("No books"), .notes), Entry("Voice", .empty("No recordings"), .voice),
                                    Entry("Card", .empty("No card"), .folder), Entry("Sport", .empty("No timers"), .clock), settings()]
 
     static let sansaZip: Firmware = {
@@ -668,12 +797,12 @@ extension Firmware {
             d.fill(.circle(96 * now.fraction, 65, now.isScrubbing ? 3.4 : 2.1), .white())
             d.text(now.track?.artist ?? "", CGRect(3, 68, 90, 13), Typeface(.helveticaBold, 10.4), .white(), .leading, .slide)
             d.text((now.track?.title ?? "") + " / " + (now.track?.album ?? ""), CGRect(3, 81, 90, 13), Typeface(.helveticaBold, 10.4), .white(), .leading, .slide)
-        }
+        }.with { $0.tuner = tuner(s, [.select: .nextPreset]) }
     }()
 
     static let sansaSport: Firmware = {
         let s = Cards(width: 128, height: 128, type: 13.4, isLower: false, row: 18.2, bar: 36)
-        return cards(s, home: [music(), Entry("Radio", .empty("No stations"), .radio), Entry("Books", .empty("No books"), .notes), Entry("Card", .empty("No card"), .photos),
+        return cards(s, home: [music(), Entry("Radio", .radio, .radio), Entry("Books", .empty("No books"), .notes), Entry("Card", .empty("No card"), .photos),
                                Entry("Folders", .empty("No folders"), .folder), Entry("Sport", .empty("No timers"), .clock), settings()], isGrey: false) { now, d in
             d.fill(CGRect(0, 0, 128, 128), 0xE88400)
             d.fill(CGRect(0, 0, 128, 15), .black(0.12))
@@ -687,7 +816,7 @@ extension Firmware {
             d.text(Showing.time(now.elapsed, digits: 2), CGRect(3, 101, 60, 13), words, .white())
             d.text(Showing.time(now.duration, digits: 2), CGRect(65, 101, 60, 13), words, .white(), .trailing)
             d.text((now.track?.artist ?? "") + "/" + (now.track?.title ?? ""), CGRect(3, 113, 122, 14), words, .white(), .centre, .slide)
-        }
+        }.with { $0.tuner = tuner(s, [.select: .nextPreset]) }
     }()
 
     /// The Fuze+: names slide past along the top, over a lit wall of dots.
@@ -704,7 +833,7 @@ extension Firmware {
             d.modes(now, CGRect(165, 7, 17, 11), .white())
         }
         let row = 33.0, bar = 60.0
-        return Firmware(title: "", visible: 7, home: [music(), Entry("Video", .empty("No videos"), .videos), Entry("Photo", .empty("No photos"), .photos), Entry("Radio", .empty("No stations"), .radio),
+        return Firmware(title: "", visible: 7, home: [music(), Entry("Video", .empty("No videos"), .videos), Entry("Photo", .empty("No photos"), .photos), Entry("Radio", .radio, .radio),
                                                       Entry("Books", .empty("No books"), .notes), Entry("Voice", .empty("No recordings"), .voice), settings()], screen: { now in
             var d = Drawing()
             let big = Typeface(.roundBold, 34)
@@ -777,6 +906,35 @@ extension Firmware {
             $0.wrapsHome = true
             $0.homeKeys = [.left: .up, .right: .down]
             $0.playingKeys = [.up: .louder, .down: .quieter]
+            $0.tuner = Tuner(title: "Radio") { now in
+                guard let radio = now.radio else { return Picture() }
+                var d = Drawing()
+                wall(&d, shade(.radio))
+                d.text("radio", CGRect(16, 24, 200, 36), Typeface(.roundBold, 26), .white(0.55), .leading)
+                d.text(radio.place ?? "", CGRect(92, 26, 132, 36), Typeface(.helveticaBold, 14), .white(), .trailing)
+                d.text(radio.written, CGRect(0, 72, 240, 92), Typeface(.roundBold, 76), .white(), .centre)
+                d.text("FM", CGRect(16, 156, 80, 22), Typeface(.helveticaBold, 16), .white(0.8))
+                d.text("MHz", CGRect(144, 156, 80, 22), Typeface(.helveticaBold, 16), .white(0.8), .trailing)
+                if radio.isMuted { d.muted(CGRect(at: 120, 167, 24, 18), .white()) } else if radio.isStereo { d.waves(120, 167, 17, .white()) }
+                d.text(radio.title, CGRect(12, 190, 216, 27), Typeface(.roundBold, 20), .white(), .centre, .slide)
+                d.text(radio.artist, CGRect(12, 215, 216, 20), Typeface(.helveticaBold, 14), .white(0.85), .centre, .slide)
+                let dial = CGRect(16, 256, 208, 24)
+                d.fill(CGRect(0, 246, 240, 58), .black(0.4))
+                d.ruler(dial, from: 87.5, to: 108, each: 0.5, long: 8, short: 0.45, .white(0.85), 1.2)
+                d.numbers(CGRect(16, 281, 208, 18), from: 87.5, to: 108, [88, 92, 96, 100, 104, 108], Typeface(.helveticaBold, 12), .white(0.85))
+                for spot in radio.presets { d.fill(.circle(16 + 208 * (Double(spot) / 10 - 87.5) / 20.5, 252, 1.8), 0xF6A03C) }
+                d.fill(.round(CGRect(16 + 208 * radio.share() - 1.5, 249, 3, 33), 1.5), 0xFF8A1C)
+                top(&d, now)
+                if let volume = now.volume {
+                    let r = CGRect(20, 130, 200, 44)
+                    d.fill(.round(r, 8), Tint(0x101114, 0.9))
+                    d.fill(Sign.speaker(CGRect(32, 143, 20, 18), waves: 2), .white())
+                    d.fill(CGRect(62, 149, 144, 6), .white(0.25))
+                    d.fill(CGRect(62, 149, 144 * volume, 6), .white())
+                }
+                if let notice = now.notice { d.banner(notice, in: CGRect(0, 0, 240, 320), Typeface(.helveticaBold, 14)) }
+                return Picture(drawing: d)
+            }
         }
     }()
 
@@ -785,7 +943,7 @@ extension Firmware {
     /// The song is always above; the menu is a wheel of round pictures along the bottom.
     static let sansaRadio = Firmware(title: "", visible: 6, home: [
         Entry("My Music", .menu([Entry("Now Playing", .nowPlaying), Entry("Shuffle All", .shuffleSongs), Entry("Artists", .artists), Entry("Albums", .albums), Entry("Songs", .songs), Entry("Playlists", .playlists)]), .songs),
-        Entry("Internet Radio", .empty("No stations"), .radio), Entry("Photos", .empty("No photos"), .photos), Entry("Friends", .empty("Nobody nearby"), .person), settings(),
+        Entry("Internet Radio", .radio, .radio), Entry("Photos", .empty("No photos"), .photos), Entry("Friends", .empty("Nobody nearby"), .person), settings(),
     ]) { now in
         var d = Drawing()
         let deep: Tint = 0x0F2F5C, all = CGRect(0, 0, 240, 320)
@@ -854,6 +1012,22 @@ extension Firmware {
             bar(254)
             d.text(now.played, CGRect(12, 268, 90, 20), Typeface(.humanist, 14), deep)
             d.text(now.left, CGRect(138, 268, 90, 20), Typeface(.humanist, 14), deep, .trailing)
+        } else if now.page == .radio, let radio = now.radio {
+            // Internet radio had no frequencies: the station, its song, and nothing to wind forward.
+            d.fill(all, sky)
+            head(radio.isSeeking ? "Searching" : radio.isMuted ? "Paused" : radio.artist == "Tuning in…" ? "Connecting" : "On Air")
+            d.fill(CGRect(57, 33, 126, 126), .white(0.8))
+            if radio.isMuted || now.track == nil || radio.artist.isEmpty || radio.artist == "Tuning in…" {
+                let art = CGRect(60, 36, 120, 120)
+                d.fill(art, .slant(art, 0x8FE0FA, 0x2FA4EC, 0x1E5AA8))
+                d.fill(Icon.radio.forms(art.insetBy(dx: 26, dy: 26)), .white(0.92))
+            } else { d.cover(CGRect(60, 36, 120, 120)) }
+            d.text(radio.station ?? "No station", CGRect(8, 166, 226, 32), Typeface(.humanist, 25), deep, .leading, .slide)
+            d.text(radio.title == radio.station ?? "No station" ? "" : radio.title, CGRect(8, 197, 226, 25), Typeface(.humanist, 19), deep, .leading, .slide)
+            d.text(radio.artist, CGRect(8, 221, 226, 22), Typeface(.humanist, 15), deep.faded(0.8), .leading, .slide)
+            if now.volume != nil { bar(258) } else if let preset = radio.preset {
+                d.text("\(preset) of \(radio.presets.count)", CGRect(8, 252, 224, 22), Typeface(.humanist, 15), deep.faded(0.8), .leading)
+            }
         } else {
             d.fill(all, .white())
             let r = CGRect(0, 0, 240, 28)
@@ -900,5 +1074,6 @@ extension Firmware {
         $0.hidesNowPlaying = true
         $0.wrapsHome = true
         $0.showsVolume = true
+        $0.tuner = Tuner(title: "Internet Radio", list: "Internet Radio", listsFirst: true)
     }
 }

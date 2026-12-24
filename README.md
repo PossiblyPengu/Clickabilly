@@ -55,6 +55,15 @@ menu.
   music from the table: **Choose Music**.
 - Shaking the nanos and the Shaker plays something else. On the Rolly, press Play twice first.
 
+Players with an FM tuner have a radio, each with its own display and keys:
+
+- Spotify's DJ is live on 88.1. Your playlists are the other stations, shuffled, each always in the same place.
+- In between stations it is silent, because Spotify's songs may not be mixed with other sound.
+- Next and Previous go from station to station or along the dial, as on the real one. Hold one to search. The Options or
+  Menu key lists the stations, and Play mutes.
+- DJ needs Premium, and isn't in every country and language. If Spotify won't start it from here, its page opens in
+  Spotify: start it there and come back. Its mood can only be changed there too.
+
 Things the real players never had:
 
 - Hold the middle on a song, or hold the song on a touchscreen, to add it to the queue.
@@ -70,6 +79,7 @@ Keys for something Spotify can't do, such as recording or bass boost, shuffle or
 - `RetroPlayer/Core`: menus, playback, Spotify, and what every player looks like. No UI, so `swift test` covers it.
   - `Device.swift` describes a player: its case, display and keys in millimetres, and its software's menus and keys.
   - `Players+*.swift` draw the cases, `Firmware+*.swift` the screens, both as lists of steps from `Drawing.swift`.
+  - `Radio.swift` is the dial and what each tuner can do.
   - `Skin.swift` lists the players, with their colours and tables.
 - `RetroPlayer/App`: draws those steps, passes touches on, and does sign-in, haptics and the keychain.
   `PlayerView` is the case and its keys, `GlassView` the display, `Drawer` the settings.

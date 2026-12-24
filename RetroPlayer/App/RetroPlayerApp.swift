@@ -53,7 +53,7 @@ struct RetroPlayerApp: App {
             host: .init(
                 signIn: { try await login.signIn() },
                 signOut: { await login.signOut() },
-                openSpotify: { UIApplication.shared.open(URL(string: "spotify:")!) },
+                openSpotify: { UIApplication.shared.open(URL(string: $0 ?? "spotify:")!) },
                 saveSkin: { UserDefaults.standard.set($0, forKey: "skin") },
                 saveSize: { UserDefaults.standard.set($0.rawValue, forKey: "size") },
                 saveHaptics: {
@@ -123,6 +123,11 @@ struct RetroPlayerApp: App {
             await walk(["Music", "Cover Flow"])
             model.scroll(3)
         case "clock": await walk(["Extras", "Clock", "Clocks", "Date & Time"])
+        case "radio":
+            await walk(["Extras", "FM Radio", "Radio", "FM", "Tuner", "Internet Radio", "FM RADIO", "FM Tuner", "radio"])
+            // Where the stations are listed first, take the live one.
+            if model.screen.kind == .stations { model.select(row: 0) }
+            for _ in 0..<30 where model.playback?.deviceName == nil { try? await Task.sleep(for: .milliseconds(100)) }
         case "menu", "settings":
             guard let row = model.screen.rows.firstIndex(where: { $0.title == "Settings" }) else { return }
             model.select(row: row)

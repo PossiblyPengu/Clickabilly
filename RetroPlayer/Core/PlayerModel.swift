@@ -16,6 +16,11 @@ final class PlayerModel {
         /// Album sleeves to leaf through.
         case covers
         case clock
+        case radio
+        /// A place on the tuner's dial.
+        case tune(Int)
+        /// Leaves the song that is on the air for the next one.
+        case skip
         /// Each press goes on to the next choice.
         case shuffle, repeatMode, keyClicks, backlight, stayAwake, volumeLimit, sleepTimer
         /// Something this app has nothing to put in.
@@ -34,7 +39,7 @@ final class PlayerModel {
     }
 
     struct Screen: Identifiable, Equatable {
-        enum Kind: Equatable { case menu, list(Source), nowPlaying, covers, clock }
+        enum Kind: Equatable { case menu, list(Source), nowPlaying, covers, clock, radio, stations }
         let id = UUID()
         var title: String
         var kind = Kind.menu
@@ -105,7 +110,8 @@ final class PlayerModel {
     struct Host {
         var signIn: @MainActor () async throws -> MusicService
         var signOut: @MainActor () async -> Void
-        var openSpotify: @MainActor () -> Void
+        /// Opens it at a playlist, if given the address of one.
+        var openSpotify: @MainActor (String?) -> Void
         var saveSkin: @MainActor (String) -> Void
         var saveSize: @MainActor (Size) -> Void
         var saveHaptics: @MainActor (HapticStrength) -> Void
@@ -171,6 +177,18 @@ final class PlayerModel {
     private var listURI: String?
     /// How often a Display key was pressed.
     private(set) var info = 0
+    /// What can be received, by frequency.
+    private(set) var stations = [Station.dj]
+    /// Where the tuner stands, in tenths of a megahertz.
+    private(set) var dial = Station.dj.frequency
+    /// The station that is playing or paused.
+    private(set) var onAir: Station?
+    /// The tuner runs along the dial by itself.
+    private(set) var isSeeking = false
+    /// It stands on a station that will play in a moment.
+    private var isTuning = false
+    /// Whether the keys go from preset to preset.
+    private var tunesPresets = true
     /// Set for a moment after pressing the On key of players that have one.
     private var isOnUntil: Date?
     private var litUntil: Date?
@@ -190,6 +208,16 @@ final class PlayerModel {
     typealias Command = @MainActor (MusicService) async throws -> Void
     /// Waiting for the user to open Spotify.
     @ObservationIgnored private var pendingCommand: Command?
+    /// The station that is waiting along with it.
+    @ObservationIgnored private var pendingStation: Station?
+    @ObservationIgnored private var tuneTask: Task<Void, Never>?
+    @ObservationIgnored private var stationsFetched = Date.distantPast
+    /// Stations play shuffled. This is what was chosen before, to go back to after them.
+    @ObservationIgnored private var shuffleBefore: Bool?
+    /// Until Spotify says what became of it, the last request for the DJ and the song from before it.
+    @ObservationIgnored private var djRequest: (sent: Date, before: Track?)?
+    /// Spotify took the request for the DJ and did nothing, so next time it has to be opened.
+    @ObservationIgnored private var needsSpotifyForDJ = false
     @ObservationIgnored private var commandCount = 0
     /// Commands go out one at a time, so quick presses arrive in order.
     @ObservationIgnored private var lastCommand: Task<Void, Never>?
@@ -264,7 +292,8 @@ final class PlayerModel {
             default: break
             }
         }
-        if screen.kind == .nowPlaying {
+        if screen.kind == .nowPlaying || screen.kind == .radio {
+            if screen.kind == .radio, let other = firmware.tuner?.keys[key] { return other }
             if let other = firmware.playingKeys[key] { return other }
             return key == .left ? .previous : key == .right ? .next : key
         }
@@ -290,13 +319,14 @@ final class PlayerModel {
         }
         let key = meaning(of: key)
         // Turning the volume up a step at a time keeps the On key working.
+        if screen.kind == .radio, pressOnRadio(key) { return }
         isOnUntil = key == .on || isOnUntil != nil && (key == .louder || key == .quieter) ? Date().addingTimeInterval(4) : nil
         switch key {
         case .menu: back()
         case .home: goHome()
         case .on: changeVolume(0)
         case .light: litUntil = Date().addingTimeInterval(3)
-        case .first, .second, .third, .fourth: break
+        case .first, .second, .third, .fourth, .presets, .nextPreset, .tuning: break
         case .info: info += 1
         case .pageUp: scroll(-firmware.visible)
         case .pageDown: scroll(firmware.visible)
@@ -336,7 +366,17 @@ final class PlayerModel {
 
     /// What holding a key does, or nil if that is the same as pressing it.
     func holdLabel(_ key: Device.Key) -> String? {
-        switch meaning(of: key) {
+        if screen.kind == .radio {
+            switch meaning(of: key) {
+            case .menu, .home, .options: return "Home"
+            case .next: return "Search up"
+            case .previous: return "Search down"
+            // These lost their usual work to the tuner, which is still there when held.
+            case .tuning, .nextPreset: return held(key) == .home ? "Home" : held(key) == .play ? "Mute" : nil
+            default: return nil
+            }
+        }
+        return switch meaning(of: key) {
         case .menu: "Home"
         case .play: hasMenus ? "Now Playing" : skin.blueprint.shake == .shuffle ? "Shuffle" : nil
         case .info: hasMenus ? "Home" : nil
@@ -347,13 +387,33 @@ final class PlayerModel {
         }
     }
 
+    /// What a key that the tuner uses for something else does when held.
+    private func held(_ key: Device.Key) -> Device.Key? {
+        switch firmware.playingKeys[key] ?? key {
+        case .menu, .home: .home
+        case .play: .play
+        default: nil
+        }
+    }
+
     func hold(_ key: Device.Key) {
         guard !wake() else { return }
+        if screen.kind == .radio {
+            switch meaning(of: key) {
+            case .menu, .home, .options: goHome()
+            case .next: search(1)
+            case .previous: search(-1)
+            case .tuning, .nextPreset: held(key) == .home ? goHome() : held(key) == .play ? _ = pressOnRadio(.play) : ()
+            default: break
+            }
+            return
+        }
         switch meaning(of: key) {
         case .menu: goHome()
         case .play: hasMenus ? showNowPlaying() : toggleShuffle()
         case .info: goHome()
         case .select: hold()
+        case .home: goHome()
         case .next: skim(1)
         case .previous: skim(-1)
         default: break
@@ -481,7 +541,7 @@ final class PlayerModel {
     func scroll(_ steps: Int, at now: Date = Date()) {
         guard steps != 0, !wake(), screen.kind != .clock else { return }
         notice = nil
-        if screen.kind == .nowPlaying {
+        if screen.kind == .nowPlaying || screen.kind == .radio {
             // Clockwise means more. So does up, although it moves backwards through a list.
             let more = skin.input.turns ? steps : -steps
             return isScrubbing ? scrub(more) : changeVolume(more)
@@ -528,6 +588,7 @@ final class PlayerModel {
             isScrubbing ? stopScrubbing() : startScrubbing()
             return
         }
+        if screen.kind == .radio { return openStations() }
         if screen.error != nil { return loadMore(screen.id) }
         guard screen.rows.indices.contains(screen.selection) else { return }
         perform(screen.rows[screen.selection].action, in: screen.entries)
@@ -556,14 +617,21 @@ final class PlayerModel {
         if !wake() { showNowPlaying() }
     }
 
-    /// Jumps straight to Now Playing from anywhere.
+    /// Jumps straight to Now Playing from anywhere, or to the radio while that is on.
     func showNowPlaying() {
         notice = nil
-        if let index = stack.firstIndex(where: { $0.kind == .nowPlaying }) {
+        let kind = playingScreen().kind
+        stack.removeAll { $0.kind == (kind == .radio ? .nowPlaying : .radio) }
+        if let index = stack.firstIndex(where: { $0.kind == kind }) {
             stack.removeSubrange((index + 1)...)
         } else {
             perform(.nowPlaying)
         }
+    }
+
+    private func playingScreen() -> Screen {
+        if onAir != nil, let tuner = firmware.tuner { return Screen(title: tuner.title, kind: .radio) }
+        return Screen(title: firmware.playing, kind: .nowPlaying)
     }
 
     /// Things to do with the song that is pointed at or playing.
@@ -640,7 +708,7 @@ final class PlayerModel {
 
     /// For assistive technologies, which only know "more" and "less".
     func adjust(more: Bool) {
-        let step = screen.kind == .nowPlaying && !skin.input.turns ? -1 : 1
+        let step = (screen.kind == .nowPlaying || screen.kind == .radio) && !skin.input.turns ? -1 : 1
         scroll(more ? step : -step)
     }
 
@@ -684,7 +752,9 @@ final class PlayerModel {
         let progress = playback?.progress(at: Date()) ?? 0
         let known = [old, reportedIsOld ? reportedTrack : nil].compactMap { $0 }
         command(.track, until: { state in
-            guard let state, let track = state.track else { return false }
+            guard let state else { return false }
+            // The DJ may have something to say first.
+            guard let track = state.track else { return Station.dj.isPlaying(from: state.contextURI) }
             // Skipping can also restart the same song.
             return !known.contains { track.isSame(as: $0) } || state.progress + 2 < progress
         }, run)
@@ -702,6 +772,251 @@ final class PlayerModel {
             guard !Task.isCancelled else { return }
             command(.position, until: { abs(($0?.progress(at: Date()) ?? target) - target) < 6 }) { try await $0.seek(to: target) }
         }
+    }
+
+    // MARK: Radio
+
+    /// Turns on the tuner where it was left, which at first is on the DJ.
+    private func openRadio() {
+        guard let tuner = firmware.tuner else { return }
+        tunesPresets = tuner.byPresets
+        loadStations()
+        if tuner.listsFirst, onAir == nil { return openStations() }
+        showRadio()
+        settleOnStation()
+    }
+
+    private func showRadio() {
+        guard let tuner = firmware.tuner else { return }
+        if let index = stack.firstIndex(where: { $0.kind == .radio }) {
+            stack.removeSubrange((index + 1)...)
+        } else {
+            stack.append(Screen(title: tuner.title, kind: .radio))
+        }
+        lastActivity = Date()
+    }
+
+    /// Lists what can be received.
+    private func openStations() {
+        guard let tuner = firmware.tuner else { return }
+        stopTuning()
+        loadStations()
+        stack.append(Screen(title: tuner.list, kind: .stations, rows: stationRows()))
+        stack[stack.count - 1].selection = stations.firstIndex { $0.frequency == dial } ?? 0
+        keepInView()
+    }
+
+    private func stationRows() -> [Row] {
+        let isPlain = firmware.tuner?.listsFirst == true
+        return stations.map { Row(title: isPlain ? $0.name : "\(Station.written($0.frequency)) \($0.name)", action: .tune($0.frequency)) }
+            + (onAir == nil ? [] : [Row(title: "Skip Song", action: .skip)])
+    }
+
+    /// Puts the playlists on the dial.
+    private func loadStations() {
+        guard let service, Date().timeIntervalSince(stationsFetched) > 15 * 60 else { return }
+        stationsFetched = Date()
+        let account = account
+        Task {
+            let playlists = try? await service.playlists(offset: 0).items
+            guard account == self.account else { return }
+            // The DJ is always there, so try again another time.
+            guard let playlists else { return stationsFetched = .distantPast }
+            stations = Station.dial(playlists)
+            guard let index = stack.firstIndex(where: { $0.kind == .stations }) else { return }
+            let old = stack[index].rows.indices.contains(stack[index].selection) ? stack[index].rows[stack[index].selection] : nil
+            stack[index].rows = stationRows()
+            stack[index].selection = stack[index].rows.firstIndex { $0.action == old?.action } ?? 0
+            keepInView()
+        }
+    }
+
+    /// Returns whether the key does something of its own on the radio.
+    private func pressOnRadio(_ key: Device.Key) -> Bool {
+        // Any key stops a search, as on the real ones.
+        let wasSeeking = isSeeking
+        if wasSeeking { stopTuning() }
+        switch key {
+        case .next, .right: tune(1)
+        case .previous, .left: tune(-1)
+        case .nextPreset: tune(1, byPresets: true)
+        case .tuning: tunesPresets.toggle()
+        case .play:
+            if !stations.contains(where: { $0.frequency == dial }) {
+                if !wasSeeking { search(1) }
+            } else if onAir == nil { settleOnStation() } else { playPause() }
+        case .select, .presets, .options: openStations()
+        case .stop:
+            if playback?.isPlaying == true { playPause() }
+            back()
+        case .playing: back()
+        default: return false
+        }
+        return true
+    }
+
+    /// Goes on to another preset or another place on the dial, and plays what is there once the keys come to rest.
+    func tune(_ steps: Int, byPresets: Bool? = nil) {
+        notice = nil
+        if byPresets ?? tunesPresets {
+            let count = stations.count
+            // In between two, the next one up or down.
+            let from = stations.firstIndex { $0.frequency == dial } ?? stations.lastIndex { $0.frequency < dial }.map { steps > 0 ? $0 : $0 + 1 } ?? (steps > 0 ? -1 : 0)
+            dial = stations[((from + steps) % count + count) % count].frequency
+        } else {
+            dial = Station.step(from: dial, by: steps)
+        }
+        host.feel(.step)
+        rest()
+    }
+
+    /// Runs along the dial to the next station.
+    func search(_ direction: Int) {
+        stopTuning()
+        notice = nil
+        isSeeking = true
+        tuneTask = Task {
+            repeat {
+                dial = Station.step(from: dial, by: direction)
+                try? await Task.sleep(for: .milliseconds(28))
+            } while !Task.isCancelled && !stations.contains { $0.frequency == dial }
+            guard !Task.isCancelled else { return }
+            isSeeking = false
+            host.feel(.step)
+            settleOnStation()
+        }
+    }
+
+    /// Drags the dial from where it was when the finger came down.
+    func turnDial(from start: Int, by megahertz: Double) {
+        guard !wake() else { return }
+        if isSeeking { stopTuning() }
+        let steps = Int((megahertz * 10 / Double(Station.step)).rounded())
+        let target = min(max(start + steps * Station.step, Station.band.lowerBound), Station.band.upperBound)
+        guard target != dial else { return }
+        notice = nil
+        dial = target
+        host.feel(.step)
+        rest(near: 4)
+    }
+
+    /// Waits for the dial to stay where it is. A finger isn't precise, so it may end up on a station close by.
+    private func rest(near distance: Int = 0) {
+        tuneTask?.cancel()
+        isTuning = true
+        tuneTask = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            if let nearest = stations.min(by: { abs($0.frequency - dial) < abs($1.frequency - dial) }), abs(nearest.frequency - dial) <= distance { dial = nearest.frequency }
+            settleOnStation()
+        }
+    }
+
+    private func stopTuning() {
+        tuneTask?.cancel()
+        isTuning = false
+        isSeeking = false
+    }
+
+    /// Plays the station the dial stands on. In between there is only silence, because Spotify's songs may not be mixed with noise.
+    private func settleOnStation() {
+        stopTuning()
+        guard let station = stations.first(where: { $0.frequency == dial }) else {
+            if onAir != nil, playback?.isPlaying == true { playPause() }
+            return
+        }
+        if station.uri != onAir?.uri { return broadcast(station) }
+        if playback?.isPlaying != true { playPause() }
+    }
+
+    private func broadcast(_ station: Station) {
+        guard service != nil else { return }
+        let before = reportedTrack ?? playback?.track, isLive = station.isLive
+        // The DJ decides on his own order.
+        if !isLive, shuffleBefore == nil { shuffleBefore = shuffle }
+        onAir = station
+        queue = []
+        queueIsWhole = false
+        playback = PlaybackState(isPlaying: true, shuffle: shuffle, repeatMode: repeatMode, deviceName: playback?.deviceName,
+                                 volume: playback?.volume ?? .phone, contextURI: station.uri)
+        djRequest = isLive ? (Date(), before) : nil
+        if isLive, needsSpotifyForDJ { return startDJInSpotify() }
+        command(.track, until: { state in
+            guard let state, state.isPlaying else { return false }
+            return station.isPlaying(from: state.contextURI) || isLive && Self.mayBeDJ(state, after: before)
+        }, opensSpotify: true, station: station) { try await Self.play(.station(station.uri), shuffled: isLive ? nil : true, on: $0) }
+    }
+
+    /// Whether another song started that Spotify won't say the source of.
+    private static func mayBeDJ(_ state: PlaybackState, after before: Track?) -> Bool {
+        guard state.contextURI == nil, state.isPlaying else { return false }
+        guard let track = state.track, let before else { return true }
+        return !track.isSame(as: before)
+    }
+
+    /// Notices when Spotify goes on to something else, or starts the DJ by itself.
+    private func followRadio(_ state: PlaybackState?) {
+        let asked = djRequest
+        djRequest = nil
+        if Station.dj.isPlaying(from: state?.contextURI) {
+            if onAir?.isLive != true {
+                onAir = .dj
+                if !isSeeking, !isTuning { dial = Station.dj.frequency }
+            }
+            return
+        }
+        guard let station = onAir else { return }
+        if let state, station.isPlaying(from: state.contextURI) || station.isLive && Self.mayBeDJ(state, after: asked?.before) { return }
+        onAir = nil
+        shuffleBefore = nil
+        if asked != nil {
+            needsSpotifyForDJ = true
+            notice = "Spotify didn't start DJ. Press Play to open it there."
+        }
+    }
+
+    /// Whether Spotify answered that it won't play it, and not that something else is wrong.
+    private static func isRefusal(_ error: Error) -> Bool {
+        switch error as? MusicError {
+        case .noDevice: true
+        case .forbidden(let message): !message.localizedCaseInsensitiveContains("premium")
+        case .http(let status, _): (400..<500).contains(status)
+        default: false
+        }
+    }
+
+    /// Shows the DJ's own page in Spotify. Coming back tries again, unless it was started there.
+    private func startDJInSpotify() {
+        needsSpotifyForDJ = false
+        djRequest = nil
+        onAir = nil
+        playback = nil
+        pendingStation = .dj
+        pendingCommand = { service in
+            if let state = try await service.playbackState(), state.isPlaying, Station.dj.isPlaying(from: state.contextURI) { return }
+            try await service.play(.station(Station.djURI))
+        }
+        notice = "Start DJ in Spotify, then come back."
+        host.openSpotify(Station.djURI)
+    }
+
+    private func radio() -> Showing.Radio {
+        let station = stations.first { $0.frequency == dial }, isOn = station != nil && station?.uri == onAir?.uri
+        var radio = Showing.Radio(frequency: dial, station: station?.name, preset: stations.firstIndex { $0.frequency == dial }.map { $0 + 1 },
+                                  presets: stations.map(\.frequency), isLive: station?.isLive == true, byPresets: tunesPresets,
+                                  isMuted: !isTuning && !(isOn && playback?.isPlaying == true), isSeeking: isSeeking)
+        if isSeeking { return radio }
+        if isOn, let track = playback?.track {
+            radio.title = track.title
+            radio.artist = track.artist
+        } else if let station {
+            radio.title = station.name
+            radio.artist = isOn && playback?.isPlaying == true ? "Tuning in…" : ""
+        } else {
+            radio.title = "No station"
+            radio.artist = "hold Next to search"
+        }
+        return radio
     }
 
     // MARK: Volume
@@ -759,7 +1074,7 @@ final class PlayerModel {
         }
     }
 
-    private var showsVolumeNow: Bool { screen.kind == .nowPlaying || firmware.showsVolume }
+    var showsVolumeNow: Bool { screen.kind == .nowPlaying || screen.kind == .radio || firmware.showsVolume }
 
     /// Brings the volume back under the limit, wherever the music plays.
     private func enforceVolumeLimit() {
@@ -821,7 +1136,9 @@ final class PlayerModel {
         noteActivity()
         lastActivity = Date()
         if let pending = pendingCommand, let service {
+            let station = pendingStation
             pendingCommand = nil
+            pendingStation = nil
             let id = commandCount
             // Spotify needs a few seconds after opening before it can be controlled.
             for attempt in 1...4 {
@@ -830,18 +1147,21 @@ final class PlayerModel {
                     guard id == commandCount else { return }
                     notice = nil
                     rebase { $0.isPlaying = true }
+                    if let station { onAir = station }
                     unsettled = [.playing: { $0?.isPlaying == true }]
                     return await settle(id)
                 } catch _ where id != commandCount {
                     return // Another button was pressed meanwhile.
                 } catch _ where Task.isCancelled {
                     pendingCommand = pending // The app went away again, so try next time.
+                    pendingStation = station
                     return
                 } catch MusicError.noDevice where attempt < 4 {
                     try? await Task.sleep(for: .seconds(1.5))
                     guard id == commandCount else { return }
                 } catch {
                     report(error)
+                    if station?.isLive == true { notice = "Spotify didn't start DJ. Press play on it there, then come back." }
                     break
                 }
             }
@@ -870,7 +1190,7 @@ final class PlayerModel {
     /// Seconds between updates. Spotify limits total requests without saying how many, so only check often when it matters.
     func pollDelay(now: Date = Date()) -> Double {
         if failures > 0 { return min(5 * pow(2, Double(failures)), 60) }
-        let isWatching = screen.kind == .nowPlaying && now.timeIntervalSince(lastActivity) < 120
+        let isWatching = (screen.kind == .nowPlaying || screen.kind == .radio) && now.timeIntervalSince(lastActivity) < 120
         guard let playback, playback.isPlaying, let track = playback.track, track.duration > 0 else { return isWatching ? 5 : 20 }
         let left = track.duration - playback.progress(at: now) + 0.5
         return min(isWatching ? 5 : 10, max(1, left))
@@ -903,9 +1223,12 @@ final class PlayerModel {
         return nil
     }
 
-    private func accept(_ state: PlaybackState?) {
+    private func accept(_ answer: PlaybackState?) {
+        var state = answer
+        if state?.track == nil, Station.dj.isPlaying(from: state?.contextURI) { state?.track = .djTalking }
+        followRadio(state)
         if let state {
-            shuffle = state.shuffle
+            if shuffleBefore == nil { shuffle = state.shuffle }
             repeatMode = state.repeatMode
         }
         if let track = state?.track {
@@ -994,6 +1317,7 @@ final class PlayerModel {
             row.action = .shuffleSongs
             row.opensScreen = false
         case .covers: row.action = .covers
+        case .radio: row.action = .radio
         case .clock: row.action = .clock
         case .shuffle: set(.shuffle, shuffle ? "On" : "Off")
         case .repeats: set(.repeatMode, repeatMode.rawValue)
@@ -1030,7 +1354,7 @@ final class PlayerModel {
     /// Puts on another player or colour, by its key.
     func wear(_ key: String) {
         guard let new = Skin.find(key), new != skin else { return }
-        let isSamePlayer = new.id == skin.id, wasPlaying = screen.kind == .nowPlaying
+        let isSamePlayer = new.id == skin.id, wasPlaying = screen.kind == .nowPlaying || screen.kind == .radio
         skin = new
         host.saveSkin(new.key)
         isAsleep = false
@@ -1038,7 +1362,7 @@ final class PlayerModel {
         isHeld = false
         // It has its own menus, so start from the top.
         goHome()
-        if wasPlaying { stack.append(Screen(title: firmware.playing, kind: .nowPlaying)) }
+        if wasPlaying { stack.append(playingScreen()) }
         if size == .full, !fillsScreen { notice = "\(new.name) keeps its own shape." }
     }
 
@@ -1184,6 +1508,7 @@ final class PlayerModel {
     func toggleShuffle() {
         let on = !shuffle
         shuffle = on
+        shuffleBefore = nil
         rebase { $0.shuffle = on }
         command(.shuffle, until: { ($0?.shuffle ?? on) == on }) { try await $0.setShuffle(on) }
         if !screen.rows.contains(where: { $0.action == .shuffle }) { notice = "Shuffle \(on ? "on" : "off")" }
@@ -1205,9 +1530,17 @@ final class PlayerModel {
         case .empty(let message):
             stack.append(Screen(title: screen.rows.indices.contains(screen.selection) ? screen.rows[screen.selection].title : "", message: message))
         case .nowPlaying:
-            stack.append(Screen(title: firmware.playing, kind: .nowPlaying))
+            stack.append(playingScreen())
             lastActivity = Date()
             Task { await refresh() }
+        case .radio: openRadio()
+        case .tune(let frequency):
+            dial = frequency
+            showRadio()
+            settleOnStation()
+        case .skip:
+            showRadio()
+            if onAir != nil { next() }
         case .covers:
             let new = Screen(title: "Cover Flow", kind: .covers, nextOffset: 0)
             stack.append(new)
@@ -1269,18 +1602,33 @@ final class PlayerModel {
     private func play(_ track: Track, in list: [Track], whole: Bool, from target: PlayTarget) {
         queue = list
         queueIsWhole = whole
+        stopTuning()
+        onAir = nil
+        // Stations left it on.
+        let mix = shuffleBefore
+        if let mix { shuffle = mix }
+        shuffleBefore = nil
         playback = PlaybackState(track: track, isPlaying: true, shuffle: shuffle, repeatMode: repeatMode,
                                  deviceName: playback?.deviceName, volume: playback?.volume ?? .phone)
         showNowPlaying()
-        command(.track, until: { $0?.isPlaying == true && $0?.track?.isSame(as: track) == true }, opensSpotify: true) { try await $0.play(target) }
+        command(.track, until: { $0?.isPlaying == true && $0?.track?.isSame(as: track) == true }, opensSpotify: true) { try await Self.play(target, shuffled: mix, on: $0) }
+    }
+
+    /// Shuffle has to be set first to begin with a song from the middle, but only can be if something played lately.
+    private static func play(_ target: PlayTarget, shuffled: Bool?, on service: MusicService) async throws {
+        guard let shuffled else { return try await service.play(target) }
+        let isSet = (try? await service.setShuffle(shuffled)) != nil
+        try await service.play(target)
+        if !isSet { try? await service.setShuffle(shuffled) }
     }
 
     /// Sends a command, then waits for Spotify to report its effect.
     private func command(_ effect: Effect, until isDone: @escaping @MainActor (PlaybackState?) -> Bool, opensSpotify: Bool = false,
-                         _ run: @escaping Command) {
+                         station: Station? = nil, _ run: @escaping Command) {
         guard let service else { return }
         notice = notice?.hasPrefix("Shuffle") == true ? notice : nil
         pendingCommand = nil
+        pendingStation = nil
         settleLater()
         if effect == .track {
             // A seek or pause meant for the old song says nothing about the new one.
@@ -1299,7 +1647,7 @@ final class PlayerModel {
             } catch {
                 guard account == self.account else { return false }
                 unsettled[effect] = nil
-                await failed(error, id: id, opensSpotify: opensSpotify, run)
+                await failed(error, id: id, opensSpotify: opensSpotify, station: station, run)
                 return false
             }
         }
@@ -1309,16 +1657,18 @@ final class PlayerModel {
         }
     }
 
-    private func failed(_ error: Error, id: Int, opensSpotify: Bool, _ run: @escaping Command) async {
+    private func failed(_ error: Error, id: Int, opensSpotify: Bool, station: Station?, _ run: @escaping Command) async {
         let isLatest = id == commandCount
         if isLatest { isSettling = false }
+        if station?.isLive == true, isLatest, Self.isRefusal(error) { return startDJInSpotify() }
         switch error as? MusicError {
         case .noDevice:
             rebase { $0.isPlaying = false }
             report(error)
             if isLatest, opensSpotify {
                 pendingCommand = run
-                host.openSpotify()
+                pendingStation = station
+                host.openSpotify(nil)
             }
         case .forbidden(let message) where message.localizedCaseInsensitiveContains("restriction"):
             // Usually means it was already done, such as pausing what's already paused.
@@ -1370,6 +1720,15 @@ final class PlayerModel {
         playback = nil
         commandCount += 1
         pendingCommand = nil
+        pendingStation = nil
+        stopTuning()
+        stations = [.dj]
+        stationsFetched = .distantPast
+        dial = Station.dj.frequency
+        onAir = nil
+        shuffleBefore = nil
+        djRequest = nil
+        needsSpotifyForDJ = false
         lastCommand = nil
         seekTask?.cancel()
         volumeTask?.cancel()
@@ -1397,7 +1756,7 @@ final class PlayerModel {
         switch stack[index].kind {
         case .list(let list): source = list
         case .covers: source = .albums
-        case .menu, .nowPlaying, .clock: return
+        case .menu, .nowPlaying, .clock, .radio, .stations: return
         }
         stack[index].isLoading = true
         stack[index].error = nil
@@ -1474,8 +1833,9 @@ final class PlayerModel {
         let screen = screen, playing = playback?.track
         show.page = switch screen.kind {
         case .nowPlaying: .playing
+        case .radio: .radio
         case .list, .covers: .list
-        case .menu, .clock: stack.count == 1 ? .home : .menu
+        case .menu, .clock, .stations: stack.count == 1 ? .home : .menu
         }
         show.isCovers = screen.kind == .covers
         show.isClock = screen.kind == .clock
@@ -1489,9 +1849,11 @@ final class PlayerModel {
             let row = screen.rows[index]
             var isCurrent = false
             if let playing, case .play(let track) = row.action { isCurrent = track.isSame(as: playing) }
+            if let onAir, case .tune(let frequency) = row.action { isCurrent = frequency == onAir.frequency }
             return Showing.Row(title: row.title, detail: row.detail, value: row.value, opens: row.opensScreen, isCurrent: isCurrent, icon: row.icon, art: row.art)
         }
-        if screen.kind != .nowPlaying, screen.rows.isEmpty {
+        if screen.kind == .radio { show.radio = radio() }
+        if screen.kind != .nowPlaying, screen.kind != .radio, screen.rows.isEmpty {
             show.message = screen.kind == .clock ? Self.clock(at: now) : screen.message ?? screen.error ?? (screen.isLoading || screen.nextOffset != nil ? "Loading…" : "Nothing here")
         }
         if let playback, let track = playback.track {

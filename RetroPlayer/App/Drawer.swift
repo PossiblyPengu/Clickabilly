@@ -72,7 +72,7 @@ struct Drawer: View {
                 } header: { Text("Phone") } footer: { Text("Stay Awake keeps the screen on while this app is open. That uses more battery.") }
                 Section("Spotify") {
                     if model.isSignedIn {
-                        Button("Open Spotify") { model.host.openSpotify() }
+                        Button("Open Spotify") { model.host.openSpotify(nil) }
                         Button("Sign Out", role: .destructive) { model.signOut() }
                     } else {
                         Button("Sign in to Spotify") {
@@ -289,6 +289,19 @@ private struct Help: View {
                 case .another: item("Shake it", "Shuffles, and plays something else.")
                 case .shuffle: item("Press Play twice, then shake it", "Turns shuffle on or off, and plays something else.")
                 case nil: EmptyView()
+                }
+            }
+            if let tuner = blueprint.firmware.tuner {
+                Section("Radio") {
+                    item("Listen", "Open the radio in the player's menu. Spotify's DJ is live on \(Station.written(Station.dj.frequency)), and your playlists are the other stations.")
+                    if blueprint.hasMenus, input != .touch {
+                        item("Next and Previous", tuner.byPresets ? "Go from station to station. Hold one to search along the dial." : "Tune a step at a time. Hold one to search for the next station.")
+                        if let key = tuner.keys.first(where: { $0.value == .tuning })?.key {
+                            item(key == .play ? "Play" : "Press the middle", "Switches between stations and the whole dial." + (key == .play ? " Hold it for silence." : " Hold it for the main menu."))
+                        }
+                        if tuner.keys[.select] == .nextPreset { item("Press the middle", "Goes to the next station.") }
+                    }
+                    item("In between stations", "It is silent, because Spotify's songs may not be mixed with noise.")
                 }
             }
             Section("Here") {

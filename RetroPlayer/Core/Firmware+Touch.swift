@@ -239,14 +239,18 @@ extension Firmware {
     static let nanoTall: Firmware = {
         let list: [Entry] = [Entry("Playlists", .playlists, .playlists), Entry("Artists", .artists, .artists), Entry("Albums", .albums, .albums), Entry("Songs", .songs, .songs), Entry("Shuffle Songs", .shuffleSongs, .shuffle)]
         return Firmware(title: "", visible: 99, home: [Entry("Music", .menu(list), .music), Entry("Videos", .empty("No videos"), .videos), Entry("Podcasts", .empty("No podcasts"), .podcasts),
-                                                       Entry("Photos", .empty("No photos"), .photos), touchSettings, Entry("Clickabilly", .app, .app)]) { now in
+                                                       Entry("Photos", .empty("No photos"), .photos), Entry("Radio", .radio, .radio), Entry("Clock", .clock, .clock),
+                                                       touchSettings, Entry("Clickabilly", .app, .app)]) { now in
             var d = Drawing(), picture = Picture()
             let w = 240.0, h = 432.0
             if now.page == .home {
                 let all = CGRect(0, 0, w, h)
                 d.fill(all, .down(all, 0xA9ABAD, 0x8F9294))
-                for (index, row) in now.rows.enumerated() {
-                    let r = CGRect(at: 63 + Double(index % 2) * 114, 84 + Double(index / 2) * 127, 88, 88)
+                // Pages of six, swiped sideways.
+                let pages = (now.rows.count + 5) / 6, page = min(now.selection / 6, max(pages - 1, 0))
+                for dot in 0..<pages { d.fill(.circle(120 + (Double(dot) - Double(pages - 1) / 2) * 13, 422, 3.4), dot == page ? .white(1) : .black(0.4)) }
+                for (index, row) in now.rows.enumerated() where index / 6 == page {
+                    let place = index % 6, r = CGRect(at: 63 + Double(place % 2) * 114, 80 + Double(place / 2) * 126, 88, 88)
                     (row.icon ?? .app).button(&d, r, round: true, gloss: false)
                     d.text(row.title, CGRect(r.midX - 57, r.maxY + 3, 114, 22), Typeface(.helveticaBold, 17), .black(0.35), .centre)
                     d.text(row.title, CGRect(r.midX - 57, r.maxY + 2, 114, 22), Typeface(.helveticaBold, 17), 0xFFFFFF, .centre)
@@ -277,7 +281,9 @@ extension Firmware {
             } else {
                 d.fill(CGRect(0, 0, w, h), 0xFFFFFF)
                 let rows = now.rows, row = 59.0
-                if let message = now.message ?? (now.page == .playing ? "Nothing is playing" : nil) {
+                if now.isClock {
+                    d.clock(now, in: CGRect(10, 40, 220, 380), Typeface(.helveticaBold, 26), Typeface(.helvetica, 17), ink: 0x2B2F34, grey: 0x7D838A)
+                } else if let message = now.message ?? (now.page == .playing ? "Nothing is playing" : nil) {
                     d.text(message, CGRect(16, 120, 208, 160), Typeface(.helveticaBold, 19), 0x7D838A, .centre, .wrap)
                 } else {
                     picture.scroller = Scroller(area: CGRect(0, 26, w, h - 26), rowHeight: row) { index in
@@ -302,8 +308,98 @@ extension Firmware {
             if let notice = now.notice { picture.over.banner(notice, in: CGRect(0, 0, w, h), Typeface(.helveticaBold, 15)) }
             picture.drawing = d
             return picture
+        }.with {
+            $0.pageSize = 6
+            $0.tuner = Tuner(title: "Radio", list: "Local Stations") { now in
+                guard let radio = now.radio else { return Picture() }
+                var d = Drawing(), picture = Picture()
+                let w = 240.0, h = 432.0, all = CGRect(0, 0, w, h)
+                night(&d, all)
+                // The top is as dark as the song's own screen, with the names from the broadcast.
+                let head = CGRect(0, 0, w, 96)
+                d.fill(head, .down(head, at: [(0, 0x3A3D40), (0.3, 0x1C1E20), (1, 0x0C0D0F)]))
+                d.fill(CGRect(0, 95, w, 1), .white(0.14))
+                status(&d, w, 26, now, ink: 0xFFFFFF, back: nil, label: nil)
+                d.fill(Sign.back(CGRect(9, 7, 9, 12)), .white(0.9))
+                d.text(radio.artist, CGRect(10, 27, 220, 19), Typeface(.helvetica, 14.5), 0xB9BDC2, .centre, .slide)
+                d.text(radio.title, CGRect(10, 45, 220, 22), Typeface(.helveticaBold, 17), 0xFFFFFF, .centre, .slide)
+                d.text(radio.station ?? "", CGRect(10, 67, 220, 19), Typeface(.helvetica, 14.5), 0xB9BDC2, .centre, .slide)
+                huge(&d, radio, CGRect(0, 150, w, 110), 84)
+                if let volume = now.volume {
+                    d.fill(Sign.speaker(CGRect(14, 121, 12, 12), waves: 0), 0xE6E8EA)
+                    d.fill(Sign.speaker(CGRect(210, 121, 16, 12), waves: 2), 0xE6E8EA)
+                    slider(&d, CGRect(36, 119, 166, 16), volume, knob: 8, silver: true)
+                }
+                star(&d, CGRect(12, 292, 22, 22), radio)
+                info(&d, CGRect(204, 292, 22, 22))
+                strip(&d, CGRect(0, 324, w, 48), radio, span: 2.4, size: 14)
+                let foot = CGRect(0, 372, w, 60)
+                d.fill(foot, .down(foot, 0x2A2C2F, 0x0B0C0D))
+                chrome(&d, Sign.previous(CGRect(at: 48, 402, 34, 18)), CGRect(at: 48, 402, 34, 18))
+                let stop = CGRect(at: 120, 402, 21, 21)
+                chrome(&d, radio.isMuted ? Sign.play(CGRect(at: 122, 402, 22, 24)) : [.rect(stop)], stop)
+                chrome(&d, Sign.next(CGRect(at: 192, 402, 34, 18)), CGRect(at: 192, 402, 34, 18))
+                picture.targets = [
+                    .init(area: CGRect(0, 0, 60, 60), action: .key(.menu), label: "Back"), .init(area: CGRect(190, 278, 50, 44), action: .key(.presets), label: "Stations"),
+                    .init(area: CGRect(0, 324, w, 48), action: .dial(2.4), label: "Frequency"), .init(area: CGRect(10, 376, 72, 54), action: .key(.previous), label: "Previous station"),
+                    .init(area: CGRect(84, 376, 72, 54), action: .key(.play), label: "Play or stop"), .init(area: CGRect(158, 376, 72, 54), action: .key(.next), label: "Next station"),
+                ]
+                if let notice = now.notice { picture.over.banner(notice, in: all, Typeface(.helveticaBold, 15)) }
+                picture.drawing = d
+                return picture
+            }
         }
     }()
+
+    // MARK: Radio on both nanos
+
+    /// Dark blue with a glow in the middle.
+    private static func night(_ d: inout Drawing, _ r: CGRect) {
+        d.fill(r, 0x04070D)
+        d.fill(r, .radial(Ink.even([0x16497F, 0x0B2546, 0x050B16, 0x04070D]), CGPoint(x: r.midX, y: r.minY + r.height * 0.6), r.width * 0.78))
+    }
+
+    /// The frequency in shaded white, standing on glass.
+    private static func huge(_ d: inout Drawing, _ radio: Showing.Radio, _ r: CGRect, _ size: Double) {
+        let type = Typeface(.helveticaBold, size), wide = (Double(radio.written.count) * 0.556 - 0.278) * size, left = r.midX - wide / 2 - size * 0.14
+        let line = CGRect(left, r.minY, wide + size, r.height), tint: Tint = radio.isMuted ? 0x9AA3AD : 0xF2F4F6
+        d.group(clip: .rect(CGRect(r.minX, r.midY + size * 0.38, r.width, size * 0.4)), alpha: 0.16) { d in
+            d.turned(0, about: CGPoint(x: r.midX, y: r.midY + size * 0.37), scale: (1, -1)) { $0.text(radio.written, line, type, tint) }
+        }
+        d.text(radio.written, line.offsetBy(dx: 0, dy: 1.5), type, .black(0.6))
+        d.text(radio.written, line, type, tint)
+        d.group(clip: .rect(CGRect(r.minX, r.minY, r.width, r.height * 0.5))) { $0.text(radio.written, line, type, .white()) }
+        d.text("FM", CGRect(left + wide + size * 0.06, r.midY + size * 0.12, size * 0.5, size * 0.26), Typeface(.helveticaBold, size * 0.2), 0xDDE1E6)
+    }
+
+    private static func chrome(_ d: inout Drawing, _ forms: [Form], _ r: CGRect) { for form in forms { d.fill(form, .down(r, 0xFFFFFF, 0xB9BDC2)) } }
+
+    /// Lit when the station is one of the presets.
+    private static func star(_ d: inout Drawing, _ r: CGRect, _ radio: Showing.Radio) {
+        d.fill(Sign.star(r), radio.preset == nil ? .down(r, 0x8A9096, 0x565B61) : .down(r, 0x9AD2F8, 0x3E9BE0))
+    }
+
+    private static func info(_ d: inout Drawing, _ r: CGRect) {
+        d.fill(.oval(r), .down(r, 0xC9CDD2, 0x7D838A))
+        d.text("i", r, Typeface(.helveticaBold, r.height * 0.72), 0x1C1F23, .centre)
+    }
+
+    /// The strip that a finger pulls past the red needle. A yellow triangle marks each station.
+    private static func strip(_ d: inout Drawing, _ r: CGRect, _ radio: Showing.Radio, span: Double, size: Double) {
+        let middle = Double(radio.frequency) / 10, from = max(middle - span / 2, 87.5), to = min(middle + span / 2, 107.9), each = r.width / span
+        d.fill(r, .across(r, at: [(0, 0x050505), (0.5, 0x2F2B26), (1, 0x050505)]))
+        d.fill(CGRect(r.minX, r.minY, r.width, 1), .white(0.16))
+        let part = CGRect(r.midX + (from - middle) * each, r.minY, (to - from) * each, r.height)
+        d.numbers(CGRect(part.minX, r.minY + 2, part.width, r.height * 0.42), from: from, to: to, (88...107).filter { Double($0) >= from && Double($0) <= to }, Typeface(.helveticaBold, size), .white(0.85))
+        d.ruler(CGRect(part.minX, r.minY + r.height * 0.5, part.width, r.height * 0.4), from: from, to: to, each: 0.2, long: 5, short: 0.6, stands: true, .white(0.45), 1.2)
+        for spot in radio.presets where Double(spot) / 10 >= from && Double(spot) / 10 <= to {
+            let x = r.midX + (Double(spot) / 10 - middle) * each
+            d.fill(.polygon([(x - size * 0.34, r.maxY - 1), (x + size * 0.34, r.maxY - 1), (x, r.maxY - size * 0.62)]), 0xF7C52E)
+        }
+        d.fill(CGRect(r.midX - 1.2, r.minY + 2, 2.4, r.height - 4), .down(r, 0xFF5A3C, 0xC81E10))
+        // The strip lies on a drum, so its ends are in the dark.
+        d.fill(r, .across(r, at: [(0, .black(0.75)), (0.22, .black(0)), (0.78, .black(0)), (1, .black(0.75))]))
+    }
 
     private static func nanoBar(_ d: inout Drawing, _ w: Double, _ now: Showing, title: String, back: Bool, _ picture: inout Picture) {
         let bar = CGRect(0, 0, w, 26)
@@ -325,7 +421,8 @@ extension Firmware {
 
     static let nanoSquare = Firmware(title: "", visible: 99, home: [
         Entry("Playlists", .playlists, .playlists), Entry("Now Playing", .nowPlaying, .nowPlaying), Entry("Artists", .artists, .artists), Entry("Songs", .songs, .songs),
-        Entry("Albums", .albums, .albums), Entry("Shuffle", .shuffleSongs, .shuffle), touchSettings, Entry("Clickabilly", .app, .app),
+        Entry("Radio", .radio, .radio), Entry("Albums", .albums, .albums), Entry("Photos", .empty("No photos"), .photos), touchSettings,
+        Entry("Clock", .clock, .clock), Entry("Podcasts", .empty("No podcasts"), .podcasts), Entry("Shuffle", .shuffleSongs, .shuffle), Entry("Clickabilly", .app, .app),
     ]) { now in
         var d = Drawing(), picture = Picture()
         let w = 240.0, all = CGRect(0, 0, 240, 240)
@@ -376,7 +473,9 @@ extension Firmware {
         } else {
             d.fill(all, 0xFFFFFF)
             let rows = now.rows, row = 48.0
-            if let message = now.message ?? (now.page == .playing ? "Nothing is playing" : nil) {
+            if now.isClock {
+                d.clock(now, in: CGRect(10, 44, 220, 192), Typeface(.helveticaBold, 21), Typeface(.helvetica, 14.5), ink: 0x2B2F34, grey: 0x7D838A)
+            } else if let message = now.message ?? (now.page == .playing ? "Nothing is playing" : nil) {
                 d.text(message, CGRect(16, 60, 208, 150), Typeface(.helveticaBold, 18), 0x7D838A, .centre, .wrap)
             } else {
                 picture.scroller = Scroller(area: CGRect(0, 40, w, 200), rowHeight: row) { index in
@@ -405,5 +504,50 @@ extension Firmware {
         if let notice = now.notice { picture.over.banner(notice, in: all, Typeface(.helveticaBold, 14)) }
         picture.drawing = d
         return picture
-    }.with { $0.pageSize = 4 }
+    }.with {
+        $0.pageSize = 4
+        $0.tuner = Tuner(title: "Radio", list: "Local Stations") { now in
+            guard let radio = now.radio else { return Picture() }
+            var d = Drawing(), picture = Picture()
+            let all = CGRect(0, 0, 240, 240), hasControls = now.info % 2 == 1
+            night(&d, all)
+            // At first only the number. A tap puts the controls there.
+            if hasControls {
+                let line = CGRect(0, 14, 240, 38), wide = (Double(radio.written.count) * 0.556 - 0.278) * 33
+                d.text(radio.written, line.offsetBy(dx: -8, dy: 0), Typeface(.helveticaBold, 33), 0xFFFFFF, .centre)
+                d.text("FM", CGRect(114 + wide / 2, 32, 30, 14), Typeface(.helveticaBold, 11.5), 0xDDE1E6)
+                d.text(radio.words, CGRect(8, 54, 224, 19), Typeface(.helvetica, 15), 0xB9BDC2, .centre, .slide)
+                let left = CGRect(at: 48, 112, 38, 22), middle = CGRect(at: 120, 112, 30, 30), right = CGRect(at: 192, 112, 38, 22)
+                chrome(&d, Sign.previous(left), left)
+                chrome(&d, radio.isMuted ? Sign.play(middle.insetBy(dx: 1, dy: 0)) : [.rect(middle.insetBy(dx: 2, dy: 2))], middle)
+                chrome(&d, Sign.next(right), right)
+                strip(&d, CGRect(0, 152, 240, 50), radio, span: 2.4, size: 15)
+                picture.targets = [
+                    .init(area: CGRect(0, 0, 240, 76), action: .key(.info), label: "Hide the controls"), .init(area: CGRect(0, 152, 240, 50), action: .dial(2.4), label: "Frequency"),
+                    .init(area: CGRect(6, 78, 78, 72), action: .key(.previous), label: "Previous station"), .init(area: CGRect(84, 78, 72, 72), action: .key(.play), label: "Play or stop"),
+                    .init(area: CGRect(156, 78, 78, 72), action: .key(.next), label: "Next station"),
+                ]
+            } else {
+                d.text(radio.artist, CGRect(8, 14, 224, 20), Typeface(.helvetica, 16), 0xB9BDC2, .centre, .slide)
+                d.text(radio.title, CGRect(8, 33, 224, 22), Typeface(.helveticaBold, 17), 0xFFFFFF, .centre, .slide)
+                d.text(radio.station ?? "", CGRect(8, 54, 224, 19), Typeface(.helvetica, 15), 0xB9BDC2, .centre, .slide)
+                huge(&d, radio, CGRect(0, 78, 240, 110), 88)
+                picture.targets = [.init(area: CGRect(0, 0, 240, 200), action: .key(.info), label: "Show the controls")]
+            }
+            if let volume = now.volume {
+                d.fill(CGRect(0, 176, 240, 30), .black(0.72))
+                d.fill(Sign.speaker(CGRect(16, 184, 14, 14), waves: 0), 0xFFFFFF)
+                d.fill(Sign.speaker(CGRect(208, 184, 18, 14), waves: 2), 0xFFFFFF)
+                slider(&d, CGRect(40, 183, 158, 16), volume, knob: 9, silver: true)
+            }
+            star(&d, CGRect(46, 211, 21, 21), radio)
+            d.fill(Sign.back(CGRect(14, 214, 11, 14)), .white(0.85))
+            for (dot, isOn) in [(0.0, !hasControls), (1, hasControls)] { d.fill(.circle(114 + dot * 12, 222, 2.8), .white(isOn ? 1 : 0.35)) }
+            info(&d, CGRect(209, 211, 21, 21))
+            picture.targets += [.init(area: CGRect(0, 202, 44, 38), action: .key(.menu), label: "Back"), .init(area: CGRect(190, 202, 50, 38), action: .key(.presets), label: "Stations")]
+            if let notice = now.notice { picture.over.banner(notice, in: all, Typeface(.helveticaBold, 14)) }
+            picture.drawing = d
+            return picture
+        }
+    }
 }

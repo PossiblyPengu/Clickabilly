@@ -354,7 +354,7 @@ extension Blueprint {
         d.shine(form, isPale ? 0.2 : 0.1, at: 0.42)
     }
 
-    static let shuttle = Blueprint(width: 77, height: 25, depth: 16, input: .keys, firmware: .sansaGlow) { skin, d in
+    static let shuttle = Blueprint(width: 77, height: 25, depth: 16, input: .keys, firmware: .sansaExpress) { skin, d in
         let w = 77.0, h = 25.0, tint = Tint(skin.body), ink: Tint = 0xC6CBD2, y = 12.4
         d.rocker(y: h, 56, 13, 0x9DA1A6)
         d.holdSwitch(CGRect(w - 0.8, 9, 1.5, 6.6), 0x9DA1A6, dy: 1.5)

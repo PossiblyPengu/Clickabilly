@@ -10,7 +10,7 @@ extension Firmware {
     /// Black on silver, 100 by 68. Menus are tabs with a pointed end.
     static let cali = Firmware(title: "Main Menu", visible: 4, home: [
         Entry("Play Music", .menu([Entry("Play All", .shuffleSongs), Entry("Play Track", .songs), Entry("Artists", .artists), Entry("Albums", .albums), Entry("Playlists", .playlists)])),
-        Entry("Tuner", .empty("No stations")), Entry("Stopwatch", .empty("00:00.0")),
+        Entry("Tuner", .radio), Entry("Stopwatch", .empty("00:00.0")),
         Entry("Settings", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Backlight", .backlight), Entry("Key Beep", .clicker), Entry("Clickabilly", .app)])), Entry("About", .app),
     ], screen: { now in
         var picture = Picture()
@@ -77,6 +77,42 @@ extension Firmware {
         $0.playingKeys = [.up: .play, .down: .stop, .menu: .home]
         $0.hidesNowPlaying = true
         $0.showsVolume = true
+        // Pressing the stick goes from tuning by hand to the presets and back.
+        $0.tuner = Tuner(title: "Tuner", byPresets: false, keys: [.select: .tuning]) { now in
+            guard let radio = now.radio else { return Picture() }
+            var picture = Picture(), lcd = Pixels(100, 68, [0x14161A])
+            let small = PixelFont.plain10
+            for bar in 0..<7 { let h = 1 + bar; bar < Int((now.volume ?? now.level) * 7 + 0.5) ? lcd.fill(1 + bar * 3, 9 - h, 2, h) : lcd.fill(1 + bar * 3, 8, 2, 1) }
+            if radio.isStereo { lcd.waves(32, 2) }
+            if radio.isMuted { lcd.muted(56, 1) } else { lcd.picture("...#... ..##..# ####.#. ####.#. ####.#. ..##..# ...#...", 56, 1) }
+            lcd.frame(79, 1, 15, 8, round: true)
+            lcd.fill(94, 3, 2, 4)
+            lcd.fill(81, 3, Int(11 * now.battery + 0.5), 4)
+            if radio.byPresets {
+                // A strip of boxes, with the chosen one filled.
+                let first = min(max((radio.preset ?? 1) - 3, 0), max(radio.presets.count - 5, 0))
+                for slot in 0..<5 where first + slot < radio.presets.count {
+                    let number = first + slot + 1
+                    lcd.frame(2 + slot * 19, 12, 20, 13)
+                    lcd.text("\(number)", in: 3 + slot * 19, 14, 18, small, .centre)
+                    if number == radio.preset { lcd.invert(3 + slot * 19, 13, 18, 11) }
+                }
+            } else {
+                for (slot, number) in [88, 93, 98, 103, 108].enumerated() { lcd.text("\(number)", in: 4 + slot * 20 - 6, 11, 20, small, .centre) }
+                lcd.fill(3, 25, 94, 1)
+                for tick in 0...20 { lcd.fill(3 + Int(Double(tick) * 4.65), 22, 1, 3) }
+                lcd.picture("####### .#####. ..###.. ...#...", Int((93 * radio.share(88, 108)).rounded()), 21)
+            }
+            let number = radio.written + "0", wide = PixelFont.bold16.width(number), left = (100 - wide - small.width("MHz") - 2) / 2
+            lcd.text(number, left, 25, .bold16)
+            lcd.text("MHz", left + wide + 2, 30, small)
+            picture.isMoving = lcd.text(radio.words, in: 2, 41, 96, small, .centre, slide: now.age)
+            lcd.fill(1, 53, 98, 1)
+            lcd.text(radio.isSeeking ? "SEARCH" : radio.byPresets ? "PRESET" : "MANUAL", in: 0, 55, 100, .plain12, .centre)
+            if let notice = now.notice { lcd.banner(notice, small) }
+            picture.drawing.lcd(lcd)
+            return picture
+        }
     }
 
     // MARK: PMP300, 1998

@@ -128,6 +128,56 @@ extension String {
     }
 }
 
+// MARK: Tuners
+
+extension Drawing {
+    /// The marks of a dial between two frequencies, hanging from the top of the box, or standing on its foot. Whole ones reach across.
+    mutating func ruler(_ r: CGRect, from: Double, to: Double, each step: Double, long every: Int = 5, short: Double = 0.55, stands: Bool = false, _ tint: Tint, _ width: Double = 1) {
+        for mark in Int((from / step - 0.001).rounded(.up))...Int((to / step + 0.001).rounded(.down)) {
+            let x = r.minX + r.width * (Double(mark) * step - from) / (to - from), height = mark % every == 0 ? r.height : r.height * short
+            fill(CGRect(x - width / 2, stands ? r.maxY - height : r.minY, width, height), tint)
+        }
+    }
+
+    /// Numbers along a dial, each in the middle of its mark.
+    mutating func numbers(_ r: CGRect, from: Double, to: Double, _ list: [Int], _ type: Typeface, _ tint: Tint) {
+        for number in list { text("\(number)", CGRect(r.minX + r.width * (Double(number) - from) / (to - from) - 30, r.minY, 60, r.height), type, tint, .centre) }
+    }
+
+    /// Whether a station comes in: a dot with waves at both sides.
+    mutating func waves(_ x: Double, _ y: Double, _ size: Double, _ tint: Tint) {
+        fill(.circle(x, y, size * 0.13), tint)
+        for radius in [0.42, 0.78] { for turn in [0.0, 180] {
+            fill(.arc(x, y, inner: size * (radius - 0.09), outer: size * (radius + 0.09), from: turn - 48, to: turn + 48), tint)
+        } }
+    }
+
+    /// A speaker that is crossed out.
+    mutating func muted(_ r: CGRect, _ tint: Tint) {
+        fill(Sign.speaker(r, waves: 0), tint)
+        for (a, b) in [(r.minY + r.height * 0.24, r.maxY - r.height * 0.24), (r.maxY - r.height * 0.24, r.minY + r.height * 0.24)] {
+            stroke(.path([.move(CGPoint(x: r.minX + r.width * 0.66, y: a)), .line(CGPoint(x: r.maxX, y: b))]), tint, r.height * 0.13)
+        }
+    }
+}
+
+extension Pixels {
+    /// The same in dots, 13 by 5.
+    mutating func waves(_ x: Int, _ y: Int, _ ink: UInt8 = 1) { picture(".#..#...#..#. #..#.....#..# #..#..#..#..# #..#.....#..# .#..#...#..#.", x, y, ink) }
+
+    /// 9 by 7.
+    mutating func muted(_ x: Int, _ y: Int, _ ink: UInt8 = 1) { picture("...#..... ..##.#.#. ####..#.. ####.#.#. ####..... ..##..... ...#.....", x, y, ink) }
+
+    /// The marks of a dial from 87.5 to 108, and a needle.
+    mutating func ruler(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ radio: Showing.Radio, _ ink: UInt8 = 1, needle: Bool = true) {
+        for mark in 88...108 {
+            let tall = mark % 4 == 0 ? h : h / 2, place = x + Int((Double(w - 1) * (Double(mark) - 87.5) / 20.5).rounded())
+            fill(place, y + h - tall, 1, tall, ink)
+        }
+        if needle { fill(x + Int((Double(w - 1) * radio.share()).rounded()) - 1, y - 2, 3, h + 2, ink) }
+    }
+}
+
 extension Drawing {
     /// Stands in for a cover that is missing or on its way.
     mutating func plainCover(_ r: CGRect, for album: String) {
