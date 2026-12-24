@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 extension Blueprint {
     static let trail = Blueprint(width: 65, height: 63.8, depth: 20, input: .keys, firmware: .cali, isLCD: true) { skin, d in

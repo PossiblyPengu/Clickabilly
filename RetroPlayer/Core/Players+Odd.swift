@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 extension Blueprint {
     static let dice = Blueprint(width: 24, height: 72.6, depth: 8, input: .keys, firmware: .mobiblu) { skin, d in

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 extension Blueprint {
     static let groove = Blueprint(width: 54, height: 95.5, depth: 16, input: .pad, firmware: .h10) { skin, d in

@@ -1,6 +1,9 @@
 // Draws players as SVG without a Mac, for a quick look: preview <folder> <skin>/<screen>...
 // Then scripts/preview/shoot.js turns them into pictures.
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 @testable import PlayerCore
 
 func number(_ value: Double) -> String { String(format: "%.3f", value) }

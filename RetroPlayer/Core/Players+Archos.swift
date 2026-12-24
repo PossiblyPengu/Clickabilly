@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 extension Blueprint {
     static let brick = Blueprint(width: 82.6, height: 115, depth: 34, input: .keys, firmware: .jukebox, isLCD: true) { skin, d in

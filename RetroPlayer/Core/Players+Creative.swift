@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 extension Blueprint {
     static let marshmallow = Blueprint(width: 51, height: 84, depth: 19, input: .pad, firmware: .zenMicro, isLCD: true) { skin, d in

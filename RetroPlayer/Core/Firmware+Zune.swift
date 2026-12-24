@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// The software of the Zunes: words instead of pictures, and lots of black.
 extension Firmware {

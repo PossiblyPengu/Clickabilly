@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// The pictures of SanDisk's main menus, drawn for this app in the same spirit: brushed steel, orange leather and glass.
 extension Drawing {

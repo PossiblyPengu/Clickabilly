@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// How cases, keys and glass are drawn. The lamp is at the top left.
 extension Device {
