@@ -247,6 +247,7 @@ for name in arguments.dropFirst(2) {
     guard let skin = Skin.find(part[0]) else { print("no such player: \(part[0])"); continue }
     let blueprint = skin.blueprint
     let screen = part.count > 1 ? part[1] : "home"
+    if ["radio", "tuned", "silent", "radiovolume", "controls"].contains(screen), blueprint.firmware.tuner == nil { continue }
     let extra = part.count > 2 ? blueprint.width / 0.462 - blueprint.height : 0
     let device = blueprint.device(skin, extra: extra)
     var svg = SVG()

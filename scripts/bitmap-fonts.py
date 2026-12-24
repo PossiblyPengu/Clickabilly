@@ -37,8 +37,15 @@ for argument in sys.argv[1:]:
                 value = int(bits, 16) << 16 >> len(bits) * 4
                 y = ascent - bottom - h + i
                 if 0 <= y < len(rows): rows[y] = (value >> left if left >= 0 else value << -left) & 0xFFFF
-            # The smallest 4 looked like a plus sign, so it gets a taller slope.
-            if name == "plain10" and code == 52: rows[2:8] = [0x1000, 0x3000, 0x5000, 0x7800, 0x1000, 0x1000]
+            # In the smallest size the 4 looked like a plus sign, the 3 like an 8 and the V like a U, and words ran together.
+            better = {("plain10", 51): [0x7000, 0x0800, 0x3000, 0x0800, 0x0800, 0x7000], ("bold10", 51): [0xE000, 0x3000, 0x6000, 0x3000, 0x3000, 0xE000],
+                      ("plain10", 52): [0x1000, 0x3000, 0x5000, 0x7800, 0x1000, 0x1000], ("plain10", 86): [0x4400] * 3 + [0x2800, 0x2800, 0x1000], ("bold10", 86): [0xD800] * 3 + [0x7000, 0x7000, 0x2000]}
+            if (name, code) in better: rows[2:8] = better[name, code]
+            if name in ("plain10", "bold10") and code == 32: advance = 3
+            if name == "plain10" and code == 45: advance, rows[5] = 4, 0x6000
+            # M and W take all five dots of a cell, or they look like H and n.
+            wide = {77: [0x8800, 0xD800, 0xA800, 0xA800, 0x8800, 0x8800], 87: [0x8800, 0x8800, 0x8800, 0xA800, 0xD800, 0x8800], 109: [0, 0, 0xD000, 0xA800, 0xA800, 0xA800], 119: [0, 0, 0x8800, 0xA800, 0xA800, 0x5000]}
+            if name == "dots" and code in wide: advance, rows = 6, wide[code]
             if 32 <= code < 127:
                 while len(rows) > 1 and rows[-1] == 0: rows.pop()
                 letters.append(f"{code},{advance}," + "".join(f"{r:04X}" for r in rows))

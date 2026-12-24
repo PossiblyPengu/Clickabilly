@@ -134,7 +134,7 @@ struct PixelFont: Sendable {
         case "’", "‘", "´", "`": return glyph("'")
         case "“", "”": return glyph("\"")
         case "–", "—", "‐", "−": return glyph("-")
-        case "\u{A0}": return glyph(" ")
+        case "\u{A0}", "\n": return glyph(" ")
         case "ß": return glyph("B")
         case "ø": return glyph("o")
         case "Ø": return glyph("O")

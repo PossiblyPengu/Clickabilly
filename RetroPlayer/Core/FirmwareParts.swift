@@ -90,10 +90,10 @@ extension Pixels {
             x -= 5
         }
         if now.repeatMode != .off {
-            picture(".#..... ######. .#....# #....#. .######", x - 7, y)
-            x -= 10
+            picture(".....#... .######.. #....#..# #.......# #..#....# ..######. ...#.....", x - 9, y - 1)
+            x -= 11
         }
-        if now.shuffle { picture("##...##.# ..#.#..## ...#...## ..#.#..## ##...##.#", x - 9, y) }
+        if now.shuffle { picture(".......#.. ###..##### ...##..#.. ...##..... ...##..#.. ###..##### .......#..", x - 10, y - 1) }
     }
 
     /// A padlock, 7 by 8 dots.
@@ -108,10 +108,12 @@ extension Pixels {
     }
 
     mutating func banner(_ words: String, _ font: PixelFont) {
-        let lines = words.wrapped(to: width - 8, font), h = lines.count * (font.height + 1) + 4
-        fill(0, height - h, width, h, 0)
-        fill(0, height - h, width, 1)
-        for (line, words) in lines.enumerated() { text(words, in: 4, height - h + 3 + line * (font.height + 1), width - 8, font, .centre) }
+        // A window in the middle, so that nothing behind it is left cut in half along its edge.
+        let lines = words.wrapped(to: width - 16, font), w = min((lines.map(font.width).max() ?? 0) + 14, width), h = min(lines.count * (font.height + 1) + 7, height)
+        let x = (width - w) / 2, y = (height - h) / 2
+        fill(x - 1, y - 1, w + 2, h + 2, 0)
+        frame(x, y, w, h, round: true)
+        for (line, words) in lines.enumerated() { text(words, in: x + 4, y + 4 + line * (font.height + 1), w - 8, font, .centre) }
     }
 }
 

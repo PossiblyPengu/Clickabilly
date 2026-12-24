@@ -365,7 +365,9 @@ extension Firmware {
     }
 
     /// The frequency in shaded white, standing on glass.
-    private static func huge(_ d: inout Drawing, _ radio: Showing.Radio, _ r: CGRect, _ size: Double) {
+    private static func huge(_ d: inout Drawing, _ radio: Showing.Radio, _ r: CGRect, _ most: Double) {
+        // From 100 up there is one more digit to fit beside the "FM".
+        let size = min(most, r.width * (radio.written.count > 4 ? 0.32 : 1))
         let type = Typeface(.helveticaBold, size), wide = (Double(radio.written.count) * 0.556 - 0.278) * size, left = r.midX - wide / 2 - size * 0.14
         let line = CGRect(left, r.minY, wide + size, r.height), tint: Tint = radio.isMuted ? 0x9AA3AD : 0xF2F4F6
         d.group(clip: .rect(CGRect(r.minX, r.midY + size * 0.38, r.width, size * 0.4)), alpha: 0.16) { d in

@@ -56,7 +56,8 @@ extension Firmware {
             tab(0, 0, 14, filled: false)
             lcd.text(now.page == .playing ? "Now Playing" : now.title, in: 7, 1, 91, bold)
             if let message = now.message ?? (now.page == .playing ? "No music" : nil) {
-                message.wrapped(to: 90, words).enumerated().forEach { lcd.text($1, in: 4, 28 + $0 * 13, 92, words, .centre) }
+                let lines = message.wrapped(to: 90, words), top = lines.count > 3 ? 15 : 28
+                lines.enumerated().forEach { lcd.text($1, in: 4, top + $0 * (lines.count > 3 ? 12 : 13), 92, words, .centre) }
             }
             for (line, entry) in now.window(4).enumerated() where now.message == nil {
                 let y = 15 + line * 13, x = entry.isSelected ? 8 : 13, said = short(entry.row.value), value = said.isEmpty ? 0 : words.width(said) + 3

@@ -143,15 +143,14 @@ extension Firmware {
                 lcd.text("\(Int(volume * 25 + 0.5))", in: 60, 2, 34, words, .trailing)
                 for bar in 0..<24 { lcd.fill(bar * 4, bar < Int(volume * 24 + 0.5) ? 18 : 27, 3, bar < Int(volume * 24 + 0.5) ? 12 : 3) }
             } else {
-                if now.isPlaying { lcd.picture("#.... ##... ###.. ####. ##### ####. ###.. ##... #....", 0, 4) } else { lcd.picture("##.##*9", 0, 4) }
+                if now.isPlaying { lcd.picture("#.... ##... ###.. ####. ##### ####. ###.. ##... #....", 1, 4) } else { lcd.picture("##.##*9", 1, 4) }
                 let time = Showing.long(now.elapsed)
-                lcd.text(time, 8, 0, .bold14)
-                if now.isScrubbing { lcd.invert(7, 0, PixelFont.bold14.width(time) + 2, 16) }
+                lcd.text(time, 9, 0, .bold14)
+                if now.isScrubbing { lcd.invert(8, 0, PixelFont.bold14.width(time) + 2, 16) }
                 lcd.frame(81, 3, 14, 8)
                 lcd.fill(80, 5, 1, 4)
                 for bar in 0..<3 where now.battery > Double(bar) * 0.3 + 0.04 { lcd.fill(91 - bar * 4, 5, 2, 4) }
-                if now.shuffle { lcd.picture("##...#. ..#.### ..##.#. ##..###", 86, 13) }
-                if now.repeatMode != .off { lcd.picture(now.repeatMode == .one ? ".####.# #.##.## #.##.#. .####.." : ".####.# #....## #....#. .####..", 77, 13) }
+                lcd.modes(now, right: 95, 13)
                 lcd.picture("....## ....#.# ....#.. ....#.. .####.. #####.. .###...", 1, 21)
                 if lcd.text("\(track.title) - \(track.artist)", in: 10, 19, 86, words, slide: now.age) { picture.isMoving = true }
             }

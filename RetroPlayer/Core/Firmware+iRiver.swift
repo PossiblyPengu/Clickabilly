@@ -241,7 +241,7 @@ extension Firmware {
             // Number and time, then two boxes with names, then what kind of file it is.
             lcd.text(String(format: "%03d", now.place ?? 1), 4, 0, .fixed13)
             lcd.text(Showing.time(now.elapsed, digits: 2), 36, 0, .fixed13)
-            if now.isScrubbing { lcd.invert(35, 0, 37, 13) }
+            if now.isScrubbing { lcd.invert(35, 0, 42, 13) }
             lcd.text((now.shuffle ? "S" : "") + (now.repeatMode == .one ? "1" : now.repeatMode == .all ? "A" : ""), 78, 1, small)
             if !now.isPlaying { lcd.picture("##.##*8", 99, 1) }
             battery()

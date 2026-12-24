@@ -34,7 +34,7 @@ extension Firmware {
         var dots = Pixels(72, 9, [ink, ink.faded(0.045)])
         for cell in 0..<12 { dots.fill(cell * 6, 1, 5, 7, 2) }
         var words = "NO DISC", slides = true
-        if let volume = now.volume { (words, slides) = ("VOLUME " + String(format: "%5d", Int(volume * 20 + 0.5)), false) } else if let track = now.track {
+        if let notice = now.notice { words = notice } else if let volume = now.volume { (words, slides) = ("VOLUME " + String(format: "%5d", Int(volume * 20 + 0.5)), false) } else if let track = now.track {
             let artist = track.artist, title = track.title
             words = [title, artist, track.album, "\(artist) - \(title).mp3"][now.info % 4]
         }
@@ -98,7 +98,7 @@ extension Firmware {
             if row.opens || now.page == .home { oled.picture("###.... ####### #.....# #.....# #.....# #######", 1, 7) } else if row.value.isEmpty { oled.picture("...###### ...###### ...#....# ...#....# ...#....# .###..### ####.#### ####.#### .##...##.", 1, 5) }
             let room = row.value.isEmpty ? 100 : 62
             say(row.title, 12, room - 1)
-            oled.text(row.value, in: 72, y, 40, .plain12, .trailing)
+            oled.text(row.value, in: 70, y, 40, .plain12, .trailing)
             if now.selection > 0 { oled.picture("..#.. .###. #####", 113, 4) }
             if now.selection < now.rows.count - 1 { oled.picture("##### .###. ..#..", 113, 13) }
         }
@@ -280,7 +280,7 @@ extension Firmware {
         if !isPlayer {
             d.segments(now.weekday, 14, 100, width: 22, height: 25, thick: 4.2, ink, letters: true)
             d.segments(now.date, 82, 100, width: 14, height: 25, thick: 3.2, ink)
-        } else if let volume = now.volume {
+        } else if let notice = now.notice { line(notice, 42, 7) } else if let volume = now.volume {
             line("VOL " + String(format: "%2d", Int(volume * 15 + 0.5)), 40, 7)
         } else {
             // A small picture that dances along.

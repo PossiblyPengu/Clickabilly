@@ -23,7 +23,7 @@ extension Firmware {
         for bar in 0..<4 where now.battery > Double(bar) * 0.25 + 0.03 { lcd.fill(4 + bar * 3, 5, 2, 3) }
         if now.track != nil, now.isPlaying || Int(now.age * 2) % 2 == 0 { lcd.picture("#.... ##... ###.. ####. ###.. ##... #....", 25, 3) }
         if now.track == nil || now.page != .playing { lcd.picture(".###. ##### ##### ##### .###.", 33, 4) }
-        if now.isScrubbing { lcd.picture("#..#.. ##.##. ###### ##.##. #..#..", 40, 4) }
+        if now.isScrubbing { lcd.picture("#..#.. ##.##. ###### ##.##. #..#..", 32, 4) }
         lcd.text("Vol", 42, 3, .dots)
         for bar in 0..<6 where bar < Int((now.volume ?? now.level) * 6 + 0.9) { lcd.fill(59 + bar * 2, 9 - bar - 1, 1, bar + 2) }
         /// Eleven letters, moving along a letter at a time if there are more.
@@ -49,7 +49,7 @@ extension Firmware {
             lcd.text("AUDIO", 40, 37, .dots)
         } else {
             if let message = now.message ?? (now.page == .playing ? "No song" : nil) { line(message, 0) } else {
-                let row = now.rows[min(now.selection, now.rows.count - 1)]
+                let row = now.rows.isEmpty ? Showing.Row(title: "") : now.rows[min(now.selection, now.rows.count - 1)]
                 line(row.title, 0)
                 // What kind of file it is, which one of how many, and how deep in folders.
                 if row.opens { lcd.picture(".##... ###### ###### ###### ######", 3, 26) } else if row.value.isEmpty { lcd.picture("..#### ..#### ..#..# ..#..# .##.## .##.##", 3, 26) }

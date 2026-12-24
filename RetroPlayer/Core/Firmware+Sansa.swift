@@ -460,7 +460,7 @@ extension Firmware {
                 led.picture("#... ##.. ###. #### ###. ##.. #...", 121, 36, 2)
                 led.text(row.title, in: 42, 34, 76, bold, .trailing, 2)
             } else if now.page == .playing, let track = now.track {
-                led.modes(now, right: 11, 5)
+                led.modes(now, right: 27, 5)
                 if let place = now.place, let count = now.count { led.text(String(format: "%03d/%03d", place, count), in: 24, 2, 74, bold, .centre) }
                 battery()
                 if led.text(track.artist, in: 2, 17, 124, bold, .centre, 2, slide: now.age) { picture.isMoving = true }
@@ -489,8 +489,8 @@ extension Firmware {
                         let y = 16 + line * 16, value = entry.row.value.isEmpty ? 0 : bold.width(entry.row.value) + 4
                         if entry.row.isCurrent { led.picture("#.. ##. ### ##. #..", 4, y + 5, 2) }
                         let left = entry.row.isCurrent && !entry.isSelected ? 10 : 10
-                        if led.text(entry.row.title, in: left, y + 2, w - left - 9 - value, bold, .leading, 2, slide: entry.isSelected ? now.age : nil) { picture.isMoving = true }
-                        if value > 0 { led.text(entry.row.value, in: w - value - 7, y + 2, value, bold, .trailing, 2) }
+                        if led.text(entry.row.title, in: left, y + 2, w - left - 11 - value, bold, .leading, 2, slide: entry.isSelected ? now.age : nil) { picture.isMoving = true }
+                        if value > 0 { led.text(entry.row.value, in: w - value - 9, y + 2, value, bold, .trailing, 2) }
                         if entry.isSelected {
                             led.picture("...# ..## .### #### .### ..## ...#", 2, y + 4, 2)
                             if entry.row.opens || value > 0 { led.picture("#... ##.. ###. #### ###. ##.. #...", w - 6, y + 4, 2) }
