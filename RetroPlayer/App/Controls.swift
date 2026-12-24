@@ -87,11 +87,20 @@ struct HoldButton<Label: View>: View {
     }
 }
 
+/// Which set of labels and presses a ring has.
+enum WheelLayout {
+    /// Menu at the top, Play at the bottom (iPod).
+    case classic
+    /// Play at the top, Options at the bottom, and Back / Select at the sides (Sansa Fuze).
+    case fuze
+}
+
 /// A touch ring: circle it to scroll, tap its edges for the four buttons, tap the middle to select.
 struct WheelControl: View {
     let model: PlayerModel
     let size: CGFloat
     var showsLabels = true
+    var layout = WheelLayout.classic
     @State private var tracker = WheelTracker()
     @State private var didScroll = false
     @State private var holdTimer = HoldTimer()
@@ -130,13 +139,25 @@ struct WheelControl: View {
         .frame(width: size, height: size)
     }
 
-    private var labels: some View {
+    @ViewBuilder private var labels: some View {
         let offset = size * 0.4
-        return ZStack {
-            Text("MENU").offset(y: -offset)
-            Image(systemName: "playpause.fill").offset(y: offset)
-            Image(systemName: "backward.end.fill").offset(x: -offset)
-            Image(systemName: "forward.end.fill").offset(x: offset)
+        Group {
+            switch layout {
+            case .classic:
+                ZStack {
+                    Text("MENU").offset(y: -offset)
+                    Image(systemName: "playpause.fill").offset(y: offset)
+                    Image(systemName: "backward.end.fill").offset(x: -offset)
+                    Image(systemName: "forward.end.fill").offset(x: offset)
+                }
+            case .fuze:
+                ZStack {
+                    Image(systemName: "playpause.fill").offset(y: -offset)
+                    Image(systemName: "line.3.horizontal").offset(y: offset)
+                    Image(systemName: "backward.end.fill").offset(x: -offset)
+                    Image(systemName: "forward.end.fill").offset(x: offset)
+                }
+            }
         }
         .font(.system(size: max(size * 0.055, 11), weight: .bold))
         .foregroundStyle(Color(hex: model.skin.controlText))
@@ -154,7 +175,12 @@ struct WheelControl: View {
                 if didScroll || hypot(touch.translation.width, touch.translation.height) >= 12 { return holdTimer.cancel() }
                 let x = touch.startLocation.x - size / 2, y = touch.startLocation.y - size / 2
                 if showsLabels, abs(y) > abs(x) {
-                    holdTimer.begin { y < 0 ? model.goHome() : model.showNowPlaying() }
+                    switch layout {
+                    case .classic:
+                        holdTimer.begin { y < 0 ? model.goHome() : model.showNowPlaying() }
+                    case .fuze:
+                        if y < 0 { holdTimer.begin { model.showNowPlaying() } }
+                    }
                 }
             }
             .onEnded { touch in
@@ -170,10 +196,22 @@ struct WheelControl: View {
 
     private func press(x: CGFloat, y: CGFloat) {
         Haptics.shared.click()
-        if abs(y) > abs(x) {
-            y < 0 ? model.back() : model.playPause()
-        } else {
-            x < 0 ? model.previous() : model.next()
+        switch layout {
+        case .classic:
+            if abs(y) > abs(x) {
+                y < 0 ? model.back() : model.playPause()
+            } else {
+                x < 0 ? model.previous() : model.next()
+            }
+        case .fuze:
+            let onPlayScreen = model.screen.kind == .nowPlaying
+            if abs(y) > abs(x) {
+                if y < 0 { model.playPause() } else { model.hold() }
+            } else if x < 0 {
+                onPlayScreen ? model.previous() : model.back()
+            } else {
+                onPlayScreen ? model.next() : model.select()
+            }
         }
     }
 }
@@ -254,6 +292,30 @@ struct KeysAndWheelControl: View {
     private func key(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Key(model: model, symbol: symbol, label: label, shape: Circle(),
             width: width * 0.135, height: width * 0.135, action: action)
+    }
+}
+
+/// The Fuze's front: a wheel with Play above and Options below, and a Home key at its upper right.
+struct HomeWheelControl: View {
+    let model: PlayerModel
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        let wheel = min(width * 0.64, height * 0.76)
+        let home = width * 0.15
+        ZStack {
+            WheelControl(model: model, size: wheel, layout: .fuze)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, height * 0.08)
+            Key(model: model, symbol: "house.fill", label: "Home", shape: Circle(), width: home, height: home) {
+                model.goHome()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .padding(.trailing, width * 0.1)
+            .padding(.top, height * 0.01)
+        }
+        .frame(width: width, height: height)
     }
 }
 
@@ -545,6 +607,149 @@ struct JoystickControl: View {
         .buttonStyle(HardwareButtonStyle())
         .buttonRepeatBehavior(repeats ? .enabled : .disabled)
         .accessibilityLabel(label)
+    }
+}
+
+/// The Sansa m250's front: a cross of four keys around Select, with Menu and volume on the side.
+struct CrossPadControl: View {
+    let model: PlayerModel
+    let width: CGFloat
+    let height: CGFloat
+
+    private var pad: CGFloat { min(width * 0.72, height * 0.68) }
+    private var sideWidth: CGFloat { width * 0.08 }
+    private var onPlayScreen: Bool { model.screen.kind == .nowPlaying }
+
+    var body: some View {
+        let skin = model.skin
+        ZStack {
+            ZStack {
+                let shape = PlusShape(arm: 0.17)
+                shape
+                    .fill(Color(hex: skin.control))
+                    .overlay { RaisedEdge(shape: shape, width: pad * 0.05) }
+                    .background {
+                        shape.fill(.black.opacity(0.5)).blur(radius: 3).offset(x: 2, y: 3)
+                    }
+                VStack(spacing: 0) {
+                    arm("playpause.fill", onPlayScreen ? "Play or pause" : "Up", repeats: !onPlayScreen, action: up)
+                    HStack(spacing: 0) {
+                        arm("backward.end.fill", onPlayScreen ? "Previous track" : "Back", action: left)
+                        HoldButton(action: { model.select() }, hold: { model.hold() }, holdLabel: "Add to queue") {
+                            Circle()
+                                .fill(LinearGradient(colors: [Color(hex: skin.bodyShade), Color(hex: skin.body)],
+                                                     startPoint: .top, endPoint: .bottom))
+                                .overlay {
+                                    Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .black.opacity(0.35)],
+                                                                         startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                                }
+                                .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1.5)
+                                .padding(pad * 0.02)
+                                .frame(width: pad * 0.34, height: pad * 0.34)
+                        }
+                        .accessibilityLabel("Select")
+                        arm("forward.end.fill", onPlayScreen ? "Next track" : "Select", action: right)
+                    }
+                    arm("repeat", onPlayScreen ? "Repeat mode" : "Down", repeats: !onPlayScreen, action: down)
+                }
+            }
+            .frame(width: pad, height: pad)
+
+            VStack(spacing: height * 0.045) {
+                Key(model: model, symbol: "line.3.horizontal", label: "Menu", shape: Capsule(),
+                    width: sideWidth, height: width * 0.14) { model.back() }
+                rocker
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .padding(.trailing, width * 0.04)
+            .padding(.top, height * 0.06)
+        }
+        .frame(width: width, height: height)
+    }
+
+    private func up() { onPlayScreen ? model.playPause() : model.scroll(-1) }
+    private func down() { onPlayScreen ? model.cycleRepeat() : model.scroll(1) }
+    private func left() { onPlayScreen ? model.previous() : model.back() }
+    private func right() { onPlayScreen ? model.next() : model.select() }
+
+    private func arm(_ symbol: String, _ label: String, repeats: Bool = false,
+                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: pad * 0.11, weight: .bold))
+                .foregroundStyle(Color(hex: model.skin.controlText))
+                .frame(width: pad * 0.33, height: pad * 0.33)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(HardwareButtonStyle())
+        .buttonRepeatBehavior(repeats ? .enabled : .disabled)
+        .accessibilityLabel(label)
+    }
+
+    private var rocker: some View {
+        let w = sideWidth
+        let h = width * 0.24
+        let shape = RoundedRectangle(cornerRadius: w * 0.46, style: .continuous)
+        return ZStack {
+            shape.fill(Color(hex: model.skin.control))
+                .overlay { RaisedEdge(shape: shape, width: w * 0.16) }
+                .background { shape.fill(.black.opacity(0.5)).blur(radius: 2).offset(x: 1.5, y: 2) }
+            Rectangle()
+                .fill(Color(hex: model.skin.controlText).opacity(0.28))
+                .frame(width: w * 0.55, height: 1)
+            VStack(spacing: 0) {
+                rockerKey("plus", "Volume up", step: 1, height: h / 2)
+                rockerKey("minus", "Volume down", step: -1, height: h / 2)
+            }
+        }
+        .frame(width: w, height: h)
+    }
+
+    private func rockerKey(_ symbol: String, _ label: String, step: Int, height: CGFloat) -> some View {
+        Button { model.adjustVolume(step) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: sideWidth * 0.42, weight: .heavy))
+                .foregroundStyle(Color(hex: model.skin.controlText))
+                .frame(width: sideWidth, height: height)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(HardwareButtonStyle())
+        .accessibilityLabel(label)
+    }
+}
+
+/// The plus-shaped base of a cross pad.
+private struct PlusShape: InsettableShape {
+    /// Half the width of each arm, as a share of the shorter side.
+    var arm: CGFloat
+    var insetAmount: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let box = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        guard box.width > 0, box.height > 0 else { return Path() }
+        let half = min(box.width, box.height) * arm
+        let cx = box.midX, cy = box.midY
+        var path = Path()
+        path.move(to: CGPoint(x: cx - half, y: box.minY))
+        path.addLine(to: CGPoint(x: cx + half, y: box.minY))
+        path.addLine(to: CGPoint(x: cx + half, y: cy - half))
+        path.addLine(to: CGPoint(x: box.maxX, y: cy - half))
+        path.addLine(to: CGPoint(x: box.maxX, y: cy + half))
+        path.addLine(to: CGPoint(x: cx + half, y: cy + half))
+        path.addLine(to: CGPoint(x: cx + half, y: box.maxY))
+        path.addLine(to: CGPoint(x: cx - half, y: box.maxY))
+        path.addLine(to: CGPoint(x: cx - half, y: cy + half))
+        path.addLine(to: CGPoint(x: box.minX, y: cy + half))
+        path.addLine(to: CGPoint(x: box.minX, y: cy - half))
+        path.addLine(to: CGPoint(x: cx - half, y: cy - half))
+        path.closeSubpath()
+        return path
+    }
+
+    func inset(by amount: CGFloat) -> some InsettableShape {
+        var shape = self
+        shape.insetAmount += amount
+        return shape
     }
 }
 

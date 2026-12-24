@@ -110,6 +110,12 @@ struct DeviceView: View {
             // Leave room above and below, whatever the proportions.
             let free = size.height * (1 - skin.shape.screenHeight) - size.width * skin.shape.topInset
             WheelControl(model: model, size: min(size.width * 0.78, free * 0.88))
+        case .homeWheel:
+            let free = size.height * (1 - skin.shape.screenHeight) - size.width * skin.shape.topInset
+            HomeWheelControl(model: model, width: size.width, height: max(free, 0))
+        case .crossPad:
+            let free = size.height * (1 - skin.shape.screenHeight) - size.width * skin.shape.topInset
+            CrossPadControl(model: model, width: size.width, height: max(free, 0))
         case .keysAndWheel:
             KeysAndWheelControl(model: model, width: size.width)
         case .pad:

@@ -33,15 +33,19 @@ struct Skin: Equatable, Identifiable, Sendable {
         case joystick
         /// The same, on a square base.
         case keypad
+        /// A scroll wheel with Play, Options and the track keys around it, and a Home key beside it.
+        case homeWheel
+        /// A cross of four keys around Select, with Menu and volume on the side.
+        case crossPad
         /// A touchscreen; see TouchKeys for what goes with it.
         case touch
 
         /// The click character a player with these controls makes.
         var clickVoice: PlayerModel.KeyClickVoice {
             switch self {
-            case .wheel, .keysAndWheel: .detent
+            case .wheel, .keysAndWheel, .homeWheel: .detent
             case .pad, .strip, .touch: .tap
-            case .brick, .joystick, .keypad: .clack
+            case .brick, .joystick, .keypad, .crossPad: .clack
             }
         }
     }
@@ -115,7 +119,8 @@ struct Skin: Equatable, Identifiable, Sendable {
         static let brick = Shape(controls: .brick, aspect: 0.64, scale: 0.86, corner: 0.09, screenWidth: 0.82, screenHeight: 0.36, topInset: 0.09, depth: 0.1)
         static let stick = Shape(controls: .joystick, aspect: 1.95, scale: 0.96, corner: 0.12, screenWidth: 0.5, screenHeight: 0.74, sideways: true, depth: 0.045)
         static let halo = Shape(controls: .wheel, aspect: 0.52, scale: 0.8, corner: 0.13, screenWidth: 0.74, screenHeight: 0.43, topInset: 0.1)
-        static let card = Shape(controls: .wheel, aspect: 0.62, scale: 0.84, corner: 0.06, screenWidth: 0.8, screenHeight: 0.41, topInset: 0.08)
+        static let card = Shape(controls: .homeWheel, aspect: 0.62, scale: 0.84, corner: 0.06, screenWidth: 0.8, screenHeight: 0.41, topInset: 0.08)
+        static let chip = Shape(controls: .crossPad, aspect: 0.45, scale: 0.78, corner: 0.1, screenWidth: 0.68, screenHeight: 0.26, topInset: 0.09, depth: 0.09)
         static let clip = Shape(controls: .joystick, aspect: 0.66, scale: 0.76, corner: 0.09, screenWidth: 0.78, screenHeight: 0.31, topInset: 0.1)
         static let tablet = Shape(controls: .joystick, aspect: 2.1, scale: 0.95, corner: 0.05, screenWidth: 0.5, screenHeight: 0.74, sideways: true, depth: 0.045)
         static let round = Shape(controls: .joystick, aspect: 1, scale: 0.96, corner: 0.5, screenWidth: 0.6, screenHeight: 0.36, topInset: 0.12, keysBeside: true)
@@ -468,6 +473,9 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Silver", 0xCDD0D4),
                  Paint("Black", 0x2B2C2F, control: 0x4A4D53, text: 0xF0F2F5, on: .init(pattern: .plain, top: 0xE8D9BE, bottom: 0xC6B08A)),
              ]),
+        Skin(id: "chip", name: "Chip", basis: "SanDisk Sansa m250 (2005)", style: .keys, shape: .chip, finish: .metal, body: 0xB9BEC5, bodyShade: 0x878D95,
+             control: 0x24262B, controlText: 0xEAEDF2, display: .ice,
+             backdrop: .init(pattern: .grid, top: 0x4E7B74, bottom: 0x2D514C)),
         // Pocket sticks
         Skin(id: "flint", name: "Flint", basis: "Creative MuVo TX (2004)", style: .wide, shape: .stick, finish: .metal, body: 0xB9BEC5, bodyShade: 0x878D96,
              control: 0x1E2024, controlText: 0xE8EBEF, display: .ice,

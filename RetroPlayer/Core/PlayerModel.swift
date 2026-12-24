@@ -324,7 +324,7 @@ final class PlayerModel {
         if screen.kind == .nowPlaying {
             // Clockwise means more. So does up, although it moves backwards through a list.
             let more = switch skin.shape.controls {
-            case .wheel, .keysAndWheel: steps
+            case .wheel, .keysAndWheel, .homeWheel: steps
             default: -steps
             }
             return isScrubbing ? scrub(more) : changeVolume(more)
@@ -333,7 +333,7 @@ final class PlayerModel {
         var distance = steps
         if stack[top].rows.count > 30, stack[top].kind != .covers {
             let isKey = switch skin.shape.controls {
-            case .brick, .joystick, .keypad: true
+            case .brick, .joystick, .keypad, .crossPad: true
             default: false
             }
             let speed = accelerator.rowsPerStep(steps, at: now, isKey: isKey)
@@ -473,9 +473,28 @@ final class PlayerModel {
 
     /// For assistive technologies, which only know "more" and "less".
     func adjust(more: Bool) {
-        let isWheel = skin.shape.controls == .wheel || skin.shape.controls == .keysAndWheel
+        let isWheel = switch skin.shape.controls {
+        case .wheel, .keysAndWheel, .homeWheel: true
+        default: false
+        }
         let step = screen.kind == .nowPlaying && !isWheel ? -1 : 1
         scroll(more ? step : -step)
+    }
+
+    /// Moves the volume one step up or down from a dedicated volume key, on any screen.
+    func adjustVolume(_ step: Int) {
+        guard step != 0, !isHeld else { return }
+        noteActivity()
+        notice = nil
+        changeVolume(step)
+    }
+
+    /// Steps through the repeat modes from a key some players have for it.
+    func cycleRepeat() {
+        guard !isHeld else { return }
+        noteActivity()
+        notice = nil
+        setRepeatMode(repeatMode.next())
     }
 
     func playPause() {
@@ -935,9 +954,14 @@ final class PlayerModel {
             if fillsScreen { notice = "Turn off Full Screen to see the surface." }
         case .shortcuts:
             let isTouch = skin.shape.controls == .touch
+            let homeHint: String = switch skin.shape.controls {
+            case .wheel, .crossPad: "Hold MENU: Home"
+            case .homeWheel: "Press Home: Main menu"
+            default: "Hold Back: Home"
+            }
             stack.append(Screen(title: "Shortcuts", rows: [
                 Row(title: isTouch ? "Hold a song: Queue it" : "Hold Select: Queue song", detail: "It plays after the current song", action: .nothing),
-                Row(title: skin.shape.controls == .wheel ? "Hold MENU: Home" : "Hold Back: Home", detail: "From any screen", action: .nothing),
+                Row(title: homeHint, detail: "From any screen", action: .nothing),
                 Row(title: "Hold Play: Now Playing", detail: "From any screen", action: .nothing),
             ] + (isTouch ? [] : [Row(title: "Scroll fast: Skip ahead", detail: "In lists of more than 30", action: .nothing)])))
         case .stayAwake:
@@ -993,12 +1017,7 @@ final class PlayerModel {
         case .shuffleSongs:
             shuffleSongs()
         case .repeatMode:
-            let mode = repeatMode.next()
-            repeatMode = mode
-            rebase { $0.repeatMode = mode }
-            updateRepeatRow()
-            command(.repeatMode, until: { ($0?.repeatMode ?? mode) == mode }) { try await $0.setRepeat(mode) }
-            notice = "Repeat \(mode.rawValue.lowercased())"
+            setRepeatMode(repeatMode.next())
         case .play(let track):
             play(track)
         case .openSpotify:
@@ -1020,6 +1039,15 @@ final class PlayerModel {
             changeAccount(to: nil)
             Task { await host.signOut() }
         }
+    }
+
+    /// Sets the repeat mode and keeps the player and Spotify in step.
+    private func setRepeatMode(_ mode: RepeatMode) {
+        repeatMode = mode
+        rebase { $0.repeatMode = mode }
+        updateRepeatRow()
+        command(.repeatMode, until: { ($0?.repeatMode ?? mode) == mode }) { try await $0.setRepeat(mode) }
+        notice = "Repeat \(mode.rawValue.lowercased())"
     }
 
     private func play(_ track: Track) {
