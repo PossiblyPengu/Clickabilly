@@ -42,6 +42,9 @@ struct GlassView: View {
         var show = model.showing(at: date)
         show.age = reduceMotion ? 0 : max(date.timeIntervalSince(since), 0)
         show.clock = date.formatted(.dateTime.hour(.conversationalDefaultDigits(amPM: .omitted)).minute())
+        show.second = Calendar.current.component(.second, from: date)
+        show.weekday = String(Calendar(identifier: .gregorian).shortWeekdaySymbols[Calendar.current.component(.weekday, from: date) - 1].prefix(2)).uppercased()
+        show.date = "\(Calendar.current.component(.month, from: date))-\(Calendar.current.component(.day, from: date))"
         let phone = UIDevice.current
         phone.isBatteryMonitoringEnabled = true
         // The Simulator has no battery.

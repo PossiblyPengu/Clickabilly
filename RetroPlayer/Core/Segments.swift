@@ -17,14 +17,14 @@ extension Drawing {
             .polygon([(at, top + gap), (at + half, top + gap + half), (at + half, bottom - gap - half), (at, bottom - gap), (at - half, bottom - gap - half), (at - half, top + gap + half)])
         }
         func slope(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> Form {
-            let s = half * 1.15
+            let s = half * 1.7
             return .polygon([(x1, y1), (x1 + (x2 > x1 ? s : -s), y1), (x2, y2 + (y2 > y1 ? -s : s)), (x2, y2), (x2 - (x2 > x1 ? s : -s), y2), (x1, y1 + (y2 > y1 ? s : -s))])
         }
-        let l = x + half, r = x + w - half, top = y + half, low = y + h - half, inset = t * 0.75
+        let l = x + half, r = x + w - half, top = y + half, low = y + h - half, inset = t * 0.3
         let all: [(Int, Form)] = [
             (0x1, level(l, r, top)), (0x2, upright(r, top, mid)), (0x4, upright(r, mid, low)), (0x8, level(l, r, low)), (0x10, upright(l, mid, low)), (0x20, upright(l, top, mid)),
-            (0x40, level(l, cx, mid)), (0x80, level(cx, r, mid)), (0x100, slope(l + inset, top + inset, cx - half, mid - half)), (0x200, upright(cx, top + half, mid)), (0x400, slope(r - inset, top + inset, cx + half, mid - half)),
-            (0x800, slope(l + inset, low - inset, cx - half, mid + half)), (0x1000, upright(cx, mid, low - half)), (0x2000, slope(r - inset, low - inset, cx + half, mid + half)),
+            (0x40, level(l, cx, mid)), (0x80, level(cx, r, mid)), (0x100, slope(l + inset, top + inset, cx - half * 0.3, mid - half * 0.3)), (0x200, upright(cx, top + half, mid)), (0x400, slope(r - inset, top + inset, cx + half * 0.3, mid - half * 0.3)),
+            (0x800, slope(l + inset, low - inset, cx - half * 0.3, mid + half * 0.3)), (0x1000, upright(cx, mid, low - half)), (0x2000, slope(r - inset, low - inset, cx + half * 0.3, mid + half * 0.3)),
         ]
         return all.filter { bits & $0.0 != 0 }.map(\.1)
     }

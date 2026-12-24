@@ -26,6 +26,8 @@ struct Device {
         case playing
         /// Each opens something of its own from anywhere.
         case first, second, third, fourth
+        /// Lights up the display.
+        case light
         /// Makes the next few presses of left, right and play mean quieter, louder and back.
         case on
     }
@@ -36,6 +38,9 @@ struct Device {
         case ring([Key?])
         /// A surface to slide up and down on. Tapping presses the middle, or the edges as on a ring.
         case pad([Key?], middle: Key?)
+        /// A wheel seen from above, that turns to the left and right. Given two keys it works them again and again;
+        /// given four it works the last two instead once it has been turned a quarter of the way round.
+        case band([Key])
     }
 
     struct Part: Equatable, Sendable {
@@ -84,6 +89,40 @@ struct Device {
     }
 }
 
+extension Device.Key {
+    /// For people who can't see it.
+    var name: String {
+        switch self {
+        case .menu: "Back"
+        case .home: "Home"
+        case .play: "Play or pause"
+        case .next: "Next track"
+        case .previous: "Previous track"
+        case .up: "Up"
+        case .down: "Down"
+        case .left: "Left"
+        case .right: "Right"
+        case .select: "Select"
+        case .louder: "Volume up"
+        case .quieter: "Volume down"
+        case .power: "Display on or off"
+        case .options: "Options"
+        case .shuffle: "Shuffle"
+        case .speak: "Say the song"
+        case .stop: "Stop"
+        case .info: "Change the display"
+        case .nextList: "Next playlist"
+        case .previousList: "Previous playlist"
+        case .pageUp: "Page up"
+        case .pageDown: "Page down"
+        case .playing: "Now Playing"
+        case .on: "Volume with the next keys"
+        case .first, .second, .third, .fourth: "Open"
+        case .light: "Light"
+        }
+    }
+}
+
 /// How to build a player from its colours.
 struct Blueprint {
     /// Millimetres.
@@ -100,8 +139,9 @@ struct Blueprint {
     var isLCD = false
     /// Whether songs can be chosen on it. If not, that happens in the drawer.
     var hasMenus = true
-    /// Whether shaking it plays another song at random.
-    var shakes = false
+    /// What shaking it does, if anything. Shuffling takes two quick presses of Play first, so that it won't happen by accident.
+    var shake: Shake?
+    enum Shake { case another, shuffle }
     var draw: (Skin, inout Device) -> Void
 
     /// `extra` is how much taller to make it, to fill a phone.
@@ -161,8 +201,15 @@ struct Showing: Equatable, Sendable {
     /// The row number to show while racing through a long list.
     var racing: Int?
     var canGoBack = false
+    /// The display is lit up for a moment.
+    var isLit = false
+    /// A shake would change something now.
+    var isArmed = false
 
     var clock = "9:41"
+    var second = 27
+    var weekday = "TH"
+    var date = "12-24"
     var battery = 1.0
     var isCharging = false
     /// Seconds the current screen has looked as it does, for names that slide.
@@ -299,6 +346,6 @@ extension Blueprint {
         "campfire": campfire, "duet": duet, "facet": facet,
         "marshmallow": marshmallow, "flint": flint, "groove": groove, "prism": prism, "fizz": fizz,
         "trail": trail, "origin": origin, "brick": brick, "cinema": cinema, "pebble": pebble,
-        "plectrum": plectrum, "memo": memo,
+        "plectrum": plectrum, "memo": memo, "discus": discus, "jellybean": jellybean, "yolk": yolk, "dice": dice, "wristy": wristy,
     ]
 }

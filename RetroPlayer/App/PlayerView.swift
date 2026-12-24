@@ -91,6 +91,7 @@ private struct PartView: View {
             case .key(let key): KeyView(model: model, part: part, key: key, scale: scale)
             case .ring(let edges): RingView(model: model, part: part, edges: edges, scale: scale)
             case .pad(let edges, let middle): TouchPadView(model: model, part: part, edges: edges, middle: middle, scale: scale)
+            case .band(let keys): BandView(model: model, part: part, keys: keys, scale: scale)
             }
         }
         .frame(width: box.width * scale, height: box.height * scale)
@@ -119,29 +120,6 @@ private extension View {
     }
 }
 
-extension Device.Key {
-    var name: String {
-        switch self {
-        case .menu: "Back"
-        case .home: "Home"
-        case .play: "Play or pause"
-        case .next: "Next track"
-        case .previous: "Previous track"
-        case .up: "Up"
-        case .down: "Down"
-        case .left: "Left"
-        case .right: "Right"
-        case .select: "Select"
-        case .louder: "Volume up"
-        case .quieter: "Volume down"
-        case .power: "Display on or off"
-        case .options: "Options"
-        case .shuffle: "Shuffle"
-        case .speak: "Say the song"
-        }
-    }
-}
-
 private struct KeyView: View {
     let model: PlayerModel
     let part: Device.Part
@@ -151,6 +129,8 @@ private struct KeyView: View {
     @GestureState private var isDown = false
     @State private var timer = HoldTimer()
     @State private var repeating: Task<Void, Never>?
+    /// Where holding a key does something of its own, it doesn't repeat.
+    private var repeats: Bool { part.repeats && model.holdLabel(key) == nil }
 
     var body: some View {
         part.path(scale: scale, grown: false)
@@ -168,7 +148,7 @@ private struct KeyView: View {
     /// Keys act when they come up if holding them does something else, and otherwise at once.
     private func begin() {
         part.sinks ? Haptics.shared.press() : Haptics.shared.click()
-        if part.repeats {
+        if repeats {
             model.press(key)
             repeating = Task {
                 try? await Task.sleep(for: .milliseconds(420))
@@ -187,7 +167,8 @@ private struct KeyView: View {
     private func end() {
         if part.sinks { Haptics.shared.release() }
         repeating?.cancel()
-        let mayHold = !part.repeats && timer.isRunning
+        let mayHold = repeating == nil && timer.isRunning
+        repeating = nil
         let wasHeld = timer.end()
         if mayHold { wasHeld ? model.release() : model.press(key) }
     }
@@ -295,5 +276,69 @@ private struct TouchPadView: View {
             .accessibilityAction { if let middle { model.press(middle) } }
             .accessibilityAdjustableAction { model.adjust(more: $0 == .increment) }
             .actions(edges.compactMap { $0 }, model)
+    }
+}
+
+/// A wheel seen from above: slide a finger across to turn it.
+private struct BandView: View {
+    let model: PlayerModel
+    let part: Device.Part
+    let keys: [Device.Key]
+    let scale: Double
+    @GestureState private var travel: Double?
+    /// How far round it has come to rest, and how many clicks this turn has made.
+    @State private var rest = 0.0
+    @State private var last = 0.0
+    @State private var clicks = 0
+
+    var body: some View {
+        let radius = part.form.bounds.width / 2 * scale
+        // The top of the wheel moves with the finger.
+        let turned = (travel ?? 0) / radius
+        part.path(scale: scale, grown: false)
+            .fill(.black.opacity(0.0001))
+            .overlay { Canvas { context, size in draw(context, size, radius, rest + turned) } }
+            .contentShape(part.path(scale: scale, grown: true))
+            .gesture(DragGesture(minimumDistance: 0).updating($travel) { touch, travel, _ in travel = touch.translation.width })
+            .onChange(of: travel) { _, now in
+                guard let now else { return end() }
+                last = now / radius
+                turn()
+            }
+            .accessibilityElement()
+            .accessibilityLabel(part.label)
+            .accessibilityAdjustableAction { model.press(keys[$0 == .increment ? 1 : 0]) }
+            .actions(keys, model)
+    }
+
+    /// Grooves across the tyre, crowding together towards its sides.
+    private func draw(_ context: GraphicsContext, _ size: CGSize, _ radius: Double, _ angle: Double) {
+        let reach = part.reach * scale, middle = size.width / 2
+        for index in 0..<48 {
+            let place = Double(index) * .pi / 24 + angle
+            guard cos(place) > 0.05 else { continue }
+            let x = middle + sin(place) * radius
+            context.fill(Path(CGRect(x: x - 0.5, y: reach, width: 1, height: size.height - reach * 2)), with: .color(.black.opacity(0.16 * cos(place))))
+        }
+    }
+
+    private func turn() {
+        let degrees = last * 180 / .pi, size = keys.count > 2 ? 45.0 : 15
+        let count = Int(degrees / size)
+        guard count != clicks else { return }
+        if keys.count > 2 {
+            // A click for the song, and another for the list.
+            if abs(count) > abs(clicks), abs(count) <= 2 { Haptics.shared.click() }
+        } else {
+            model.press(keys[count > clicks ? 1 : 0])
+        }
+        clicks = count
+    }
+
+    private func end() {
+        if keys.count > 2, clicks != 0 { model.press(keys[(clicks > 0 ? 1 : 0) + (abs(clicks) > 1 ? 2 : 0)]) }
+        rest += last
+        last = 0
+        clicks = 0
     }
 }

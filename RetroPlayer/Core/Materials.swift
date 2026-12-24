@@ -86,6 +86,31 @@ extension Device {
         art.stroke(form, tint.lighter(0.6), width * 0.4)
     }
 
+    /// Writes round a circle, with the tops of the letters outwards, or inwards along the bottom. `angle` is where the middle goes.
+    mutating func curved(_ words: String, _ x: Double, _ y: Double, _ radius: Double, at angle: Double, _ type: Typeface, _ tint: Tint, inward: Bool = false, spacing: Double = 1.08) {
+        func room(_ letter: Character) -> Double {
+            let wide: Double = switch letter {
+            case "I", "1", ".", "'": 0.3
+            case " ": 0.34
+            case "M", "W": 0.86
+            case "E", "F", "L", "S", "T", "J", "P": 0.6
+            default: 0.7
+            }
+            return wide * type.size * spacing
+        }
+        let whole = words.reduce(0) { $0 + room($1) }
+        var along = -whole / 2
+        for letter in words {
+            let half = room(letter) / 2, turn = (along + half) / radius * 180 / .pi
+            let place = inward ? angle - turn : angle + turn, radians = place * .pi / 180
+            let at = CGPoint(x: x + cos(radians) * radius, y: y + sin(radians) * radius)
+            art.turned(place + (inward ? -90 : 90), about: at) {
+                $0.text(String(letter), CGRect(at: at.x, at.y, type.size * 1.6, type.size * 1.5), type, tint, .centre)
+            }
+            along += half * 2
+        }
+    }
+
     /// Key along an edge, such as a volume rocker, of which only a sliver shows from above.
     mutating func edgeKey(_ rect: CGRect, _ tint: Tint) {
         guard !fills else { return }

@@ -106,7 +106,7 @@ extension Blueprint {
         clickWheel(&d, skin, w / 2, 52.1, 13.3, 6.5, middle: tint)
     }
 
-    static let ribbon = Blueprint(width: 38.7, height: 90.7, depth: 6.2, fills: true, firmware: .podTall, shakes: true) { skin, d in
+    static let ribbon = Blueprint(width: 38.7, height: 90.7, depth: 6.2, fills: true, firmware: .podTall, shake: .another) { skin, d in
         let w = 38.7, up = d.extra * 0.2, low = d.extra * 0.6, h = 90.7 + d.extra, tint = Tint(skin.body)
         // An oval tube of aluminium with curved glass.
         d.outline = d.fills ? .rect(CGRect(0, 0, w, h)) : .round(CGRect(0, 0, w, h), 0.9)
@@ -181,7 +181,7 @@ extension Blueprint {
         d.art.stroke(form, .black(0.5), 0.15)
     }
 
-    static let ripple = Blueprint(width: 39.6, height: 76.5, depth: 5.4, input: .touch, firmware: .nanoTall, shakes: true) { skin, d in
+    static let ripple = Blueprint(width: 39.6, height: 76.5, depth: 5.4, input: .touch, firmware: .nanoTall, shake: .another) { skin, d in
         let w = 39.6, h = 76.5, isDark = Tint(skin.body).brightness < 0.4, edge = Tint(skin.edge ?? skin.body)
         // Two volume keys with Play between them, on the left; Sleep on top.
         let sides: [(Double, Device.Key, String)] = [(13, .louder, "Volume up"), (19.2, .play, "Play or pause"), (25.4, .quieter, "Volume down")]
@@ -204,7 +204,7 @@ extension Blueprint {
         d.shine(front, isDark ? 0.1 : 0.05, at: 0.5)
     }
 
-    static let stamp = Blueprint(width: 40.9, height: 37.5, depth: 8.8, input: .touch, firmware: .nanoSquare, shakes: true) { skin, d in
+    static let stamp = Blueprint(width: 40.9, height: 37.5, depth: 8.8, input: .touch, firmware: .nanoSquare, shake: .another) { skin, d in
         let w = 40.9, h = 37.5, tint = Tint(skin.body)
         let keys: [(Double, Double, Device.Key, String)] = [(4.4, 4.4, .quieter, "Volume down"), (9.4, 4.4, .louder, "Volume up"), (32.4, 4.6, .power, "Sleep")]
         for (x, width, key, label) in keys {

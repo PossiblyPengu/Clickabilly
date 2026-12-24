@@ -125,6 +125,10 @@ final class PlayerModel {
     private(set) var info = 0
     /// Set for a moment after pressing the On key of players that have one.
     private var isOnUntil: Date?
+    private var litUntil: Date?
+    /// Two quick presses of Play make some players listen for a shake.
+    private var playedAt: Date?
+    private var armedUntil: Date?
     private var hasMenus: Bool { skin.blueprint?.hasMenus != false }
     /// In Now Playing, whether scrolling moves through the song and not the volume.
     private(set) var isScrubbing = false
@@ -233,6 +237,7 @@ final class PlayerModel {
         case .menu: back()
         case .home: goHome()
         case .on: changeVolume(0)
+        case .light: litUntil = Date().addingTimeInterval(3)
         case .first, .second, .third, .fourth: break
         case .info: info += 1
         case .pageUp: scroll(-firmware.visible)
@@ -247,6 +252,10 @@ final class PlayerModel {
             }
             if hasMenus { back() }
         case .play:
+            if skin.blueprint?.shake == .shuffle {
+                if let playedAt, playedAt.timeIntervalSinceNow > -0.7 { armedUntil = Date().addingTimeInterval(6) }
+                playedAt = Date()
+            }
             // With nothing loaded, Play starts the song that is pointed at.
             if playback?.track == nil, screen.rows.indices.contains(screen.selection), case .play = screen.rows[screen.selection].action { select() } else { playPause() }
         case .next, .right: next()
@@ -269,7 +278,8 @@ final class PlayerModel {
     func holdLabel(_ key: Device.Key) -> String? {
         switch meaning(of: key) {
         case .menu: "Home"
-        case .play: "Now Playing"
+        case .play: hasMenus ? "Now Playing" : skin.blueprint?.shake == .shuffle ? "Shuffle" : nil
+        case .info: hasMenus ? "Home" : nil
         case .select: "Add to queue"
         case .next: "Fast forward"
         case .previous: "Rewind"
@@ -281,7 +291,8 @@ final class PlayerModel {
         guard !wake() else { return }
         switch meaning(of: key) {
         case .menu: goHome()
-        case .play: showNowPlaying()
+        case .play: hasMenus ? showNowPlaying() : toggleShuffle()
+        case .info: goHome()
         case .select: hold()
         case .next: skim(1)
         case .previous: skim(-1)
@@ -321,7 +332,14 @@ final class PlayerModel {
 
     /// Some players took a shake to mean: play something else, whatever it is.
     func shake() {
-        guard skin.blueprint?.shakes == true, let playback, playback.track != nil else { return }
+        guard let shake = skin.blueprint?.shake, let playback, playback.track != nil else { return }
+        if shake == .shuffle {
+            guard let armedUntil, armedUntil > Date() else { return }
+            self.armedUntil = nil
+            toggleShuffle()
+            // A different song starts at once.
+            return next()
+        }
         if !playback.shuffle { toggleShuffle() }
         next()
         host.feel(.step)
@@ -453,6 +471,8 @@ final class PlayerModel {
 
     /// Things to do with the song that is pointed at or playing.
     private func openOptions() {
+        // Without menus, the drawer does their work.
+        guard hasMenus else { return showsDrawer = true }
         var rows: [Row] = []
         if screen.rows.indices.contains(screen.selection), case .play(let track) = screen.rows[screen.selection].action {
             rows.append(Row(title: "Add to queue", action: .queue(track)))
@@ -1281,6 +1301,8 @@ final class PlayerModel {
         show.level = if case .remote(let level)? = playback?.volume { level } else { shownVolume ?? host.phoneVolume() }
         show.isScrubbing = isScrubbing
         show.info = info
+        show.isLit = litUntil.map { $0 > now } ?? false
+        show.isArmed = armedUntil.map { $0 > now } ?? false
         show.notice = notice
         show.racing = shownPlace
         show.canGoBack = stack.count > (firmware.tabs.isEmpty ? 1 : 2)
