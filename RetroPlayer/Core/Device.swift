@@ -3,7 +3,14 @@ import Foundation
 /// A real player, measured in millimetres and seen from straight above. docs/players.md lists where the numbers came from.
 struct Device {
     /// What a finger does to scroll, which decides what "more" means.
-    enum Input: Sendable { case wheel, pad, keys, touch }
+    enum Input: Sendable {
+        /// A ring to stroke, and one that really turns.
+        case wheel, dial
+        case pad, keys, touch
+
+        /// Whether it goes round, so that clockwise means more.
+        var turns: Bool { self == .wheel || self == .dial }
+    }
 
     enum Key: String, Sendable {
         case menu, home, play, next, previous, up, down, left, right, select, louder, quieter, power, options, shuffle, speak
@@ -71,9 +78,12 @@ struct Blueprint {
     /// Whether it can stretch over a whole phone without looking wrong.
     var fills = false
     var firmware: Firmware
-    var draw: (Skin, inout Device) -> Void
 
     var sideways: Bool { width > height * 1.15 }
+    /// Whether it has a display with one colour of dots, which shows its own background.
+    var isLCD = false
+    var hasDisplay = true
+    var draw: (Skin, inout Device) -> Void
 
     /// `extra` is how much taller to make it, to fill a phone.
     func device(_ skin: Skin, extra: Double = 0) -> Device {
@@ -185,6 +195,8 @@ struct Firmware {
         var area: CGRect
         var action: Action
         var label: String
+        /// How much further it reaches at each end than the bar it moves.
+        var inset = 0.0
     }
 
     /// Rows of a touchscreen that a finger can fling. Each is drawn from its own top left corner.
@@ -200,6 +212,8 @@ struct Firmware {
         var drawing = Drawing()
         var targets: [Target] = []
         var scroller: Scroller?
+        /// Lies over the scroller.
+        var over = Drawing()
         /// Something is sliding, so it has to be drawn again soon.
         var isMoving = false
     }
@@ -216,6 +230,23 @@ struct Firmware {
     var playing = "Now Playing"
     /// Along the bottom of a touchscreen's lists.
     var tabs: [Entry] = []
+    /// How many icons are on each page of the home screen, if it has pages.
+    var pageSize: Int?
+    /// Keys that do something else in Now Playing, or in menus.
+    var playingKeys: [Device.Key: Device.Key] = [:]
+    var menuKeys: [Device.Key: Device.Key] = [:]
+    /// Leaves Now Playing out of the main menu while there is nothing to show.
+    var hidesNowPlaying = false
+    /// Whether it shows the volume on every screen, and not only in Now Playing.
+    var showsVolume = false
+}
+
+extension Firmware {
+    func with(_ change: (inout Firmware) -> Void) -> Firmware {
+        var copy = self
+        change(&copy)
+        return copy
+    }
 }
 
 extension Blueprint {

@@ -217,6 +217,20 @@ struct Skin: Equatable, Identifiable, Sendable {
 
     /// Its measured design. Nil for players that haven't been measured yet.
     var blueprint: Blueprint? { Blueprint.all[id] }
+    var firmware: Firmware { blueprint?.firmware ?? .plain }
+    /// Held sideways.
+    var isSideways: Bool { blueprint?.sideways ?? shape.sideways }
+    /// Whether it can stretch over a whole phone.
+    var canFill: Bool { blueprint?.fills ?? shape.fitsFullScreen }
+    var input: Device.Input {
+        if let blueprint { return blueprint.input }
+        return switch shape.controls {
+        case .wheel, .keysAndWheel: .wheel
+        case .pad, .strip: .pad
+        case .brick, .joystick, .keypad: .keys
+        case .touch: .touch
+        }
+    }
 
     /// Every colour it comes in, or just itself.
     var colours: [Skin] {
@@ -261,7 +275,7 @@ struct Skin: Equatable, Identifiable, Sendable {
     static let all: [Skin] = [
         // Scroll wheels
         Skin(id: "pearl", name: "Pearl", basis: "iPod, 5th generation (2005)", style: .classic, shape: .classic, finish: .gloss, body: 0xF6F5F1, bodyShade: 0xD6D4CC,
-             control: 0xC9CCD0, controlText: 0xFFFFFF, display: .day,
+             control: 0xBDC1C6, controlText: 0xFFFFFF, display: .day,
              backdrop: .init(pattern: .plain, top: 0x8FB8C9, bottom: 0x4B7488), edge: 0xC4C9D0,
              colour: "White", paints: [
                  Paint("Black", 0x232427, control: 0x36383D, text: 0xE0E2E6),
@@ -290,7 +304,7 @@ struct Skin: Equatable, Identifiable, Sendable {
              ]),
         // Tall and thin
         Skin(id: "sliver", name: "Sliver", basis: "iPod nano, 1st generation (2005)", style: .mini, shape: .slim, finish: .gloss, body: 0xFBFBFA, bodyShade: 0xDEDFE0,
-             control: 0xD3D6DA, controlText: 0xFFFFFF, display: .day,
+             control: 0xBFC3C9, controlText: 0xFFFFFF, display: .day,
              backdrop: .init(pattern: .dots, top: 0xE58C6A, bottom: 0xCB6A48), edge: 0xC4C9D0,
              colour: "White", paints: [
                  Paint("Black", 0x232427, control: 0x36383D, text: 0xE0E2E6, on: .init(pattern: .plain, top: 0xB9BEC6, bottom: 0x7C838E)),

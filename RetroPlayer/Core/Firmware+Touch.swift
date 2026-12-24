@@ -109,7 +109,7 @@ extension Firmware {
                     if let place = now.place, let count = now.count { d.text("\(place) of \(count)", CGRect(100, 94, 120, 16), Typeface(.helveticaBold, 12), 0xC9CCD0, .centre) }
                     d.fill(Sign.shuffle(CGRect(282, 101, 22, 14)), now.shuffle ? 0x5AA5F2 : 0xFFFFFF)
                     d.fill(Sign.loop(CGRect(16, 101, 22, 14)), 0xFFFFFF)
-                    picture.targets.append(.init(area: CGRect(48, 60, 224, 36), action: .scrub, label: "Position"))
+                    picture.targets.append(.init(area: CGRect(48, 60, 224, 36), action: .scrub, label: "Position", inset: 10))
                     picture.targets.append(.init(area: CGRect(270, 92, 50, 34), action: .key(.shuffle), label: "Shuffle"))
                 }
                 let panelTop = min(height - 96, 384), panel = CGRect(0, panelTop, w, height - panelTop)
@@ -124,7 +124,7 @@ extension Firmware {
                     .init(area: CGRect(0, 20, 56, 44), action: .key(.menu), label: "Back"), .init(area: CGRect(270, 20, 50, 44), action: .key(.menu), label: "Track list"),
                     .init(area: CGRect(0, now.isScrubbing ? 126 : 64, w, panelTop - (now.isScrubbing ? 126 : 64)), action: .key(.select), label: "Show position"),
                     .init(area: CGRect(40, middle - 24, 80, 48), action: .key(.previous), label: "Previous"), .init(area: CGRect(120, middle - 24, 80, 48), action: .key(.play), label: "Play or pause"),
-                    .init(area: CGRect(200, middle - 24, 80, 48), action: .key(.next), label: "Next"), .init(area: CGRect(14, low - 20, 292, 40), action: .volume, label: "Volume"),
+                    .init(area: CGRect(200, middle - 24, 80, 48), action: .key(.next), label: "Next"), .init(area: CGRect(14, low - 20, 292, 40), action: .volume, label: "Volume", inset: 12),
                 ]
                 status(&d, w, 20, now, ink: 0xE8EAEC, back: .flat(0x000000), label: "iPod")
             } else {
@@ -209,7 +209,7 @@ extension Firmware {
                 }
                 status(&d, w, 20, now, ink: era == .first ? 0x2B2F34 : 0x2B2F34, back: .down(CGRect(0, 0, w, 20), 0xF2F4F6, 0xB9C1CA), label: "iPod")
             }
-            if let notice = now.notice { d.banner(notice, in: CGRect(0, 0, w, now.page == .home ? height - 108 : now.tab == nil ? height : height - 49), Typeface(.helveticaBold, 14)) }
+            if let notice = now.notice { picture.over.banner(notice, in: CGRect(0, 0, w, now.page == .home ? height - 108 : now.tab == nil ? height : height - 49), Typeface(.helveticaBold, 14)) }
             picture.drawing = d
             return picture
         }
@@ -264,9 +264,9 @@ extension Firmware {
                 slider(&d, CGRect(36, 402, 166, 14), now.volume ?? now.level, knob: 8)
                 nanoBar(&d, w, now, title: "", back: true, &picture)
                 picture.targets += [
-                    .init(area: CGRect(4, 276, 232, 32), action: .scrub, label: "Position"), .init(area: CGRect(28, 346, 60, 46), action: .key(.previous), label: "Previous"),
+                    .init(area: CGRect(4, 276, 232, 32), action: .scrub, label: "Position", inset: 8), .init(area: CGRect(28, 346, 60, 46), action: .key(.previous), label: "Previous"),
                     .init(area: CGRect(90, 346, 60, 46), action: .key(.play), label: "Play or pause"), .init(area: CGRect(152, 346, 60, 46), action: .key(.next), label: "Next"),
-                    .init(area: CGRect(24, 393, 190, 34), action: .volume, label: "Volume"),
+                    .init(area: CGRect(24, 393, 190, 34), action: .volume, label: "Volume", inset: 12),
                 ]
             } else {
                 d.fill(CGRect(0, 0, w, h), 0xFFFFFF)
@@ -293,7 +293,7 @@ extension Firmware {
                 }
                 nanoBar(&d, w, now, title: now.title, back: true, &picture)
             }
-            if let notice = now.notice { d.banner(notice, in: CGRect(0, 0, w, h), Typeface(.helveticaBold, 15)) }
+            if let notice = now.notice { picture.over.banner(notice, in: CGRect(0, 0, w, h), Typeface(.helveticaBold, 15)) }
             picture.drawing = d
             return picture
         }
@@ -362,7 +362,8 @@ extension Firmware {
             picture.targets = [
                 .init(area: CGRect(0, 204, 60, 36), action: .key(.menu), label: "Back"), .init(area: CGRect(180, 204, 60, 36), action: .key(.shuffle), label: "Shuffle"),
                 .init(area: CGRect(4, 76, 76, 84), action: .key(.previous), label: "Previous"), .init(area: CGRect(82, 76, 76, 84), action: .key(.play), label: "Play or pause"),
-                .init(area: CGRect(160, 76, 76, 84), action: .key(.next), label: "Next"), .init(area: CGRect(8, 172, 224, 32), action: .scrub, label: "Position"),
+                .init(area: CGRect(160, 76, 76, 84), action: .key(.next), label: "Next"), now.volume == nil ? .init(area: CGRect(8, 172, 224, 32), action: .scrub, label: "Position", inset: 10)
+                    : .init(area: CGRect(28, 172, 182, 32), action: .volume, label: "Volume", inset: 12),
             ]
         } else {
             d.fill(all, 0xFFFFFF)
@@ -393,8 +394,8 @@ extension Firmware {
                 picture.targets.append(.init(area: CGRect(192, 0, 48, 42), action: .nowPlaying, label: "Now Playing"))
             }
         }
-        if let notice = now.notice { d.banner(notice, in: all, Typeface(.helveticaBold, 14)) }
+        if let notice = now.notice { picture.over.banner(notice, in: all, Typeface(.helveticaBold, 14)) }
         picture.drawing = d
         return picture
-    }
+    }.with { $0.pageSize = 4 }
 }

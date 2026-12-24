@@ -58,8 +58,17 @@ final class HoldTimer {
         return didFire
     }
 
+    var isRunning: Bool { task != nil }
+
     /// The finger moved, so this isn't a hold.
     func cancel() { task?.cancel() }
+
+    /// Forgets an earlier hold.
+    func reset() {
+        task?.cancel()
+        task = nil
+        didFire = false
+    }
 
     /// The finger lifted. Returns whether it was a hold.
     @discardableResult func end() -> Bool {

@@ -111,7 +111,7 @@ struct ScreenView: View {
             message("\(error)\n\(isTouch ? "Tap" : "Press select") to retry.")
                 .onTapGesture { model.select() }
         } else if screen.rows.isEmpty {
-            message(screen.isLoading ? "Loading…" : "Nothing here yet")
+            message(screen.message ?? (screen.isLoading ? "Loading…" : "Nothing here yet"))
         } else {
             ScrollViewReader { scroller in
                 ScrollView {
@@ -159,11 +159,6 @@ struct ScreenView: View {
 
     private func row(_ row: PlayerModel.Row, selected: Bool) -> some View {
         HStack {
-            if let swatch = row.swatch, !model.skin.display.monochrome {
-                Circle().fill(Color(hex: swatch))
-                    .overlay { Circle().strokeBorder((selected ? Color(hex: model.skin.display.highlightText) : text).opacity(0.5), lineWidth: 1) }
-                    .frame(width: isSmall ? 13 : 18, height: isSmall ? 13 : 18)
-            }
             VStack(alignment: .leading, spacing: 1) {
                 let font = Font.system(size: isSmall ? 14 : 17, weight: .semibold, design: design)
                 if selected { SlidingText(text: row.title, font: font) } else { Text(row.title).font(font) }
@@ -176,6 +171,7 @@ struct ScreenView: View {
             if case .play(let track) = row.action, let current = model.playback?.track, track.isSame(as: current) {
                 Image(systemName: "speaker.wave.2.fill").font(.system(size: 12)).accessibilityLabel("Now playing")
             }
+            if !row.value.isEmpty { Text(row.value).font(.system(size: isSmall ? 12 : 15, design: design)) }
             if row.opensScreen { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)) }
         }
         .padding(.horizontal, 12)

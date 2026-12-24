@@ -34,7 +34,7 @@ extension Blueprint {
         clickWheel(&d, skin, w / 2, 72.8 + low, 18.9, 6.9, middle: tint.brightness < 0.4 ? tint : 0xDDE0E3)
     }
 
-    static let encore = Blueprint(width: 61, height: 103.5, depth: 14.5, fills: true, firmware: .podPhotoGrey) { skin, d in
+    static let encore = Blueprint(width: 61, height: 103.5, depth: 14.5, fills: true, firmware: .podPhotoGrey, isLCD: true) { skin, d in
         let w = 61.0, up = d.extra * 0.34, low = d.extra * 0.62
         d.body(.round(CGRect(0, 0, w, 103.5), 6.4), Tint(skin.body), .gloss, roll: 2.2, rim: 0xC8CCD0, rimWidth: 0.45)
         d.display(CGRect(10.6, 7.5 + up, 39.8, 31.9), pixels: (160, 128), bezel: CGRect(9.6, 6.5 + up, 41.8, 33.9), corner: 1.4, colour: 0x0A0A0B)
@@ -43,7 +43,7 @@ extension Blueprint {
         d.shine(d.outline, 0.1, at: 0.4)
     }
 
-    static let ember = Blueprint(width: 61, height: 104, depth: 15.7, fills: true, firmware: .podClassicGrey) { skin, d in
+    static let ember = Blueprint(width: 61, height: 104, depth: 15.7, fills: true, firmware: .podClassicGrey, isLCD: true) { skin, d in
         let w = 61.0, up = d.extra * 0.34, low = d.extra * 0.6, tint = Tint(skin.body), red = Tint(skin.controlText)
         d.body(.round(CGRect(0, 0, w, 104), 6.8), tint, .gloss, roll: 2.4, rim: 0xC8CCD0, rimWidth: 0.45)
         d.display(CGRect(11, 7.6 + up, 39, 31.2), pixels: (160, 128), bezel: CGRect(9.8, 6.4 + up, 41.4, 33.6), corner: 1.6, colour: 0x101114)
@@ -76,7 +76,7 @@ extension Blueprint {
 
     // MARK: Small
 
-    static let sorbet = Blueprint(width: 50.8, height: 91.4, depth: 12.7, firmware: .podMini) { skin, d in
+    static let sorbet = Blueprint(width: 50.8, height: 91.4, depth: 12.7, firmware: .podMini, isLCD: true) { skin, d in
         let w = 50.8, tint = Tint(skin.body), h = 91.4
         // A flattened aluminium tube: the sides curve away and darken, the ends are cut square and capped in white.
         d.outline = .round(CGRect(0, 0, w, h), 1.4)
@@ -221,7 +221,7 @@ extension Blueprint {
 
     // MARK: No display
 
-    static let lapel = Blueprint(width: 31.6, height: 29, depth: 8.7, input: .keys, firmware: .none) { skin, d in
+    static let lapel = Blueprint(width: 31.6, height: 29, depth: 8.7, input: .keys, firmware: .none, hasDisplay: false) { skin, d in
         let w = 31.6, h = 29.0, tint = Tint(skin.body), x = w / 2, y = 15.2, ring = Tint(skin.control), ink = Tint(skin.controlText)
         // Along the top: the switch, the light and the VoiceOver button.
         d.edgeKey(CGRect(20.8, -0.45, 5.6, 1.2), 0xD5D8DB)
@@ -255,5 +255,11 @@ extension Device {
 
 extension Firmware {
     /// For players without a display.
-    static let none = Firmware(title: "Music", visible: 1, home: []) { _ in Picture() }
+    static let none = Firmware(title: "Music", visible: 1, home: [Entry("Now Playing", .nowPlaying)]) { _ in Picture() }
+
+    /// For players that haven't been measured yet, which draw their own screens.
+    static let plain = Firmware(title: "Music", visible: 8, home: [
+        Entry("Playlists", .playlists), Entry("Albums", .albums), Entry("Artists", .artists), Entry("Songs", .songs),
+        Entry("Now Playing", .nowPlaying), Entry("Shuffle", .shuffle), Entry("Clickabilly", .app),
+    ]) { _ in Picture() }
 }

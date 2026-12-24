@@ -66,3 +66,14 @@ extension String {
         return lines
     }
 }
+
+extension Drawing {
+    /// Stands in for a cover that is missing or on its way.
+    mutating func plainCover(_ r: CGRect, for track: Track?) {
+        let seed = (track?.album ?? "").unicodeScalars.reduce(UInt32(7)) { ($0 &* 31 &+ $1.value) % 9973 }
+        let pairs: [(Tint, Tint)] = [(0x5B6C8F, 0x2B3550), (0xB4685A, 0x5C2A34), (0x5F9A84, 0x24504A), (0xC79A4E, 0x6E4420), (0x8A6BAE, 0x3D2A5E), (0x6A7078, 0x2E3238)]
+        let (top, bottom) = pairs[Int(seed) % pairs.count]
+        fill(r, .slant(r, top, bottom))
+        fill(Sign.note(CGRect(at: r.midX - r.width * 0.02, r.midY, r.width * 0.36, r.height * 0.42)), .white(0.6))
+    }
+}

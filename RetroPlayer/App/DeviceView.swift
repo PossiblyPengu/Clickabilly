@@ -2,35 +2,73 @@ import SwiftUI
 
 /// The player lying on a table, seen from straight above.
 struct DeviceView: View {
-    let model: PlayerModel
+    @Bindable var model: PlayerModel
+    /// Set once the drawer has been found.
+    @AppStorage("knowsDrawer") private var knowsDrawer = false
 
     var body: some View {
         let skin = model.skin
         let fills = model.fillsScreen
         GeometryReader { space in
-            let fitted = skin.shape.size(width: space.size.width, height: space.size.height)
-            let size = fills ? space.size : CGSize(width: fitted.width, height: fitted.height)
             ZStack {
-                player(skin, size: size)
-                    .frame(width: size.width, height: size.height)
-                    .background { if !fills { CaseView(skin: skin, size: size) } }
-                    .id("\(skin.id) \(fills)")
-                    .transition(.scale(scale: 0.92).combined(with: .opacity))
+                if skin.blueprint != nil {
+                    PlayerView(model: model, space: space.size, fills: fills)
+                        .transition(.scale(scale: 0.92).combined(with: .opacity))
+                } else {
+                    let fitted = skin.shape.size(width: space.size.width, height: space.size.height)
+                    let size = fills ? space.size : CGSize(width: fitted.width, height: fitted.height)
+                    player(skin, size: size)
+                        .frame(width: size.width, height: size.height)
+                        .background { if !fills { CaseView(skin: skin, size: size) } }
+                        .id("\(skin.id) \(fills)")
+                        .transition(.scale(scale: 0.92).combined(with: .opacity))
+                }
             }
             .frame(width: space.size.width, height: space.size.height)
         }
+        .ignoresSafeArea(edges: fills && skin.blueprint != nil ? .all : [])
+        .overlay(alignment: .bottom) { words }
         .background {
             Group {
-                if fills { CaseView(skin: skin, size: .zero, fills: true) } else { BackdropView(backdrop: model.backdrop) }
+                if fills, skin.blueprint == nil { CaseView(skin: skin, size: .zero, fills: true) } else {
+                    BackdropView(backdrop: model.backdrop)
+                        .onTapGesture { model.showsDrawer = true }
+                        .accessibilityHidden(false)
+                        .accessibilityElement()
+                        .accessibilityLabel("Players and settings")
+                        .accessibilityAddTraits(.isButton)
+                }
             }
             .ignoresSafeArea()
         }
-        .background { if model.screen.kind == .nowPlaying { HiddenVolumeSlider().frame(width: 1, height: 1) } }
+        .background { if model.screen.kind == .nowPlaying || skin.firmware.showsVolume { HiddenVolumeSlider().frame(width: 1, height: 1) } }
         .animation(.easeInOut(duration: 0.25), value: skin.key)
         .animation(.easeInOut(duration: 0.25), value: fills)
+        .animation(.easeInOut(duration: 0.25), value: model.size)
+        .sheet(isPresented: $model.showsDrawer) { Drawer(model: model) }
+        .onChange(of: model.showsDrawer) { knowsDrawer = true }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .bottom)
+    }
+
+    /// What there is no display for.
+    @ViewBuilder private var words: some View {
+        let hasDisplay = model.skin.blueprint?.hasDisplay != false
+        let text: String? = if !hasDisplay, let notice = model.notice { notice }
+            else if !hasDisplay, !model.isSignedIn { "Tap the table to sign in" }
+            else if !hasDisplay, model.playback?.track == nil { "Tap the table to put music on it" }
+            else if !knowsDrawer, !model.fillsScreen, !RetroPlayerApp.isScreenshot { "Tap the table for players and settings" }
+            else { nil }
+        if let text {
+            Text(text)
+                .font(.footnote.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(.thinMaterial, in: Capsule())
+                .padding(.horizontal, 20).padding(.bottom, 6)
+                .allowsHitTesting(false)
+        }
     }
 
     /// A touchscreen stretched over the phone doesn't need its deep top edge.

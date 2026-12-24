@@ -79,7 +79,7 @@ extension Firmware {
             if let notice = now.notice { lcd.banner(notice, font) }
             picture.drawing.lcd(lcd)
             return picture
-        }
+        }.with { $0.hidesNowPlaying = true }
     }
 
     /// 1 to 4 lines of grey-blue dots: the iPods of 2003 and 2004.
@@ -169,7 +169,7 @@ extension Firmware {
             if let notice = now.notice { d.banner(notice, in: body, Typeface(.humanist, size * 0.85)) }
             picture.drawing = d
             return picture
-        }
+        }.with { $0.hidesNowPlaying = true }
     }
 
     static let podColour = colour(320, 240, bar: 25, row: 24, type: 18.5,
@@ -304,7 +304,7 @@ extension Firmware {
         if let place = now.racing { d.badge("\(place)", in: CGRect(0, 20, w, 220), Typeface(.helveticaBold, 34)) }
         if let notice = now.notice { d.banner(notice, in: CGRect(0, 20, 320, 220), small) }
         return Picture(drawing: d, isMoving: isMenu && now.track != nil)
-    }
+    }.with { $0.hidesNowPlaying = true }
 
     // MARK: Tall, 2008
 
@@ -374,5 +374,5 @@ extension Firmware {
         if let place = now.racing { d.badge("\(place)", in: CGRect(0, 20, 240, 300), Typeface(.helveticaBold, 40)) }
         if let notice = now.notice { d.banner(notice, in: CGRect(0, 20, 240, 300), Typeface(.helveticaBold, 14)) }
         return Picture(drawing: d)
-    }, visibleHome: 9)
+    }, visibleHome: 9).with { $0.hidesNowPlaying = true }
 }

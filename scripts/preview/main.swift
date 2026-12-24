@@ -193,6 +193,7 @@ for name in arguments.dropFirst(2) {
             }
             svg.out += "</g>"
         }
+        svg.draw(picture.over.steps)
         svg.out += "</g></g>"
     }
     svg.draw(device.gloss.steps)
