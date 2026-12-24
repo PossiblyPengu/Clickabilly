@@ -82,7 +82,8 @@ struct Blueprint {
     var sideways: Bool { width > height * 1.15 }
     /// Whether it has a display with one colour of dots, which shows its own background.
     var isLCD = false
-    var hasDisplay = true
+    /// Whether songs can be chosen on it. If not, that happens in the drawer.
+    var hasMenus = true
     /// Whether shaking it plays another song at random.
     var shakes = false
     var draw: (Skin, inout Device) -> Void

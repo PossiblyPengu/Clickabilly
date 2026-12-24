@@ -276,6 +276,14 @@ final class PlayerModel {
         host.speak("\(track.title), by \(track.artist)")
     }
 
+    /// Some players took a shake to mean: play something else, whatever it is.
+    func shake() {
+        guard skin.blueprint?.shakes == true, let playback, playback.track != nil else { return }
+        if !playback.shuffle { toggleShuffle() }
+        next()
+        host.feel(.step)
+    }
+
     /// Slides a bar on a touchscreen to a place from 0 to 1.
     func drag(_ bar: Firmware.Target.Action, to share: Double) {
         switch bar {

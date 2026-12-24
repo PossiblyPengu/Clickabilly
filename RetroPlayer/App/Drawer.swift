@@ -27,14 +27,14 @@ struct Drawer: View {
                 } header: { Text("Player") } footer: {
                     if model.size == .full, !model.fillsScreen { Text("\(model.skin.name) keeps its own shape.") }
                 }
-                if model.skin.input != .touch, model.skin.blueprint?.hasDisplay == false, model.isSignedIn {
+                if model.skin.blueprint?.hasMenus == false, model.isSignedIn {
                     Section {
                         NavigationLink("Choose Music") { Library(model: model) { dismiss() } }
                         Button("Shuffle Liked Songs") {
                             model.shuffleSongs()
                             dismiss()
                         }
-                    } header: { Text("Music") } footer: { Text("This player never had a display, so music is put on it from here.") }
+                    } header: { Text("Music") } footer: { Text("This player never had menus, so music is put on it from here.") }
                 }
                 Section("Table") {
                     NavigationLink { SurfaceList(model: model) } label: { LabeledContent("Surface", value: model.surface?.name ?? "Automatic") }

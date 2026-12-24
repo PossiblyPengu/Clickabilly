@@ -399,7 +399,7 @@ extension Blueprint {
 
     // MARK: No display
 
-    static let maraca = Blueprint(width: 38, height: 69, depth: 30, input: .keys, firmware: .none, hasDisplay: false, shakes: true) { skin, d in
+    static let maraca = Blueprint(width: 38, height: 69, depth: 30, input: .keys, firmware: .none, hasMenus: false, shakes: true) { skin, d in
         let w = 38.0, h = 69.0, tint = Tint(skin.body), white: Tint = 0xF6F7F8, x = w / 2
         // A drum with a waist, seen from the side.
         func edge(_ y: Double) -> Double { let t = (y - 34.5) / 34.5; return 4.6 * (1 - t * t) }

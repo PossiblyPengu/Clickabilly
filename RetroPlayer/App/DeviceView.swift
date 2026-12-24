@@ -47,17 +47,18 @@ struct DeviceView: View {
         .animation(.easeInOut(duration: 0.25), value: model.size)
         .sheet(isPresented: $model.showsDrawer) { Drawer(model: model) }
         .onChange(of: model.showsDrawer) { knowsDrawer = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.shaken)) { _ in model.shake() }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .bottom)
     }
 
-    /// What there is no display for.
+    /// What the player itself has no way to show.
     @ViewBuilder private var words: some View {
-        let hasDisplay = model.skin.blueprint?.hasDisplay != false
-        let text: String? = if !hasDisplay, let notice = model.notice { notice }
-            else if !hasDisplay, !model.isSignedIn { "Tap the table to sign in" }
-            else if !hasDisplay, model.playback?.track == nil { "Tap the table to put music on it" }
+        let hasMenus = model.skin.blueprint?.hasMenus != false
+        let text: String? = if !hasMenus, let notice = model.notice { notice }
+            else if !hasMenus, !model.isSignedIn { "Tap the table to sign in" }
+            else if !hasMenus, model.playback?.track == nil { "Tap the table to put music on it" }
             else if !knowsDrawer, !model.fillsScreen, !RetroPlayerApp.isScreenshot { "Tap the table for players and settings" }
             else { nil }
         if let text {
@@ -259,5 +260,16 @@ private struct CaseView: View {
             Circle().strokeBorder(.black.opacity(0.25), lineWidth: 2)
         }
         .padding(size.width * 0.035)
+    }
+}
+
+extension UIDevice {
+    static let shaken = Notification.Name("shaken")
+}
+
+extension UIWindow {
+    open override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        if motion == .motionShake { NotificationCenter.default.post(name: UIDevice.shaken, object: nil) }
+        super.motionEnded(motion, with: event)
     }
 }

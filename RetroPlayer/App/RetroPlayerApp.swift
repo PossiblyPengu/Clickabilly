@@ -114,9 +114,10 @@ struct RetroPlayerApp: App {
             }
         default:
             model.open("Songs", .liked)
-            try? await Task.sleep(for: .milliseconds(300))
+            for _ in 0..<20 where model.screen.rows.count < 6 { try? await Task.sleep(for: .milliseconds(100)) }
             model.select(row: 5)
             try? await Task.sleep(for: .milliseconds(300))
+            model.showNowPlaying()
             model.seek(to: 64)
             if shot == "scrub" { model.select() }
             // Keep nudging, because the volume bar hides itself.
