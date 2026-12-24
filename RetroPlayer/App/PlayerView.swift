@@ -14,7 +14,7 @@ struct PlayerView: View {
             CaseArt(key: model.skin.key, device: device, scale: scale)
             if let glass = device.glass {
                 GlassView(model: model, firmware: blueprint.firmware, glass: glass, scale: scale)
-                    .frame(width: glass.frame.width * scale, height: glass.frame.height * scale)
+                    .frame(width: glass.frame.width * scale, height: glass.frame.height * scale, alignment: .topLeading)
                     .clipShape(RoundedRectangle(cornerRadius: glass.corner * scale))
                     .offset(x: glass.frame.minX * scale, y: glass.frame.minY * scale)
             }
@@ -25,7 +25,8 @@ struct PlayerView: View {
                 PartView(model: model, part: device.parts[index], scale: scale)
             }
         }
-        .frame(width: device.size.width * scale, height: device.size.height * scale)
+        // Touch areas can reach past the case, which mustn't move it.
+        .frame(width: device.size.width * scale, height: device.size.height * scale, alignment: .topLeading)
         .id("\(model.skin.id) \(fills)")
     }
 

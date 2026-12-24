@@ -98,7 +98,10 @@ extension Blueprint {
         d.art.text("VOL", CGRect(at: x, 24.1, 10, 2.6), Typeface(.neueMedium, 2), .white(0.75), .centre)
         d.art.turned(-86, about: CGPoint(x: 5, y: 50.4)) { $0.text("RANDOM", CGRect(at: 5, 50.4, 16, 3), print, white, .centre) }
         d.art.turned(44, about: CGPoint(x: 12.4, y: 69.4)) { $0.text("REPEAT", CGRect(at: 12.4, 69.4, 14, 3), print, white, .centre) }
-        d.art.text("A↔B", CGRect(at: x, 77, 12, 3), print, white, .centre)
+        d.art.text("A", CGRect(at: x - 2.6, 77, 3, 3), print, white, .centre)
+        d.art.text("B", CGRect(at: x + 2.6, 77, 3, 3), print, white, .centre)
+        d.art.fill(CGRect(at: x, 77, 1.9, 0.3), white)
+        for side in [-1.0, 1] { d.art.fill(.polygon([(x + side * 1.5, 77), (x + side * 0.7, 76.4), (x + side * 0.7, 77.6)]), white) }
         for (i, letter) in "DIGITAL STEREO".enumerated() {
             let p = on(38 - Double(i) * 4.7, 19.9)
             d.art.turned(128 - Double(i) * 4.7 - 180, about: p) { $0.text(String(letter), CGRect(at: p.x, p.y, 3, 3), Typeface(.neueBold, 2), white, .centre) }

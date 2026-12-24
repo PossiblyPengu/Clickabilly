@@ -47,7 +47,6 @@ extension Firmware {
         small("ESP", 156, 150, 34)
         small("RESUME", 188, 150, 56, on: false)
         small("DBB", 248, 150, 34, on: false)
-        d.text("▶", CGRect(10, 168, 20, 14), Typeface(.neueBold, 10), .clear)
         d.fill(now.isPlaying ? Sign.play(CGRect(12, 171, 9, 10)) : Sign.pause(CGRect(12, 171, 9, 10)), now.track == nil ? .clear : ink)
         d.fill(CGRect(30, 175, 250, 1.6), ink.faded(0.1))
         d.fill(CGRect(30, 173.5, 250 * now.fraction, 4.6), ink)
