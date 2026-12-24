@@ -187,6 +187,18 @@ func showing(_ screen: String, _ firmware: Firmware) -> Showing {
         now.isClock = true
         now.title = "Clock"
         now.message = "9:41:27 AM\nThursday\nDecember 24, 2026"
+    // The live station, another one tuned by hand, and nothing in particular.
+    case "radio", "tuned", "silent", "radiovolume", "controls":
+        now.page = .radio
+        now.canGoBack = true
+        now.title = firmware.tuner?.title ?? ""
+        let names = ["Late Night Drive", "Focus", "Sunday Morning", "Gym", "Road Trip", "Old Favourites", "Rainy Day"]
+        let dial: [Station] = Station.dial(names.map { PlayerCore.Collection(kind: .playlist, id: $0, uri: "spotify:playlist:\($0)", title: $0, subtitle: "") })
+        let station = kind == "tuned" ? dial[4] : .dj
+        now.radio = Showing.Radio(frequency: station.frequency, station: station.name, preset: kind == "tuned" ? 5 : 1, presets: dial.map(\.frequency), isLive: kind != "tuned", byPresets: kind != "tuned", title: "Velvet Harbour", artist: "The Placeholders")
+        if kind == "silent" { now.radio = Showing.Radio(frequency: 971, presets: dial.map(\.frequency), byPresets: false, isMuted: true, title: "No station", artist: "hold Next to search") }
+        if kind == "radiovolume" { now.volume = 0.6 }
+        if kind == "controls" { now.info = 1 }
     default:
         now.page = .playing
         now.canGoBack = true
@@ -221,7 +233,7 @@ for name in arguments.dropFirst(2) {
         svg.draw(over.steps)
     }
     if let glass = device.glass {
-        let clip = svg.id(), picture = blueprint.firmware.screen(showing(screen, blueprint.firmware))
+        let clip = svg.id(), picture = blueprint.firmware.picture(showing(screen, blueprint.firmware))
         svg.defs += "<clipPath id='\(clip)'>\(svg.path(.round(glass.frame, glass.corner)))/></clipPath>"
         svg.out += "<g clip-path='url(#\(clip))'><g transform='translate(\(glass.frame.minX) \(glass.frame.minY)) scale(\(glass.frame.width / glass.pixels.width) \(glass.frame.height / glass.pixels.height))'>"
         svg.draw(picture.drawing.steps)

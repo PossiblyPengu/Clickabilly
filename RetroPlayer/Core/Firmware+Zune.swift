@@ -44,12 +44,24 @@ extension Firmware {
         d.fill(CGRect(r.minX + 2, r.minY + 2, (r.width - 4) * now.battery, r.height - 4), ink)
     }
 
+    /// The stretch of the band around the chosen place, which stays under a line in the middle.
+    private static func strip(_ d: inout Drawing, _ r: CGRect, _ radio: Showing.Radio, span: Double, size: Double) {
+        let middle = Double(radio.frequency) / 10, from = max(middle - span / 2, 87.5), to = min(middle + span / 2, 107.9), each = r.width / span
+        let left = r.midX + (from - middle) * each, part = CGRect(left, r.minY, (to - from) * each, r.height)
+        d.ruler(CGRect(part.minX, part.minY, part.width, r.height * 0.42), from: from, to: to, each: 0.2, long: 5, short: 0.5, .white(0.6), 1.2)
+        d.numbers(CGRect(part.minX, r.minY + r.height * 0.48, part.width, r.height * 0.52), from: from, to: to, (87...108).filter { Double($0) >= from && Double($0) <= to }, Typeface(.round, size), .white(0.7))
+        for spot in radio.presets where Double(spot) / 10 >= from && Double(spot) / 10 <= to {
+            d.fill(.circle(r.midX + (Double(spot) / 10 - middle) * each, r.minY - 4, size * 0.17), .white(0.85))
+        }
+        d.fill(CGRect(r.midX - 1, r.minY - 9, 2, r.height * 0.42 + 13), 0xF07A1C)
+    }
+
     // MARK: With a pad, 2006 to 2008
 
     /// The older Zune got the same software as the newer one a year later.
     static let zunePad = Firmware(title: "", visible: 7, home: [
         Entry("music", .albums, .music), Entry("videos", .empty("no videos"), .videos), Entry("pictures", .empty("no pictures"), .photos), Entry("social", .empty("nobody nearby"), .social),
-        Entry("radio", .empty("no stations"), .radio), Entry("podcasts", .empty("no podcasts"), .podcasts), Entry("marketplace", .empty("the marketplace has closed"), .store), zuneSettings,
+        Entry("radio", .radio, .radio), Entry("podcasts", .empty("no podcasts"), .podcasts), Entry("marketplace", .empty("the marketplace has closed"), .store), zuneSettings,
     ]) { now in
         var d = Drawing()
         let all = CGRect(0, 0, 240, 320), small = Typeface(.round, 13)
@@ -124,12 +136,37 @@ extension Firmware {
         $0.tabs = zuneTabs
         $0.twists = true
         $0.playingKeys = [.up: .louder, .down: .quieter]
+        $0.tuner = Tuner(title: "radio", list: "presets") { now in
+            guard let radio = now.radio else { return Picture() }
+            var d = Drawing()
+            let all = CGRect(0, 0, 240, 320), small = Typeface(.round, 13)
+            backdrop(&d, all, now, 0.3)
+            d.text("RADIO", CGRect(16, 9, 120, 17), Typeface(.roundBold, 13), .white(0.75))
+            d.text(radio.station?.lowercased() ?? "", CGRect(90, 9, 134, 17), small, .white(0.75), .trailing)
+            // The number hangs in the dark, with the band running past below it.
+            d.text(radio.written, CGRect(0, 62, 240, 96), Typeface(.roundLight, 80), .white(radio.isMuted ? 0.5 : 1), .centre)
+            strip(&d, CGRect(0, 172, 240, 34), radio, span: 4.4, size: 13)
+            d.text(radio.title.lowercased(), CGRect(16, 224, 208, 28), Typeface(.round, 20), .white(), .leading, .slide)
+            d.text(radio.artist.lowercased(), CGRect(16, 249, 208, 20), Typeface(.round, 14), .white(0.7), .leading, .slide)
+            if let volume = now.volume {
+                let bar = CGRect(16, 282, 170, 4)
+                d.fill(bar, .white(0.25))
+                d.fill(CGRect(bar.minX, bar.minY, bar.width * volume, 4), .white(0.95))
+                d.text("\(Int(volume * 20 + 0.5))", CGRect(188, 268, 36, 32), Typeface(.roundLight, 24), .white(), .trailing)
+            }
+            let sign = CGRect(16, 300, 8, 10)
+            d.fill(radio.isMuted ? Sign.pause(sign) : Sign.play(sign), .white(0.85))
+            d.text(radio.isSeeking ? "seeking" : radio.isStereo ? "stereo" : "", CGRect(31, 295, 120, 19), small, .white(0.7))
+            battery(&d, CGRect(208, 300, 18, 9), now, .white(0.7))
+            if let notice = now.notice { d.banner(notice, in: all, Typeface(.round, 14)) }
+            return Picture(drawing: d)
+        }
     }
 
     // MARK: With a touchscreen, 2009
 
     static let zuneTouch = Firmware(title: "", visible: 99, home: [
-        Entry("music", .albums, .music), Entry("videos", .empty("no videos"), .videos), Entry("pictures", .empty("no pictures"), .photos), Entry("radio", .empty("no stations"), .radio),
+        Entry("music", .albums, .music), Entry("videos", .empty("no videos"), .videos), Entry("pictures", .empty("no pictures"), .photos), Entry("radio", .radio, .radio),
         Entry("marketplace", .empty("the marketplace has closed"), .store), Entry("social", .empty("nobody is around"), .social), Entry("internet", .empty("no connection"), .web), zuneSettings,
     ]) { now in
         var d = Drawing(), picture = Picture()
@@ -224,5 +261,38 @@ extension Firmware {
         return picture
     }.with {
         $0.tabs = zuneTabs
+        $0.tuner = Tuner(title: "radio", list: "presets") { now in
+            guard let radio = now.radio else { return Picture() }
+            var d = Drawing(), picture = Picture()
+            let w = 272.0, h = 480.0, all = CGRect(0, 0, w, h)
+            backdrop(&d, all, now, 0.45)
+            d.text("radio", CGRect(12, -30, 900, 106), Typeface(.roundLight, 72), .white(0.34))
+            d.text(radio.written, CGRect(0, 92, w, 118), Typeface(.roundLight, 96), .white(radio.isMuted ? 0.5 : 1), .centre)
+            d.text(radio.title, CGRect(24, 204, 224, 30), Typeface(.round, 21), .white(), .leading, .slide)
+            d.text(radio.artist, CGRect(24, 231, 224, 20), Typeface(.round, 14), .white(0.65), .leading, .slide)
+            strip(&d, CGRect(0, 278, w, 44), radio, span: 3.6, size: 15)
+            picture.targets.append(.init(area: CGRect(0, 258, w, 78), action: .dial(3.6), label: "Frequency"))
+            d.stroke(.circle(136, 378, 27), .white(), 2.4)
+            d.fill(radio.isMuted ? Sign.play(CGRect(at: 138, 378, 19, 23)) : Sign.pause(CGRect(at: 136, 378, 15, 21)), .white())
+            d.fill(Sign.previous(CGRect(at: 56, 378, 28, 16)), .white())
+            d.fill(Sign.next(CGRect(at: 216, 378, 28, 16)), .white())
+            d.text("PRESETS", CGRect(24, 442, 100, 20), Typeface(.roundBold, 10.5), .white())
+            d.text(radio.station?.uppercased() ?? "", CGRect(24, 80, 224, 18), Typeface(.roundBold, 12.5), .white(0.8), .leading, .slide)
+            d.text("EXIT", CGRect(200, 442, 48, 20), Typeface(.roundBold, 10.5), .white(), .trailing)
+            if let volume = now.volume {
+                let bar = CGRect(24, 424, 190, 3)
+                d.fill(bar, .white(0.28))
+                d.fill(CGRect(bar.minX, bar.minY, bar.width * volume, 3), .white())
+                d.text("\(Int(volume * 40 + 0.5))", CGRect(214, 408, 34, 30), Typeface(.roundLight, 22), .white(), .trailing)
+            }
+            picture.targets += [
+                .init(area: CGRect(0, 0, w, 66), action: .key(.menu), label: "Back"), .init(area: CGRect(94, 344, 84, 68), action: .key(.play), label: "Play or pause"),
+                .init(area: CGRect(12, 344, 80, 68), action: .key(.previous), label: "Previous station"), .init(area: CGRect(180, 344, 80, 68), action: .key(.next), label: "Next station"),
+                .init(area: CGRect(10, 434, 90, 40), action: .key(.presets), label: "Presets"), .init(area: CGRect(180, 434, 84, 40), action: .key(.menu), label: "Back"),
+            ]
+            if let notice = now.notice { picture.over.banner(notice, in: all, Typeface(.round, 14)) }
+            picture.drawing = d
+            return picture
+        }
     }
 }

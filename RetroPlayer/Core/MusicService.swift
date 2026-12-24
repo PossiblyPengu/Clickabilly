@@ -65,6 +65,8 @@ struct PlaybackState: Equatable, Sendable {
     var progress: TimeInterval = 0
     var deviceName: String?
     var volume = Volume.phone
+    /// The playlist or album it plays from, if it says.
+    var contextURI: String?
     var fetchedAt = Date()
 
     /// Moves progress forward locally, so we don't have to poll every second.
@@ -79,6 +81,8 @@ enum PlayTarget: Equatable, Sendable {
     case context(uri: String, position: Int)
     /// A plain list of tracks. Liked Songs has no context to play from.
     case tracks([String])
+    /// A playlist from wherever the service likes to start, such as the DJ, which has no positions.
+    case station(String)
 }
 
 enum MusicError: LocalizedError, Equatable {

@@ -11,8 +11,9 @@ actor DemoService: MusicService {
     private var state = PlaybackState(deviceName: "Demo")
 
     private static func tracks(_ name: String, seed: Int, count: Int) -> [Track] {
+        // Every twelve songs the words pair up differently, so no two songs share a name.
         (0..<count).map { i in
-            Track(uri: "demo:\(seed):\(i)", title: "\(words[(i * 5 + seed) % 12]) \(words[(i * 7 + seed + 3) % 12])",
+            Track(uri: "demo:\(seed):\(i)", title: "\(words[(i * 5 + seed) % 12]) \(words[(i * 7 + seed + 3 + i / 12 * 2) % 12])",
                   artist: "The Placeholders", album: name, duration: Double(150 + (i * 37 + seed * 11) % 120), position: i)
         }
     }
@@ -40,7 +41,14 @@ actor DemoService: MusicService {
     func play(_ target: PlayTarget) {
         let all = Self.collections(["Road Trip", "Focus", "Sunday Morning"], .playlist).items
             + Self.collections(Self.albums, .album).items
+        // A plain list of songs has no address.
+        state.contextURI = if case .context(let uri, _) = target { uri } else if case .station(let uri) = target { uri } else { nil }
         switch target {
+        case .station(let uri):
+            let match = all.first { $0.uri == uri }
+            // Stations are heard from somewhere in the middle.
+            queue = match.map { tracks(in: $0, offset: 0).items } ?? Self.tracks("On the Air", seed: 6, count: 60)
+            start(match == nil ? 7 : 4)
         case .context(let uri, let position):
             guard let match = all.first(where: { $0.uri == uri }) else { return }
             queue = tracks(in: match, offset: 0).items

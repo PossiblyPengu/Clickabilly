@@ -61,7 +61,7 @@ extension Firmware {
 
     /// One line of white dots under black glass.
     static let bean = Firmware(title: "", visible: 1, home: [
-        Entry("Artist", .artists), Entry("Album", .albums), Entry("Track", .songs), Entry("Playlist", .playlists), Entry("Shuffle All", .shuffleSongs),
+        Entry("Artist", .artists), Entry("Album", .albums), Entry("Track", .songs), Entry("Playlist", .playlists), Entry("Shuffle All", .shuffleSongs), Entry("FM", .radio),
         Entry("Setting", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Beep", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)])),
     ], screen: { now in
         var picture = Picture(), oled = Pixels(118, 20, [0xE9F4FF])
@@ -109,6 +109,24 @@ extension Firmware {
         $0.menuKeys = [.play: .select]
         $0.wrapsHome = true
         $0.showsVolume = true
+        $0.tuner = Tuner(title: "FM") { now in
+            guard let radio = now.radio else { return Picture() }
+            var picture = Picture(), oled = Pixels(118, 20, [0xE9F4FF])
+            let words = PixelFont.plain12, y = 4
+            if let notice = now.notice { picture.isMoving = oled.text(notice, in: 1, y, 116, words, slide: now.age) } else if let volume = now.volume {
+                oled.text("VOL", 1, y, words)
+                for bar in 0..<30 { bar < Int(volume * 30 + 0.5) ? oled.fill(26 + bar * 2, 5, 1, 10) : oled.fill(26 + bar * 2, 13, 1, 2) }
+                oled.text("\(Int(volume * 31 + 0.5))", in: 92, y, 25, words, .trailing)
+            } else if now.info % 2 == 0 {
+                // An aerial, the frequency and the preset.
+                oled.picture("#..#..# #..#..# .#.#.#. ..###.. ...#... ...#... ...#... ...#... ...#...", 1, 5)
+                if !radio.isMuted || Int(now.age * 2) % 2 == 0 { oled.text(radio.written + "MHz", 12, y, words) }
+                picture.isMoving = radio.isMuted
+                oled.text(radio.preset.map { String(format: "P%02d", $0) } ?? "", in: 90, y, 27, words, .trailing)
+            } else { picture.isMoving = oled.text(radio.words, in: 1, y, 116, words, slide: now.age) }
+            picture.drawing.lcd(oled, shadow: 0)
+            return picture
+        }
     }
 
     // MARK: Sony Rolly, 2007
@@ -136,7 +154,7 @@ extension Firmware {
 
     /// Blue letters in the upper half of black glass.
     static let mobiblu = Firmware(title: "", visible: 5, home: [
-        Entry("Navigation", .playlists), Entry("Artist", .artists), Entry("Album", .albums), Entry("Song", .songs), Entry("Shuffle", .shuffleSongs),
+        Entry("Navigation", .playlists), Entry("Artist", .artists), Entry("Album", .albums), Entry("Song", .songs), Entry("Shuffle", .shuffleSongs), Entry("FM Tuner", .radio),
         Entry("Setting", .menu([Entry("Repeat", .repeats), Entry("Shuffle", .shuffle), Entry("Beep", .clicker), Entry("Light", .backlight), Entry("Clickabilly", .app)])),
     ], screen: { now in
         var picture = Picture(), oled = Pixels(88, 66, [0x48A9F5, 0x05070C])
@@ -194,7 +212,35 @@ extension Firmware {
         if now.page == .playing || !picture.isMoving { picture.drawing.group(alpha: 0.35, blur: 1.4) { $0.lcd(oled, shadow: 0) } }
         picture.drawing.lcd(oled, shadow: 0)
         return picture
-    }).with { $0.menuKeys = [.play: .select] }
+    }).with {
+        $0.menuKeys = [.play: .select]
+        $0.tuner = Tuner(title: "FM Tuner", keys: [.repeats: .presets]) { now in
+            guard let radio = now.radio else { return Picture() }
+            var picture = Picture(), oled = Pixels(88, 66, [0x48A9F5, 0x05070C])
+            let small = PixelFont.plain10
+            oled.picture("...#. ..##. ####. ####. ####. ..##. ...#.", 1, 2)
+            oled.text("\(Int((now.volume ?? now.level) * 32 + 0.5))", in: 7, 1, 12, small)
+            oled.fill(25, 0, 17, 11)
+            oled.text("FM", 28, 1, .bold10, 2)
+            if radio.isMuted { oled.muted(48, 2) } else if radio.isStereo { oled.waves(47, 3) }
+            oled.frame(72, 1, 15, 9)
+            oled.fill(70, 4, 2, 3)
+            for cell in 0..<3 where now.battery > Double(cell) * 0.3 + 0.04 { oled.fill(82 - cell * 4, 3, 3, 5) }
+            let wide = PixelFont.bold16.width(radio.written), left = (88 - wide - small.width("MHz") - 3) / 2
+            oled.text(radio.written, left, 13, .bold16)
+            oled.text("MHz", left + wide + 3, 18, small)
+            picture.isMoving = oled.text(now.notice ?? radio.words, in: 1, 31, 86, .plain12, .centre, slide: now.age)
+            oled.text(radio.preset.map { String(format: "CH%02d", $0) } ?? "", 1, 45, small)
+            oled.text(radio.isSeeking ? "SCAN" : "", in: 40, 45, 47, small, .trailing)
+            if let volume = now.volume {
+                oled.frame(1, 58, 86, 7)
+                oled.fill(2, 59, Int(84 * volume), 5)
+            } else { oled.ruler(2, 59, 84, 7, radio) }
+            if !picture.isMoving { picture.drawing.group(alpha: 0.35, blur: 1.4) { $0.lcd(oled, shadow: 0) } }
+            picture.drawing.lcd(oled, shadow: 0)
+            return picture
+        }
+    }
 
     // MARK: Casio WMP-1, 2000
 

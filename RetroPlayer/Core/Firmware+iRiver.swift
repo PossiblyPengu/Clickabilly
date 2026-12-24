@@ -48,7 +48,7 @@ extension Firmware {
 
     static let h10 = Firmware(title: "", visible: 7, home: [
         Entry("Music", .menu([Entry("Artists", .artists), Entry("Albums", .albums), Entry("Genres", .empty("No genres")), Entry("Titles", .songs), Entry("Playlists", .playlists)]), .music),
-        Entry("FM Radio", .empty("No stations"), .radio), Entry("Recordings", .empty("No recordings"), .voice), Entry("Photo", .empty("No photos"), .photos),
+        Entry("FM Radio", .radio, .radio), Entry("Recordings", .empty("No recordings"), .voice), Entry("Photo", .empty("No photos"), .photos),
         Entry("Text", .empty("No text files"), .notes), Entry("Browser", .menu([Entry("Now Playing", .nowPlaying), Entry("Shuffle All", .shuffleSongs)]), .folder),
         Entry("Settings", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Key Tone", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)]), .settings),
     ], screen: { now in
@@ -155,6 +155,51 @@ extension Firmware {
     }).with {
         $0.hidesNowPlaying = true
         $0.wrapsHome = true
+        // Play goes from the presets to tuning by hand and back.
+        $0.tuner = Tuner(keys: [.play: .tuning]) { now in
+            guard let radio = now.radio else { return Picture() }
+            var d = Drawing()
+            let all = CGRect(0, 0, 128, 128), ink: Tint = 0x0E1822
+            d.fill(all, .down(all, 0x9FB4C8, 0x61788F, 0x7B92A8))
+            d.stroke(.circle(20, 20, 60), .white(0.1), 5)
+            d.stroke(.circle(120, 110, 50), .white(0.1), 7)
+            d.text(now.clock, CGRect(5, 2, 60, 15), Typeface(.roundBold, 11.5), ink)
+            d.text("FM", CGRect(66, 2, 30, 15), Typeface(.roundBold, 11.5), ink, .centre)
+            h10Battery(&d, 104, 5, now, ink)
+            d.text(radio.isMuted ? "MUTE" : radio.isStereo ? "STEREO" : "", CGRect(5, 18, 60, 13), Typeface(.roundBold, 9.5), ink)
+            if radio.byPresets {
+                let badge = CGRect(62, 20.5, 34, 9)
+                d.fill(.round(badge, 2.5), ink)
+                d.text("PRESET", badge, Typeface(.roundBold, 7), .white(), .centre)
+                d.text(radio.preset.map { String(format: "CH%02d", $0) } ?? "", CGRect(94, 18, 30, 13), Typeface(.roundBold, 9), ink, .trailing)
+            }
+            // The number in a box with a double edge.
+            let box = CGRect(20, 34, 88, 28)
+            d.fill(.round(box, 5), .down(box, .white(0.42), .white(0.12)))
+            d.stroke(.round(box, 5), ink, 1.6)
+            d.stroke(.round(box.insetBy(dx: 2.4, dy: 2.4), 3.5), ink.faded(0.6), 0.8)
+            d.text(radio.written, box, Typeface(.roundBold, 24), ink, .centre)
+            d.text(radio.title, CGRect(5, 64, 118, 15), Typeface(.round, 12), ink, .centre, .slide)
+            let panel = CGRect(5, 82, 118, 26)
+            d.group(blur: 1.4) { $0.fill(.round(panel.offsetBy(dx: 1, dy: 1.6), 3), .black(0.4)) }
+            d.fill(.round(panel, 3), .down(panel, 0x24323F, 0x4B6074))
+            d.stroke(.round(panel, 3), .white(0.55), 0.9)
+            if let volume = now.volume {
+                d.fill(Sign.speaker(CGRect(10, 90, 11, 10), waves: 2), .white())
+                d.fill(CGRect(26, 92.5, 72, 5), .white(0.25))
+                d.fill(CGRect(26, 92.5, 72 * volume, 5), .white())
+                d.text("\(Int(volume * 40 + 0.5))", CGRect(98, 88, 22, 14), Typeface(.roundBold, 10), .white(), .trailing)
+            } else {
+                let dial = CGRect(11, 95, 106, 9)
+                d.ruler(dial, from: 87.5, to: 108, each: 0.5, long: 4, short: 0.55, stands: true, .white(0.92), 0.8)
+                let x = dial.minX + dial.width * radio.share()
+                d.fill(.polygon([(x - 3.6, 86), (x + 3.6, 86), (x, 93.5)]), 0xFFC23A)
+            }
+            d.text("87.5", CGRect(6, 110, 40, 14), Typeface(.roundBold, 10.5), ink)
+            d.text("108", CGRect(82, 110, 40, 14), Typeface(.roundBold, 10.5), ink, .trailing)
+            if let notice = now.notice { d.banner(notice, in: all, Typeface(.roundBold, 10.5)) }
+            return Picture(drawing: d)
+        }
     }
 
     // MARK: iFP-100, 2002
@@ -162,7 +207,7 @@ extension Firmware {
     /// Four lines, 128 by 64. Pictures in rings choose what it does, and folders hold the rest.
     static let ifp = Firmware(title: "", visible: 4, home: [
         Entry("MP3", .menu([Entry("Playlists", .playlists), Entry("Albums", .albums), Entry("Artists", .artists), Entry("Songs", .songs)]), .music),
-        Entry("FM", .empty("No stations"), .radio), Entry("VOICE", .empty("No recordings"), .voice),
+        Entry("FM", .radio, .radio), Entry("VOICE", .empty("No recordings"), .voice),
         Entry("MENU", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Beep", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)]), .settings),
     ], screen: { now in
         var picture = Picture()
@@ -255,6 +300,38 @@ extension Firmware {
         $0.homeKeys = [.left: .up, .right: .down]
         $0.wrapsHome = true
         $0.showsVolume = true
+        // Pressing the switch goes from tuning by hand to the presets and back.
+        $0.tuner = Tuner(title: "FM", keys: [.select: .tuning, .shuffle: .presets]) { now in
+            guard let radio = now.radio else { return Picture() }
+            var picture = Picture(), lcd = Pixels(128, 64, [0x101820])
+            let words = PixelFont.bold12, small = PixelFont.plain10
+            if radio.isMuted { lcd.muted(1, 2) } else if radio.isStereo { lcd.waves(1, 3) }
+            picture.isMoving = lcd.text(radio.words, in: 17, 1, 88, small, .leading, slide: now.age)
+            lcd.frame(110, 1, 17, 9)
+            lcd.fill(108, 4, 2, 3)
+            for bar in 0..<4 where now.battery > Double(bar) * 0.24 + 0.04 { lcd.fill(123 - bar * 4, 3, 3, 5) }
+            let wide = PixelFont.bold16.width(radio.written)
+            lcd.text(radio.written, 14, 20, .bold16)
+            lcd.text("MHz", 17 + wide, 25, small)
+            if radio.byPresets {
+                lcd.fill(88, 17, 37, 11)
+                lcd.text("PRESET", in: 88, 18, 37, small, .centre, 0)
+                lcd.text(radio.preset.map { String(format: "CH%02d", $0) } ?? "CH--", in: 88, 30, 37, words, .centre)
+                lcd.frame(87, 16, 39, 28)
+            }
+            if let volume = now.volume {
+                lcd.text("VOL", 2, 50, words)
+                lcd.text(String(format: "%02d", Int(volume * 40 + 0.5)), in: 104, 50, 22, words, .trailing)
+                for step in 0..<18 { let h = 2 + step * 12 / 18; step < Int(volume * 18 + 0.5) ? lcd.fill(30 + step * 4, 62 - h, 3, h) : lcd.fill(30 + step * 4, 61, 3, 1) }
+            } else {
+                // A row of ticks, and an arrow above the place.
+                for mark in 0...41 { let tall = mark % 5 == 1 ? 6 : 3; lcd.fill(2 + mark * 3, 62 - tall, 1, tall) }
+                lcd.picture("##### .###. ..#..", Int((123 * radio.share()).rounded()), 51)
+            }
+            if let notice = now.notice { lcd.banner(notice, small) }
+            picture.drawing.lcd(lcd)
+            return picture
+        }
     }
 
     // MARK: T10, 2005
@@ -262,7 +339,7 @@ extension Firmware {
     /// 128 by 64 again, in colour, on pinstripes.
     static let t10 = Firmware(title: "", visible: 3, home: [
         Entry("MUSIC", .menu([Entry("Playlists", .playlists), Entry("Albums", .albums), Entry("Artists", .artists), Entry("Songs", .songs)]), .music),
-        Entry("BROWSER", .menu([Entry("Now Playing", .nowPlaying), Entry("Shuffle All", .shuffleSongs)]), .folder), Entry("FM RADIO", .empty("No stations"), .radio),
+        Entry("BROWSER", .menu([Entry("Now Playing", .nowPlaying), Entry("Shuffle All", .shuffleSongs)]), .folder), Entry("FM RADIO", .radio, .radio),
         Entry("RECORDING", .empty("No recordings"), .voice), Entry("SETTINGS", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats), Entry("Key Tone", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)]), .settings),
     ], screen: { now in
         var d = Drawing()
@@ -345,5 +422,31 @@ extension Firmware {
         $0.homeKeys = [.left: .up, .right: .down]
         $0.wrapsHome = true
         $0.showsVolume = true
+        // Pressing the switch goes from tuning by hand to the presets and back.
+        $0.tuner = Tuner(title: "FM RADIO", keys: [.select: .tuning]) { now in
+            guard let radio = now.radio else { return Picture() }
+            var d = Drawing()
+            let all = CGRect(0, 0, 128, 64), small = Typeface(.roundBold, 9)
+            d.fill(all, .across(all, 0x5B6E86, 0x27323F))
+            for x in stride(from: 1.0, to: 128, by: 4) { d.fill(CGRect(x, 0, 2, 64), .black(0.13)) }
+            d.text(now.clock, CGRect(3, 0, 50, 13), Typeface(.roundBold, 10.5), .white())
+            if radio.isMuted { d.muted(CGRect(at: 68, 6.5, 11, 9), .white()) } else if radio.isStereo { d.waves(68, 6.5, 8, .white()) }
+            h10Battery(&d, 108, 3, now, .white())
+            d.text(radio.written, CGRect(24, 11, 80, 22), Typeface(.roundBold, 20), .white(), .centre)
+            d.text(radio.title, CGRect(4, 31, 120, 12), Typeface(.round, 10), .white(0.9), .centre, .slide)
+            if radio.byPresets {
+                d.text("PRESET", CGRect(4, 41.5, 60, 11), small, .white(0.9))
+                d.text(radio.preset.map { String(format: "CH %02d", $0) } ?? "", CGRect(64, 41.5, 60, 11), small, .white(0.9), .trailing)
+            }
+            // A bead on a wire, which shows the volume while that changes.
+            let line = CGRect(26, 56, 76, 2.4), share = now.volume ?? radio.share(), x = line.minX + line.width * share
+            d.text(now.volume == nil ? "87.5" : "VOL", CGRect(2, 51, 24, 12), Typeface(.roundBold, 8.5), .white())
+            d.text(now.volume.map { "\(Int($0 * 40 + 0.5))" } ?? "108", CGRect(102, 51, 24, 12), Typeface(.roundBold, 8.5), .white(), .trailing)
+            d.fill(.round(line, 1.2), .white(0.85))
+            d.fill(.circle(x, line.midY, 4), .down(CGRect(at: x, line.midY, 8, 8), 0xFFD38A, 0xF08A12))
+            d.stroke(.circle(x, line.midY, 4), .white(), 1)
+            if let notice = now.notice { d.banner(notice, in: all, Typeface(.roundBold, 9.5)) }
+            return Picture(drawing: d)
+        }
     }
 }

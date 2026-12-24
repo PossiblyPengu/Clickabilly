@@ -37,6 +37,8 @@ struct Device {
         case light
         /// Makes the next few presses of left, right and play mean quieter, louder and back.
         case on
+        /// On the radio: lists the stations, goes to the next one, or changes what left and right do.
+        case presets, nextPreset, tuning
     }
 
     enum Action: Equatable, Sendable {
@@ -187,6 +189,9 @@ extension Device.Key {
         case .light: "Light"
         case .repeats: "Repeat"
         case .hold: "Hold switch"
+        case .presets: "Stations"
+        case .nextPreset: "Next station"
+        case .tuning: "Tune by station or by frequency"
         }
     }
 }
@@ -224,7 +229,7 @@ struct Blueprint {
 
 /// What the display has to show, whichever player it is on.
 struct Showing: Equatable, Sendable {
-    enum Page: Sendable { case home, menu, list, playing }
+    enum Page: Sendable { case home, menu, list, playing, radio }
     struct Row: Equatable, Sendable {
         var title: String
         var detail = ""
@@ -238,6 +243,8 @@ struct Showing: Equatable, Sendable {
     }
 
     var page = Page.home
+    /// What the tuner receives, while it is in view.
+    var radio: Radio?
     var title = ""
     var rows: [Row] = []
     var selection = 0
@@ -327,6 +334,8 @@ struct Firmware {
             /// Albums by their sleeves.
             case covers
             case clock
+            /// The tuner. Only players with one of their own have it.
+            case radio
             /// Settings that work. Auto-lock is the phone's own; the backlight only dims the player's display.
             case shuffle, repeats, clicker, backlight, autoLock, volumeLimit, sleepTimer
             /// This app's own settings, which no player had.
@@ -349,6 +358,8 @@ struct Firmware {
             case key(Device.Key), row(Int), tab(Int), nowPlaying
             /// Bars to drag along.
             case scrub, volume
+            /// A scale that shows this many megahertz. It moves along with the finger, or its needle does if that is less than nothing.
+            case dial(Double)
         }
         var area: CGRect
         var action: Action
@@ -382,6 +393,7 @@ struct Firmware {
     var visible: Int
     var home: [Entry]
     var screen: (Showing) -> Picture
+    var tuner: Tuner?
     /// How many rows fit on the main menu, where that differs.
     var visibleHome: Int?
     /// Name of the playing screen.
@@ -412,6 +424,12 @@ struct Firmware {
 }
 
 extension Firmware {
+    /// The whole display. A tuner has a screen of its own.
+    func picture(_ now: Showing) -> Picture {
+        if now.page == .radio, let tune = tuner?.screen { return tune(now) }
+        return screen(now)
+    }
+
     func with(_ change: (inout Firmware) -> Void) -> Firmware {
         var copy = self
         change(&copy)

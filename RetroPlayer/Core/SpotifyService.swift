@@ -72,7 +72,9 @@ actor SpotifyService: MusicService {
                     return .remote(volume_percent / 100)
                 }
             }
+            struct Context: Decodable { var uri: String? }
             var device: Device?
+            var context: Context?
             var item: APITrack?
             var is_playing: Bool?
             var progress_ms: Double?
@@ -85,13 +87,14 @@ actor SpotifyService: MusicService {
         return PlaybackState(track: state.item?.track(position: 0), isPlaying: state.is_playing ?? false,
                              shuffle: state.shuffle_state ?? false, repeatMode: RepeatMode(spotify: state.repeat_state),
                              progress: (state.progress_ms ?? 0) / 1000,
-                             deviceName: state.device?.name, volume: state.device?.volume ?? .phone)
+                             deviceName: state.device?.name, volume: state.device?.volume ?? .phone, contextURI: state.context?.uri)
     }
 
     func play(_ target: PlayTarget) async throws {
         let body: [String: Any] = switch target {
         case .context(let uri, let position): ["context_uri": uri, "offset": ["position": position]]
         case .tracks(let uris): ["uris": uris]
+        case .station(let uri): ["context_uri": uri]
         }
         try await start(body: try JSONSerialization.data(withJSONObject: body))
     }

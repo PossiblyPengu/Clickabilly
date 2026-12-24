@@ -46,6 +46,20 @@ final class SpotifyTests: XCTestCase {
         XCTAssertEqual(SpotifyAuth.base64URL(digest), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
     }
 
+    func testStationsAreAskedForByAddressAlone() async throws {
+        let (service, server, _) = make([.init(status: 204), .init(body: #"{"is_playing":true,"progress_ms":0,"item":null,"context":{"type":"playlist","uri":"spotify:playlist:37i9dQZF1EYkqdzj48dyYq"},"device":{"id":"d","name":"Phone","supports_volume":false}}"#)])
+        try await service.play(.station(Station.djURI))
+        let log = await server.log, bodies = await server.bodies
+        XCTAssertEqual(log[0], "PUT /v1/me/player/play")
+        // The DJ has no list of songs, so there is no place in it to start from.
+        XCTAssertEqual(bodies[0], #"{"context_uri":"spotify:playlist:37i9dQZF1EYkqdzj48dyYq"}"#)
+        // While he talks there is no song.
+        let state = try await service.playbackState()
+        XCTAssertNil(state?.track)
+        XCTAssertEqual(state?.contextURI, Station.djURI)
+        XCTAssertEqual(state?.isPlaying, true)
+    }
+
     func testPlaylistItemsKeepTheirRealPositions() async throws {
         let (service, server, _) = make([.init(body: """
         {"offset":0,"next":"more","items":[{"item":null},
@@ -330,9 +344,402 @@ actor CoversSpotify: MusicService {
     func addToQueue(_ track: Track) {}
 }
 
+/// Has the DJ and a few playlists. Its DJ can be on, ignored without a word, or refused.
+actor RadioSpotify: MusicService {
+    enum DJ { case works, talks, ignored, refused }
+    static let lists = ["Focus", "Gym", "Road Trip"].map { Collection(kind: .playlist, id: $0, uri: "spotify:playlist:\($0)", title: $0, subtitle: "") }
+    private(set) var dj: DJ
+    private(set) var log: [String] = []
+    var state: PlaybackState?
+    init(_ dj: DJ = .works, shuffle: Bool = false) {
+        self.dj = dj
+        state = PlaybackState(track: Track(uri: "old", title: "Old", artist: "A", album: "", duration: 200), isPlaying: false, shuffle: shuffle)
+    }
+    func become(_ dj: DJ) { self.dj = dj }
+    /// As when something is started in Spotify itself.
+    func start(_ uri: String?, _ title: String) {
+        state = PlaybackState(track: Track(uri: title, title: title, artist: "B", album: "", duration: 200), isPlaying: true, contextURI: uri)
+    }
+    func playlists(offset: Int) -> Page<Collection> { Page(items: Self.lists) }
+    func albums(offset: Int) -> Page<Collection> { Page(items: []) }
+    func likedTracks(offset: Int) -> Page<Track> { Page(items: [Track(uri: "l", title: "Liked", artist: "", album: "", duration: 100)]) }
+    func tracks(in collection: Collection, offset: Int) -> Page<Track> { Page(items: []) }
+    func playbackState() -> PlaybackState? { state }
+    func play(_ target: PlayTarget) throws {
+        guard case .station(let uri) = target else {
+            log.append("play songs")
+            return start(nil, "Liked")
+        }
+        log.append("play \(uri.split(separator: ":").last!)")
+        guard uri == Station.djURI else {
+            let shuffle = state?.shuffle == true
+            start(uri, "On \(uri)")
+            state?.shuffle = shuffle
+            return
+        }
+        switch dj {
+        case .works: start(uri, "Picked")
+        case .talks:
+            start(uri, "")
+            state?.track = nil
+        case .ignored: break
+        case .refused: throw MusicError.http(404, "Not found")
+        }
+    }
+    func resume() { log.append("resume"); state?.isPlaying = true }
+    func pause() { log.append("pause"); state?.isPlaying = false }
+    func next() { log.append("next") }
+    func previous() { log.append("previous") }
+    func seek(to position: TimeInterval) { log.append("seek") }
+    func setShuffle(_ on: Bool) { log.append("shuffle \(on)"); state?.shuffle = on }
+    func setRepeat(_ mode: RepeatMode) {}
+    func setVolume(_ level: Double) {}
+    func addToQueue(_ track: Track) { log.append("queue") }
+}
+
+@MainActor
+final class RadioTests: XCTestCase {
+    var opened: [String?] = []
+    let live = "play 37i9dQZF1EYkqdzj48dyYq"
+
+    func model(_ service: MusicService, _ skin: String) -> PlayerModel {
+        PlayerModel(service: service, skinID: skin, host: .init(
+            signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened.append($0) }, saveSkin: { _ in }, saveSize: { _ in }, saveHaptics: { _ in }, saveKeyClicks: { _ in },
+            saveStayAwake: { _ in }, saveBacklight: { _ in }, saveVolumeLimit: { _ in }, saveSurface: { _ in }, feel: { _ in }, phoneVolume: { 0.5 }, setPhoneVolume: { _ in true }, speak: { _ in }))
+    }
+
+    func wait(_ what: String, _ condition: () async -> Bool) async {
+        for _ in 0..<800 {
+            if await condition() { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("timed out: \(what)")
+    }
+
+    /// Finds the radio in the player's own menus, however deep it is.
+    func openRadio(_ m: PlayerModel, file: StaticString = #filePath, line: UInt = #line) {
+        func path(_ entries: [Firmware.Entry]) -> [String]? {
+            for entry in entries {
+                if case .radio = entry.kind { return [entry.title] }
+                if case .menu(let inner) = entry.kind, let rest = path(inner) { return [entry.title] + rest }
+            }
+            return nil
+        }
+        guard let titles = path(m.skin.firmware.home) else { return XCTFail("\(m.skin.id) has no radio", file: file, line: line) }
+        // Some menus leave out Now Playing while nothing does.
+        for title in titles {
+            guard let row = m.screen.rows.firstIndex(where: { $0.title == title }) else { return XCTFail("\(m.skin.id): no \(title)", file: file, line: line) }
+            m.select(row: row)
+        }
+    }
+
+    func testEveryPlaylistHasAPlaceOfItsOwnThatItKeeps() {
+        let lists = (0..<60).map { Collection(kind: .playlist, id: "\($0)", uri: "spotify:playlist:list\($0)", title: "List \($0)", subtitle: "") }
+        let dial = Station.dial(lists)
+        XCTAssertEqual(dial.count, Station.most)
+        XCTAssertEqual(dial.first, .dj)
+        XCTAssertEqual(dial.map(\.frequency), dial.map(\.frequency).sorted())
+        for (one, next) in zip(dial, dial.dropFirst()) { XCTAssertGreaterThanOrEqual(next.frequency - one.frequency, 4) }
+        for station in dial {
+            XCTAssertTrue(Station.band.contains(station.frequency))
+            XCTAssertEqual((station.frequency - Station.band.lowerBound) % Station.step, 0, "\(station)")
+        }
+        // Another one at the end of the list moves nothing.
+        let few = Station.dial(Array(lists.prefix(5)))
+        for station in few { XCTAssertTrue(Station.dial(Array(lists.prefix(6))).contains(station)) }
+        // The DJ isn't there twice if it was saved as a playlist.
+        XCTAssertEqual(Station.dial([Collection(kind: .playlist, id: "x", uri: Station.djURI, title: "DJ", subtitle: "")]), [.dj])
+        XCTAssertEqual(Station.dial([]), [.dj])
+    }
+
+    func testTheDialGoesRound() {
+        XCTAssertEqual(Station.step(from: 1079, by: 1), 875)
+        XCTAssertEqual(Station.step(from: 875, by: -1), 1079)
+        XCTAssertEqual(Station.step(from: 881, by: 3), 887)
+        XCTAssertEqual(Station.written(881), "88.1")
+        XCTAssertEqual(Station.written(1001), "100.1")
+    }
+
+    func testPlayersWithATunerAreTheOnesWithARadio() {
+        func has(_ entries: [Firmware.Entry]) -> Bool {
+            entries.contains { entry in
+                if case .radio = entry.kind { return true }
+                if case .menu(let inner) = entry.kind { return has(inner) }
+                return false
+            }
+        }
+        for skin in Skin.all { XCTAssertEqual(has(skin.firmware.home), skin.firmware.tuner != nil, skin.id) }
+        XCTAssertGreaterThan(Skin.all.filter { $0.firmware.tuner != nil }.count, 20)
+    }
+
+    func testOpeningTheRadioStartsTheDJ() async {
+        let spotify = RadioSpotify(shuffle: true), m = model(spotify, "campfire")
+        await m.refresh()
+        openRadio(m)
+        XCTAssertEqual(m.screen.kind, .radio)
+        XCTAssertEqual(m.showing().radio?.written, "88.1")
+        XCTAssertEqual(m.showing().radio?.title, "Spotify DJ")
+        await wait("the DJ") { m.showing().radio?.title == "Picked" }
+        let radio = m.showing().radio
+        XCTAssertEqual(radio?.isLive, true)
+        XCTAssertEqual(radio?.isMuted, false)
+        // The DJ decides on his own order, so shuffle is left alone.
+        let log = await spotify.log
+        XCTAssertEqual(log, [live])
+        XCTAssertEqual(opened.count, 0)
+    }
+
+    func testTheNextStationIsAPlaylistShuffled() async {
+        let spotify = RadioSpotify(), m = model(spotify, "campfire")
+        await m.refresh()
+        openRadio(m)
+        await wait("stations") { m.stations.count == 4 }
+        await wait("the DJ") { m.showing().radio?.title == "Picked" }
+        m.press(.right)
+        let station = m.stations[1]
+        XCTAssertEqual(m.dial, station.frequency)
+        XCTAssertEqual(m.showing().radio?.preset, 2)
+        await wait("the station") { await spotify.state?.contextURI == station.uri }
+        await wait("shuffle") { await spotify.state?.shuffle == true }
+        await wait("its song") { m.showing().radio?.title == "On \(station.uri)" }
+        // Whatever plays next goes back to what was chosen before.
+        m.goHome()
+        XCTAssertFalse(m.shuffle)
+    }
+
+    func testRunningPastStationsPlaysOnlyTheLast() async {
+        let spotify = RadioSpotify(), m = model(spotify, "campfire")
+        openRadio(m)
+        await wait("stations") { m.stations.count == 4 }
+        await wait("the DJ") { await spotify.log.count == 1 }
+        for _ in 0..<3 { m.press(.right) }
+        let last = m.stations[3]
+        await wait("the last") { await spotify.state?.contextURI == last.uri }
+        let plays = await spotify.log.filter { $0.hasPrefix("play") }
+        XCTAssertEqual(plays.count, 2)
+    }
+
+    func testBetweenStationsIsSilence() async {
+        let spotify = RadioSpotify(), m = model(spotify, "halo")
+        openRadio(m)
+        await wait("stations") { m.stations.count == 4 }
+        await wait("the DJ") { m.showing().radio?.title == "Picked" }
+        m.press(.next)
+        XCTAssertEqual(m.dial, 883)
+        XCTAssertNil(m.showing().radio?.station)
+        XCTAssertEqual(m.showing().radio?.title, "No station")
+        await wait("silence") { await spotify.log.last == "pause" }
+        // Back again it goes on.
+        m.press(.previous)
+        await wait("sound") { await spotify.log.last == "resume" }
+        XCTAssertEqual(m.showing().radio?.isLive, true)
+    }
+
+    func testHoldingAKeySearchesForTheNextStation() async {
+        let spotify = RadioSpotify(), m = model(spotify, "halo")
+        openRadio(m)
+        await wait("stations") { m.stations.count == 4 }
+        m.hold(.next)
+        XCTAssertEqual(m.showing().radio?.isSeeking, true)
+        let first = m.stations[1]
+        await wait("found") { m.dial == first.frequency && !m.isSeeking }
+        await wait("playing") { await spotify.state?.contextURI == first.uri }
+        // Any key stops it.
+        m.hold(.next)
+        m.press(.play)
+        XCTAssertFalse(m.isSeeking)
+    }
+
+    func testARefusedDJIsStartedInSpotify() async {
+        let spotify = RadioSpotify(.refused), m = model(spotify, "campfire")
+        await m.refresh()
+        openRadio(m)
+        await wait("Spotify") { self.opened == [Station.djURI] }
+        XCTAssertNotNil(m.notice)
+        // The DJ was started there, so coming back leaves it alone.
+        await spotify.start(Station.djURI, "Picked")
+        await m.becameActive()
+        await wait("the DJ") { m.showing().radio?.title == "Picked" }
+        let log = await spotify.log
+        XCTAssertEqual(log, [live])
+        XCTAssertNil(m.notice)
+    }
+
+    func testAnIgnoredDJSaysSoAndOpensSpotifyTheNextTime() async {
+        let spotify = RadioSpotify(.ignored), m = model(spotify, "campfire")
+        await m.refresh()
+        openRadio(m)
+        // Spotify gets some seconds to change its mind.
+        for _ in 0..<500 where m.notice == nil { try? await Task.sleep(for: .milliseconds(10)) }
+        await wait("notice") { m.notice == "Spotify didn't start DJ. Press Play to open it there." }
+        XCTAssertEqual(opened.count, 0)
+        XCTAssertEqual(m.showing().radio?.isMuted, true)
+        m.press(.play)
+        await wait("Spotify") { self.opened == [Station.djURI] }
+    }
+
+    func testTheDJTalking() async {
+        let spotify = RadioSpotify(.talks), m = model(spotify, "campfire")
+        openRadio(m)
+        await wait("talk") { m.showing().radio?.title == Track.djTalking.title }
+        XCTAssertEqual(m.showing().radio?.isMuted, false)
+        XCTAssertNil(m.notice)
+    }
+
+    func testTheDJStartedElsewhereIsOnTheRadioToo() async {
+        let spotify = RadioSpotify(), m = model(spotify, "campfire")
+        await spotify.start(Station.djURI, "Picked")
+        await m.refresh()
+        openRadio(m)
+        XCTAssertEqual(m.showing().radio?.title, "Picked")
+        try? await Task.sleep(for: .milliseconds(100))
+        let log = await spotify.log
+        XCTAssertEqual(log, [])
+        // And when something else is chosen in Spotify, the radio is off.
+        await spotify.start("spotify:album:x", "Other")
+        await m.refresh()
+        XCTAssertEqual(m.showing().radio?.isMuted, true)
+    }
+
+    func testPlayMutesAndTheListOfStationsWorks() async {
+        let spotify = RadioSpotify(), m = model(spotify, "halo")
+        openRadio(m)
+        await wait("stations") { m.stations.count == 4 }
+        await wait("the DJ") { m.showing().radio?.title == "Picked" }
+        m.press(.play)
+        await wait("silence") { await spotify.log.last == "pause" }
+        XCTAssertEqual(m.showing().radio?.isMuted, true)
+        m.press(.options)
+        XCTAssertEqual(m.screen.kind, .stations)
+        XCTAssertEqual(m.screen.rows.count, 5)
+        XCTAssertEqual(m.screen.rows.last?.title, "Skip Song")
+        m.select(row: 2)
+        XCTAssertEqual(m.screen.kind, .radio)
+        XCTAssertEqual(m.dial, m.stations[2].frequency)
+        let chosen = m.stations[2]
+        await wait("the station") { await spotify.state?.contextURI == chosen.uri }
+        // Held Select has nothing to add to a queue here.
+        m.hold(.select)
+        let log = await spotify.log
+        XCTAssertFalse(log.contains("queue"))
+    }
+
+    func testDraggingTheDialSnapsToAStationCloseBy() async {
+        let spotify = RadioSpotify(), m = model(spotify, "ripple")
+        openRadio(m)
+        await wait("stations") { m.stations.count == 4 }
+        let station = m.stations[1], start = m.dial
+        m.turnDial(from: start, by: Double(station.frequency - start + 2) / 10)
+        XCTAssertEqual(m.dial, station.frequency + 2)
+        await wait("the station") { await spotify.state?.contextURI == station.uri }
+        XCTAssertEqual(m.dial, station.frequency)
+        // It doesn't go round when dragged.
+        m.turnDial(from: m.dial, by: 90)
+        XCTAssertEqual(m.dial, 1079)
+    }
+
+    func testChoosingASongTurnsTheRadioOffAndShuffleGoesBack() async {
+        let spotify = RadioSpotify(), m = model(spotify, "campfire")
+        await m.refresh()
+        openRadio(m)
+        await wait("stations") { m.stations.count == 4 }
+        await wait("the DJ") { m.showing().radio?.title == "Picked" }
+        m.press(.right)
+        await wait("shuffle") { await spotify.state?.shuffle == true }
+        await wait("settled") { m.showing().radio?.title.hasPrefix("On ") == true }
+        XCTAssertFalse(m.shuffle)
+        m.wear("pearl")
+        XCTAssertNotEqual(m.screen.kind, .radio)
+        m.wear("halo")
+        m.showNowPlaying()
+        XCTAssertEqual(m.screen.kind, .radio, "the station is still on")
+    }
+
+    func testKeysThatTheTunerTookStillWorkWhenHeld() async {
+        for skin in Skin.all {
+            guard let tuner = skin.firmware.tuner, skin.blueprint.hasMenus else { continue }
+            for (key, use) in tuner.keys where use == .tuning || use == .nextPreset {
+                let m = model(DemoService(), skin.id)
+                openRadio(m)
+                if tuner.listsFirst { m.select(row: 0) }
+                let usual = skin.firmware.playingKeys[key] ?? key
+                if usual == .menu || usual == .home {
+                    m.hold(key)
+                    XCTAssertEqual(m.stack.count, 1, "\(skin.id) \(key)")
+                } else if usual == .play {
+                    await wait("sound") { m.playback?.deviceName == "Demo" }
+                    m.hold(key)
+                    XCTAssertEqual(m.playback?.isPlaying, false, "\(skin.id) \(key)")
+                }
+            }
+        }
+    }
+
+    /// Everything on the real one that can be pressed, and on its screen.
+    private func keys(_ m: PlayerModel) -> [Device.Key] {
+        m.skin.blueprint.device(m.skin).parts.flatMap { part -> [Device.Key] in
+            switch part.action {
+            case .key(let key): [key]
+            case .ring(let keys): keys.compactMap { $0 }
+            case .band(let keys): keys.compactMap { $0 }
+            case .pad(let keys, let middle): (keys + [middle]).compactMap { $0 }
+            case .slide(let slider): [slider.tap].compactMap { $0 }
+            }
+        } + m.skin.firmware.picture(m.showing()).targets.compactMap { if case .key(let key) = $0.action { key } else { nil } }
+    }
+
+    /// With only its own keys, each has to get to every station, to silence, to the volume and out again.
+    func testEveryTunerCanBeWorkedWithItsOwnKeys() async {
+        for skin in Skin.all where skin.firmware.tuner != nil {
+            var found: Set<String> = []
+            let probe = model(DemoService(), skin.id)
+            openRadio(probe)
+            if skin.firmware.tuner?.listsFirst == true { probe.select(row: 0) }
+            let onlyNumber = Set(keys(probe))
+            // The square nano's controls come up when its screen is tapped.
+            probe.press(.info)
+            for key in onlyNumber.union(probe.screen.kind == .radio ? keys(probe) : []) {
+                for isHeld in [false, true] {
+                    let m = model(DemoService(), skin.id)
+                    openRadio(m)
+                    if skin.firmware.tuner?.listsFirst == true { m.select(row: 0) }
+                    await wait("stations") { m.stations.count == 4 }
+                    let before = m.dial
+                    if isHeld { if m.holdLabel(key) != nil { m.hold(key) } else { continue } } else { m.press(key) }
+                    if m.screen.kind == .stations { found.insert("list") }
+                    if m.screen.kind != .radio, m.screen.kind != .stations { found.insert("leave") }
+                    if m.dial != before { found.insert([.next, .down, .up, .right, .nextPreset].contains(key) && m.dial == (m.showing().radio?.byPresets == true ? m.stations[1].frequency : before + 2) ? "up" : "down") }
+                    if m.isSeeking { found.insert("search") }
+                    if m.playback?.isPlaying == false { found.insert("mute") }
+                    if m.showing().volume != nil { found.insert("volume") }
+                }
+            }
+            if skin.blueprint.device(skin).parts.contains(where: { switch $0.action { case .ring, .pad: true; default: false } }) { found.insert("volume") }
+            // Without a list, the keys have to go to every station.
+            if skin.firmware.tuner?.byPresets == true || skin.firmware.tuner?.keys.values.contains(.tuning) == true { found.insert("list") }
+            if skin.blueprint.input == .touch { found.insert("volume") }
+            for need in ["list", "leave", "up", "down", "search", "mute", "volume"] { XCTAssertTrue(found.contains(need), "\(skin.id) can't \(need): \(found.sorted())") }
+        }
+    }
+
+    func testEveryRadioCanBeLeft() async {
+        for skin in Skin.all where skin.firmware.tuner != nil {
+            let m = model(DemoService(), skin.id)
+            openRadio(m)
+            if skin.firmware.tuner?.listsFirst == true { m.select(row: 0) }
+            XCTAssertEqual(m.screen.kind, .radio, skin.id)
+            XCTAssertNotNil(m.showing().radio, skin.id)
+            XCTAssertFalse(skin.firmware.picture(m.showing()).drawing.steps.isEmpty, skin.id)
+            m.goHome()
+            XCTAssertEqual(m.showing().page, .home, skin.id)
+        }
+    }
+}
+
 @MainActor
 final class PlayerModelTests: XCTestCase {
     var opened = 0
+    var openedAt: String?
     var savedSize: PlayerModel.Size?
     var spoken: [String] = []
     var savedStayAwake: Bool?
@@ -347,7 +754,7 @@ final class PlayerModelTests: XCTestCase {
     func model(_ service: MusicService?, _ skin: String? = nil, keyClicks: PlayerModel.KeyClicks = .off,
                backlight: PlayerModel.Backlight = .off, volumeLimit: PlayerModel.VolumeLimit = .off) -> PlayerModel {
         PlayerModel(service: service, skinID: skin, keyClicks: keyClicks, backlight: backlight, volumeLimit: volumeLimit, host: .init(
-            signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { self.savedSkin = $0 }, saveSize: { self.savedSize = $0 },
+            signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1; self.openedAt = $0 }, saveSkin: { self.savedSkin = $0 }, saveSize: { self.savedSize = $0 },
             saveHaptics: { _ in }, saveKeyClicks: { self.savedKeyClicks = $0 }, saveStayAwake: { self.savedStayAwake = $0 },
             saveBacklight: { self.savedBacklight = $0 }, saveVolumeLimit: { self.savedVolumeLimit = $0 }, saveSurface: { self.savedSurface = $0 }, feel: { self.felt.append($0) },
             phoneVolume: { self.phoneVolume }, setPhoneVolume: { self.phoneVolume = $0; return true },
@@ -1113,6 +1520,7 @@ final class PlayerModelTests: XCTestCase {
             all.append((key.rawValue, { m.press(key); m.release() }))
             if m.holdLabel(key) != nil { all.append(("hold \(key.rawValue)", { m.hold(key); m.release() })) }
         }
+        if m.skin.firmware.pageSize != nil, m.stack.count == 1 { for way in [-1, 1] { all.append(("swipe \(way)", { m.turnPage(way) })) } }
         func slide() { for steps in [-3, -1, 1, 4] { all.append(("slide \(steps)", { m.scroll(steps) })) } }
         for part in m.skin.blueprint.device(m.skin).parts {
             switch part.action {
@@ -1123,16 +1531,17 @@ final class PlayerModelTests: XCTestCase {
             case .slide(let slider): press(slider.tap)
             }
         }
-        for target in m.skin.firmware.screen(m.showing()).targets {
+        for target in m.skin.firmware.picture(m.showing()).targets {
             switch target.action {
             case .key(let key): press(key)
             case .row(let row): all.append(("row \(row)", { m.select(row: row) }))
             case .tab(let tab): all.append(("tab \(tab)", { m.openTab(tab) }))
             case .nowPlaying: all.append(("now playing", { m.tapNowPlaying() }))
             case .scrub, .volume: all.append(("bar", { m.drag(target.action, to: 0.4) }))
+            case .dial: for far in [-3.0, 0.4, 5] { all.append(("dial \(far)", { m.turnDial(from: m.dial, by: far) })) }
             }
         }
-        if m.skin.input == .touch, m.skin.firmware.screen(m.showing()).scroller != nil {
+        if m.skin.input == .touch, m.skin.firmware.picture(m.showing()).scroller != nil {
             for row in m.screen.rows.indices.prefix(12) { all.append(("row \(row)", { m.select(row: row) })) }
         }
         return all
@@ -1147,8 +1556,8 @@ final class PlayerModelTests: XCTestCase {
                 return Int((luck >> 33) % UInt64(count))
             }
             let m = model(DemoService(), skin.id)
-            var hasListed = false, hasPlayed = false, hasLeft = false, presses = 0
-            while presses < 3000, !(hasListed && hasPlayed && hasLeft && presses > 250) {
+            var hasListed = false, hasPlayed = false, hasLeft = false, hasTuned = skin.firmware.tuner == nil, presses = 0
+            while presses < 3000, !(hasListed && hasPlayed && hasLeft && hasTuned && presses > 250) {
                 presses += 1
                 let all = moves(m)
                 guard !all.isEmpty else { return XCTFail("\(skin.id) has nothing to press") }
@@ -1158,15 +1567,17 @@ final class PlayerModelTests: XCTestCase {
                 m.showsDrawer = false
                 for _ in 0..<100 where m.screen.isLoading { try? await Task.sleep(for: .milliseconds(2)) }
                 let show = m.showing()
-                XCTAssertTrue(show.page == .playing || !show.rows.isEmpty || show.message != nil, skin.id)
-                _ = skin.firmware.screen(show)
+                XCTAssertTrue(show.page == .playing || show.radio != nil || !show.rows.isEmpty || show.message != nil, skin.id)
+                _ = skin.firmware.picture(show)
                 if show.page == .list, show.rows.count > 2 { hasListed = true }
                 if show.page == .playing, show.isPlaying { hasPlayed = true }
                 if hasPlayed, show.page == .home { hasLeft = true }
+                if show.page == .radio { hasTuned = true }
             }
             XCTAssertTrue(hasListed, "\(skin.id) never showed a list")
             XCTAssertTrue(hasPlayed, "\(skin.id) never played")
             XCTAssertTrue(hasLeft, "\(skin.id) never came home")
+            XCTAssertTrue(hasTuned, "\(skin.id) never found its radio")
         }
     }
 
@@ -1218,8 +1629,21 @@ final class PlayerModelTests: XCTestCase {
                     }
                 }
             }
+            if let tuner = firmware.tuner {
+                for frequency in [875, 881, 1001, 1079] { for isOn in [true, false] { for volume in [nil, 0, 1.0] {
+                    var show = Showing()
+                    show.page = .radio
+                    show.title = tuner.title
+                    show.track = isOn ? song : nil
+                    show.radio = .init(frequency: frequency, station: isOn ? song.title : nil, preset: isOn ? 30 : nil, presets: Array(stride(from: 875, through: 1079, by: 12)), byPresets: isOn,
+                                       isMuted: !isOn, isSeeking: !isOn, title: isOn ? song.title : "", artist: isOn ? song.artist : "")
+                    (show.volume, show.age, show.info) = (volume, volume == nil ? 0 : 9, volume == nil ? 0 : 1)
+                    if volume == 1 { show.notice = song.title }
+                    shows.append(show)
+                } } }
+            }
             for show in shows {
-                let picture = firmware.screen(show)
+                let picture = firmware.picture(show)
                 guard let glass else { continue }
                 // The Rolly only has lights, which are out until it plays.
                 if skin.blueprint.hasMenus { XCTAssertFalse(picture.drawing.steps.isEmpty, "\(skin.id) \(show.page)") }
@@ -1264,6 +1688,11 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(m.screen.title, "Artists")
         m.press(.home)
         XCTAssertEqual(m.showing().page, .home)
+    }
+
+    func testDemoSongsHaveNamesOfTheirOwn() async {
+        let songs = await DemoService().likedTracks(offset: 0).items
+        XCTAssertEqual(Set(songs.map(\.title)).count, songs.count)
     }
 
     func testShakes() async {

@@ -7,7 +7,7 @@ extension Firmware {
     /// Black on blue, 160 by 104: a title, a rule and five rows.
     static let zenMicro = Firmware(title: "Menu", visible: 5, home: [
         Entry("Music Library", .menu([Entry("Playlists", .playlists), Entry("Albums", .albums), Entry("Artists", .artists), Entry("Genres", .empty("No genres")), Entry("All Tracks", .songs), Entry("DJ", .shuffleSongs)])),
-        Entry("Now Playing", .nowPlaying), Entry("Play Mode", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats)])), Entry("FM Radio", .empty("No stations")),
+        Entry("Now Playing", .nowPlaying), Entry("Play Mode", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats)])), Entry("FM Radio", .radio),
         Entry("Extras", .menu([Entry("Clock", .clock), Entry("Calendar", .empty("Nothing planned"))])),
         Entry("System", .menu([Entry("Button Click", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)])),
     ]) { now in
@@ -68,7 +68,40 @@ extension Firmware {
         if let notice = now.notice { lcd.banner(notice, small) }
         picture.drawing.lcd(lcd)
         return picture
-    }.with { $0.hidesNowPlaying = true }
+    }.with {
+        $0.hidesNowPlaying = true
+        // Play goes from the presets to tuning by hand and back.
+        $0.tuner = Tuner(keys: [.play: .tuning]) { now in
+            guard let radio = now.radio else { return Picture() }
+            var picture = Picture(), lcd = Pixels(160, 104, [0x061426])
+            let words = PixelFont.plain12, small = PixelFont.plain10
+            lcd.text("FM Radio", 4, 2, words)
+            lcd.frame(136, 4, 19, 10)
+            lcd.fill(134, 7, 2, 4)
+            for bar in 0..<3 where now.battery > Double(bar) * 0.3 + 0.04 { lcd.fill(150 - bar * 5, 6, 3, 6) }
+            lcd.fill(0, 17, 160, 1)
+            if radio.isMuted { lcd.muted(144, 22) } else if radio.isStereo { lcd.text("STEREO", in: 100, 20, 55, small, .trailing) }
+            if radio.byPresets, let preset = radio.preset { lcd.text("Preset \(preset)", 5, 20, small) }
+            let number = radio.written + "0", wide = PixelFont.bold16.width(number), left = (160 - wide - small.width("FM") - small.width("MHz") - 8) / 2
+            lcd.text("FM", left, 42, small)
+            lcd.text(number, left + small.width("FM") + 4, 37, .bold16)
+            lcd.text("MHz", left + small.width("FM") + wide + 8, 42, small)
+            if let volume = now.volume {
+                lcd.text("Volume", 5, 90, words)
+                lcd.text("\(Int(volume * 25 + 0.5))", in: 120, 90, 35, words, .trailing)
+                lcd.frame(4, 82, 152, 6)
+                lcd.fill(4, 82, Int(152 * volume), 6)
+            } else {
+                // The name of a preset, and below it what is on.
+                for (line, name) in [radio.title, radio.artist].enumerated() where radio.byPresets || radio.station == nil {
+                    if lcd.text(name, in: 4, 62 + line * 15, 152, words, .centre, slide: now.age) { picture.isMoving = true }
+                }
+            }
+            if let notice = now.notice { lcd.banner(notice, small) }
+            picture.drawing.lcd(lcd)
+            return picture
+        }
+    }
 
     // MARK: MuVo TX, 2004
 
@@ -87,7 +120,7 @@ extension Firmware {
     static let muvo = Firmware(title: "", visible: 2, home: [
         Entry("Music", .menu([Entry("Playlists", .playlists), Entry("Albums", .albums), Entry("Artists", .artists), Entry("All Songs", .songs)]), .music),
         Entry("Play Mode", .menu([Entry("Shuffle", .shuffle), Entry("Repeat", .repeats)]), .shuffle), Entry("Settings", .menu([Entry("Key Click", .clicker), Entry("Backlight", .backlight), Entry("Clickabilly", .app)]), .settings),
-        Entry("FM Radio", .empty("No stations"), .radio), Entry("Voice", .empty("No recordings"), .voice),
+        Entry("FM Radio", .radio, .radio), Entry("Voice", .empty("No recordings"), .voice),
     ], screen: { now in
         var picture = Picture()
         var lcd = Pixels(96, 32, [0x0B1712])
@@ -149,5 +182,29 @@ extension Firmware {
         $0.playingKeys = [.up: .previous, .down: .next, .select: .home]
         $0.menuKeys = [.play: .menu]
         $0.showsVolume = true
+        $0.tuner = Tuner { now in
+            guard let radio = now.radio else { return Picture() }
+            var picture = Picture(), lcd = Pixels(96, 32, [0x0B1712])
+            let small = PixelFont.plain10
+            if let volume = now.volume {
+                lcd.text("Volume", 2, 2, .plain12)
+                lcd.text("\(Int(volume * 25 + 0.5))", in: 60, 2, 34, .plain12, .trailing)
+                for bar in 0..<24 { lcd.fill(bar * 4, bar < Int(volume * 24 + 0.5) ? 18 : 27, 3, bar < Int(volume * 24 + 0.5) ? 12 : 3) }
+            } else {
+                let wide = PixelFont.bold16.width(radio.written)
+                lcd.text(radio.written, 1, 0, .bold16)
+                lcd.text("MHz", wide + 4, 5, small)
+                lcd.text(radio.preset.map { String(format: "%02d", $0) } ?? "--", in: 78, 0, 17, .bold12, .trailing)
+                if radio.isMuted { lcd.muted(64, 5) }
+                lcd.fill(0, 17, 96, 1)
+                picture.isMoving = lcd.text(radio.words, in: 1, 19, 94, .plain12, .leading, slide: now.age)
+            }
+            if let notice = now.notice {
+                lcd.fill(0, 0, 96, 32, 0)
+                notice.wrapped(to: 92, small).prefix(2).enumerated().forEach { lcd.text($1, in: 2, 4 + $0 * 13, 92, small, .centre) }
+            }
+            picture.drawing.lcd(lcd)
+            return picture
+        }
     }
 }

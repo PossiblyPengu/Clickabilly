@@ -20,7 +20,7 @@ struct GlassView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             TimelineView(.periodic(from: start, by: isMoving ? (model.screen.kind == .covers ? 1 / 60 : 1 / 30) : 1)) { timeline in
-                let show = showing(at: timeline.date), picture = firmware.screen(show)
+                let show = showing(at: timeline.date), picture = firmware.picture(show)
                 let covers = Artwork.shared.images(for: ([show.track?.artworkURL] + picture.drawing.images).compactMap { $0 })
                 Canvas { context, _ in
                     Painter(scale: zoom, track: show.track, covers: covers, age: show.age).draw(picture.drawing, in: context)
@@ -28,7 +28,7 @@ struct GlassView: View {
                 .onChange(of: !reduceMotion && (picture.isMoving || picture.drawing.slides), initial: true) { _, moves in isMoving = moves }
                 .accessibilityElement()
                 .accessibilityLabel(description(show))
-                .accessibilityHidden(model.skin.input == .touch && show.page != .playing)
+                .accessibilityHidden(model.skin.input == .touch && show.page != .playing && show.page != .radio)
             }
             if model.skin.input == .touch { touches }
             // With the backlight out, a plain LCD can still be read and a colour one hardly.
@@ -41,7 +41,7 @@ struct GlassView: View {
                     .accessibilityHidden(true)
             }
         }
-        .onChange(of: "\(model.screen.id) \(model.screen.selection) \(model.playback?.track?.uri ?? "")") { since = Self.now }
+        .onChange(of: "\(model.screen.id) \(model.screen.selection) \(model.playback?.track?.uri ?? "") \(model.dial)") { since = Self.now }
         .onChange(of: Place(screen: model.screen.id, row: model.screen.selection)) { old, new in
             glide = (old.screen == new.screen ? flow(to: old.row, at: Date()) : Double(new.row), Date())
         }
@@ -82,6 +82,9 @@ struct GlassView: View {
             guard let track = show.track else { return "Nothing is playing" }
             return "\(track.title), \(track.artist), \(track.album). \(show.played) of \(show.total)\(show.isPlaying ? "" : ", paused")"
         }
+        if show.page == .radio, let radio = show.radio {
+            return "\(radio.written) megahertz. " + (radio.isSeeking ? "Searching" : "\(radio.station ?? "") \(radio.words)\(radio.isMuted ? ", silent" : "")")
+        }
         if let message = show.message { return "\(show.title). \(message)" }
         guard show.rows.indices.contains(show.selection) else { return show.title }
         let row = show.rows[show.selection]
@@ -92,7 +95,7 @@ struct GlassView: View {
 
     /// Only changes with the player, not with every second.
     private var touches: some View {
-        let picture = firmware.screen(showing(at: Date())), screen = model.screen
+        let picture = firmware.picture(showing(at: Date())), screen = model.screen
         return ZStack(alignment: .topLeading) {
             if firmware.pageSize != nil, screen.kind == .menu, !model.canGoBack {
                 Color.clear.contentShape(Rectangle())
@@ -178,9 +181,22 @@ private struct TargetView: View {
     let zoom: Double
     @GestureState private var isDown = false
     @State private var timer = HoldTimer()
+    /// Where the tuner stood when a finger came down on its dial.
+    @State private var dialStart: Int?
 
     var body: some View {
         switch target.action {
+        case .dial(let span):
+            Color.clear.contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 2).onChanged { touch in
+                    let start = dialStart ?? model.dial
+                    dialStart = start
+                    model.turnDial(from: start, by: -touch.translation.width / (target.area.width * zoom) * span)
+                }.onEnded { _ in dialStart = nil })
+                .accessibilityElement()
+                .accessibilityLabel(target.label)
+                .accessibilityValue(Station.written(model.dial))
+                .accessibilityAdjustableAction { model.tune($0 == .increment ? 1 : -1) }
         case .scrub, .volume:
             Color.clear.contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { touch in
@@ -227,7 +243,7 @@ private struct TargetView: View {
         case .row(let index): model.select(row: index)
         case .tab(let index): model.openTab(index)
         case .nowPlaying: model.tapNowPlaying()
-        case .scrub, .volume: break
+        case .scrub, .volume, .dial: break
         }
     }
 }
