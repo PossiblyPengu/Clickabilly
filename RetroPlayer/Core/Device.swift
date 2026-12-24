@@ -83,6 +83,8 @@ struct Blueprint {
     /// Whether it has a display with one colour of dots, which shows its own background.
     var isLCD = false
     var hasDisplay = true
+    /// Whether shaking it plays another song at random.
+    var shakes = false
     var draw: (Skin, inout Device) -> Void
 
     /// `extra` is how much taller to make it, to fill a phone.
@@ -235,6 +237,10 @@ struct Firmware {
     /// Keys that do something else in Now Playing, or in menus.
     var playingKeys: [Device.Key: Device.Key] = [:]
     var menuKeys: [Device.Key: Device.Key] = [:]
+    /// And on the main menu, such as where that lies on its side.
+    var homeKeys: [Device.Key: Device.Key] = [:]
+    /// Whether the main menu goes round and round.
+    var wrapsHome = false
     /// Leaves Now Playing out of the main menu while there is nothing to show.
     var hidesNowPlaying = false
     /// Whether it shows the volume on every screen, and not only in Now Playing.
@@ -253,5 +259,7 @@ extension Blueprint {
     nonisolated(unsafe) static let all: [String: Blueprint] = [
         "pearl": pearl, "marathon": marathon, "encore": encore, "ember": ember, "sorbet": sorbet, "sliver": sliver, "locket": locket, "ribbon": ribbon, "lapel": lapel,
         "slate": slate, "summit": summit, "reef": reef, "ripple": ripple, "stamp": stamp,
+        "halo": halo, "beacon": beacon, "snippet": snippet, "dash": dash, "zipper": zipper, "sprint": sprint, "vista": vista, "relay": relay, "glide": glide,
+        "shuttle": shuttle, "nugget": nugget, "maraca": maraca,
     ]
 }

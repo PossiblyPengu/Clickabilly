@@ -193,6 +193,7 @@ final class PlayerModel {
             if let other = firmware.playingKeys[key] { return other }
             return key == .left ? .previous : key == .right ? .next : key
         }
+        if stack.count == 1, let other = firmware.homeKeys[key] { return other }
         if let other = firmware.menuKeys[key] { return other }
         return key == .left ? .menu : key == .right ? .select : key
     }
@@ -325,7 +326,9 @@ final class PlayerModel {
             distance *= speed
             if speed > 1 { showPlace() }
         }
-        let target = min(max(stack[top].selection + distance, 0), max(stack[top].rows.count - 1, 0))
+        let count = stack[top].rows.count
+        var target = min(max(stack[top].selection + distance, 0), max(count - 1, 0))
+        if top == 0, firmware.wrapsHome, count > 1 { target = ((stack[top].selection + distance) % count + count) % count }
         guard target != stack[top].selection else {
             // Not the real end if more is on its way.
             if steps < 0 || stack[top].nextOffset == nil { bump() }
@@ -749,7 +752,6 @@ final class PlayerModel {
     // MARK: Internals
 
     private func home() -> Screen {
-        var entries = firmware.home
         if service == nil {
             return Screen(title: firmware.title, rows: [
                 Row(title: "Sign in to Spotify", action: .signIn, icon: .person),
@@ -757,14 +759,14 @@ final class PlayerModel {
                 Row(title: "Clickabilly", action: .drawer, icon: .app),
             ])
         }
-        if firmware.hidesNowPlaying, playback?.track == nil {
-            entries.removeAll { if case .nowPlaying = $0.kind { true } else { false } }
-        }
-        return menu(firmware.title, entries)
+        return menu(firmware.title, firmware.home)
     }
 
     private func menu(_ title: String, _ entries: [Firmware.Entry]) -> Screen {
-        Screen(title: title, rows: entries.enumerated().map { row($1, $0) }, entries: entries)
+        let hidesNowPlaying = firmware.hidesNowPlaying && playback?.track == nil
+        return Screen(title: title, rows: entries.enumerated().compactMap { index, entry in
+            if hidesNowPlaying, case .nowPlaying = entry.kind { nil } else { row(entry, index) }
+        }, entries: entries)
     }
 
     private func row(_ entry: Firmware.Entry, _ index: Int) -> Row {
