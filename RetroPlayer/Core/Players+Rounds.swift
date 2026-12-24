@@ -197,7 +197,7 @@ extension Blueprint {
         d.shine(window, 0.16, at: 0.42)
     }
 
-    static let yolk = Blueprint(width: 65, height: 104, depth: 62, input: .keys, firmware: .rolly, hasMenus: false, shake: .shuffle) { skin, d in
+    static let yolk = Blueprint(width: 65, height: 104, depth: 62, input: .keys, firmware: .rolly, isLCD: true, hasMenus: false, shake: .shuffle) { skin, d in
         // Stood on end, as it is held: an arm, a shoulder, a wheel, its middle, and the same again.
         let w = 65.0, h = 104.0, tint = Tint(skin.body), isDark = tint.brightness < 0.4
         let egg = Form.path([

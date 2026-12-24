@@ -7,27 +7,26 @@ struct PlayerView: View {
     var fills = false
 
     var body: some View {
-        if let blueprint = model.skin.blueprint {
-            let scale = Self.scale(blueprint, in: space, size: model.size, fills: fills)
-            let device = blueprint.device(model.skin, extra: fills ? space.height / scale - blueprint.height : 0)
-            ZStack(alignment: .topLeading) {
-                CaseArt(key: model.skin.key, device: device, scale: scale)
-                if let glass = device.glass {
-                    GlassView(model: model, firmware: blueprint.firmware, glass: glass, scale: scale)
-                        .frame(width: glass.frame.width * scale, height: glass.frame.height * scale)
-                        .clipShape(RoundedRectangle(cornerRadius: glass.corner * scale))
-                        .offset(x: glass.frame.minX * scale, y: glass.frame.minY * scale)
-                }
-                Canvas { context, _ in Painter(scale: scale).draw(device.gloss, in: context) }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                ForEach(device.parts.indices, id: \.self) { index in
-                    PartView(model: model, part: device.parts[index], scale: scale)
-                }
+        let blueprint = model.skin.blueprint
+        let scale = Self.scale(blueprint, in: space, size: model.size, fills: fills)
+        let device = blueprint.device(model.skin, extra: fills ? space.height / scale - blueprint.height : 0)
+        return ZStack(alignment: .topLeading) {
+            CaseArt(key: model.skin.key, device: device, scale: scale)
+            if let glass = device.glass {
+                GlassView(model: model, firmware: blueprint.firmware, glass: glass, scale: scale)
+                    .frame(width: glass.frame.width * scale, height: glass.frame.height * scale)
+                    .clipShape(RoundedRectangle(cornerRadius: glass.corner * scale))
+                    .offset(x: glass.frame.minX * scale, y: glass.frame.minY * scale)
             }
-            .frame(width: device.size.width * scale, height: device.size.height * scale)
-            .id("\(model.skin.id) \(fills)")
+            Canvas { context, _ in Painter(scale: scale).draw(device.gloss, in: context) }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            ForEach(device.parts.indices, id: \.self) { index in
+                PartView(model: model, part: device.parts[index], scale: scale)
+            }
         }
+        .frame(width: device.size.width * scale, height: device.size.height * scale)
+        .id("\(model.skin.id) \(fills)")
     }
 
     /// The real size, on a screen with this many dots to the inch.
@@ -340,5 +339,50 @@ private struct BandView: View {
         rest += last
         last = 0
         clicks = 0
+    }
+}
+
+/// Tells a hold from a tap.
+@MainActor
+final class HoldTimer {
+    private var task: Task<Void, Never>?
+    private(set) var didFire = false
+
+    /// Starts counting, unless it already is.
+    func begin(_ action: @escaping () -> Void) {
+        guard task == nil else { return }
+        didFire = false
+        task = Task {
+            try? await Task.sleep(for: .milliseconds(550))
+            guard !Task.isCancelled else { return }
+            didFire = true
+            Haptics.shared.click()
+            action()
+        }
+    }
+
+    /// Returns whether it was a hold, once, so a later press isn't mistaken for one.
+    func takeHold() -> Bool {
+        defer { didFire = false }
+        return didFire
+    }
+
+    var isRunning: Bool { task != nil }
+
+    /// The finger moved, so this isn't a hold.
+    func cancel() { task?.cancel() }
+
+    /// Forgets an earlier hold.
+    func reset() {
+        task?.cancel()
+        task = nil
+        didFire = false
+    }
+
+    /// The finger lifted. Returns whether it was a hold.
+    @discardableResult func end() -> Bool {
+        task?.cancel()
+        task = nil
+        return didFire
     }
 }

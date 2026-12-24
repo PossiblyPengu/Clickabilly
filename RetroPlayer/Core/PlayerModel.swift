@@ -129,7 +129,7 @@ final class PlayerModel {
     /// Two quick presses of Play make some players listen for a shake.
     private var playedAt: Date?
     private var armedUntil: Date?
-    private var hasMenus: Bool { skin.blueprint?.hasMenus != false }
+    private var hasMenus: Bool { skin.blueprint.hasMenus }
     /// In Now Playing, whether scrolling moves through the song and not the volume.
     private(set) var isScrubbing = false
     /// The row number to show while racing through a long list.
@@ -252,7 +252,7 @@ final class PlayerModel {
             }
             if hasMenus { back() }
         case .play:
-            if skin.blueprint?.shake == .shuffle {
+            if skin.blueprint.shake == .shuffle {
                 if let playedAt, playedAt.timeIntervalSinceNow > -0.7 { armedUntil = Date().addingTimeInterval(6) }
                 playedAt = Date()
             }
@@ -278,7 +278,7 @@ final class PlayerModel {
     func holdLabel(_ key: Device.Key) -> String? {
         switch meaning(of: key) {
         case .menu: "Home"
-        case .play: hasMenus ? "Now Playing" : skin.blueprint?.shake == .shuffle ? "Shuffle" : nil
+        case .play: hasMenus ? "Now Playing" : skin.blueprint.shake == .shuffle ? "Shuffle" : nil
         case .info: hasMenus ? "Home" : nil
         case .select: "Add to queue"
         case .next: "Fast forward"
@@ -332,7 +332,7 @@ final class PlayerModel {
 
     /// Some players took a shake to mean: play something else, whatever it is.
     func shake() {
-        guard let shake = skin.blueprint?.shake, let playback, playback.track != nil else { return }
+        guard let shake = skin.blueprint.shake, let playback, playback.track != nil else { return }
         if shake == .shuffle {
             guard let armedUntil, armedUntil > Date() else { return }
             self.armedUntil = nil

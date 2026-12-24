@@ -140,7 +140,11 @@ extension Blueprint {
         d.raised(.circle(x, y, 4.4), 0xD6D9DD, height: 0.6, shine: 0.8)
         d.art.fill(Icon.settings.forms(d.at(x, y, 3.4, 3.4)), ink)
         // A small speaker grille of six holes.
-        for i in 0..<6 { d.art.fill(.circle(73.2 + Double(i % 2) * 1.9 - Double(i / 2) * 0.4, 20.6 + Double(i / 2) * 2, 0.5), .black(0.55)) }
+        for row in [0.0, 1, 2] {
+            let left = 73.2 - row * 0.4, top = 20.6 + row * 2
+            d.art.fill(.circle(left, top, 0.5), .black(0.55))
+            d.art.fill(.circle(left + 1.9, top, 0.5), .black(0.55))
+        }
         d.compass(x, y, inner: 4.8, outer: 12.4, [(.up, "Volume up, or up"), (.right, "Next, or open"), (.down, "Volume down, or down"), (.left, "Previous, or back")])
         d.key(.circle(x, y, 5), .select, "Navi and menu")
         for (left, top, key, label) in [(45.4, 3.6, Device.Key.play, "Play or pause"), (54.6, 2.0, .shuffle, "A-B: shuffle"), (63.8, 3.4, .home, "Main menu")] {

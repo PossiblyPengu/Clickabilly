@@ -77,3 +77,8 @@ extension Drawing {
         fill(Sign.note(CGRect(at: r.midX - r.width * 0.02, r.midY, r.width * 0.36, r.height * 0.42)), .white(0.6))
     }
 }
+
+extension Firmware {
+    /// For players without a display.
+    static let none = Firmware(title: "Music", visible: 1, home: [Entry("Now Playing", .nowPlaying)]) { _ in Picture() }
+}

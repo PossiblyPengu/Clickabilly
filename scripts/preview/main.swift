@@ -169,7 +169,8 @@ let arguments = CommandLine.arguments
 let folder = URL(fileURLWithPath: arguments[1])
 for name in arguments.dropFirst(2) {
     let part = name.split(separator: ":").map(String.init)
-    guard let skin = Skin.find(part[0]), let blueprint = skin.blueprint else { print("no blueprint: \(part[0])"); continue }
+    guard let skin = Skin.find(part[0]) else { print("no such player: \(part[0])"); continue }
+    let blueprint = skin.blueprint
     let screen = part.count > 1 ? part[1] : "home"
     let extra = part.count > 2 ? blueprint.width / 0.462 - blueprint.height : 0
     let device = blueprint.device(skin, extra: extra)

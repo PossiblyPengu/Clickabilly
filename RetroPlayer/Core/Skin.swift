@@ -18,124 +18,8 @@ struct Skin: Equatable, Identifiable, Sendable {
         var skins: [Skin] { Skin.all.filter { $0.style == self } }
     }
 
-    enum Controls: Sendable {
-        /// A touch ring with four labelled edges.
-        case wheel
-        /// A row of four keys above a plain touch ring.
-        case keysAndWheel
-        /// A square touch pad between two round keys.
-        case pad
-        /// A vertical touch strip between two columns of keys.
-        case strip
-        /// Rows of chunky separate keys.
-        case brick
-        /// A small direction pad with a key on either side.
-        case joystick
-        /// The same, on a square base.
-        case keypad
-        /// A touchscreen; see TouchKeys for what goes with it.
-        case touch
-    }
-
+    /// What a case is made of.
     enum Finish: Sendable { case matte, gloss, metal }
-
-    enum Outline: Sendable { case rounded, egg, bean }
-
-    /// Something that sticks out of the case, or is fixed to it.
-    enum Extra: Sendable { case disc, plug, antenna, caps, strap, bumpers, ridge }
-
-    /// The physical buttons of a touchscreen player.
-    enum TouchKeys: Sendable {
-        /// A round home button with a dot.
-        case dot
-        /// A flat home key.
-        case bar
-        /// A home button inside a lit ring.
-        case ring
-        /// Back, Home and Play.
-        case trio
-        /// Nothing but the screen.
-        case none
-    }
-
-    /// Proportions of the player. Fractions are of the player's own width or height.
-    struct Shape: Equatable, Sendable {
-        var controls: Controls
-        /// Width divided by height.
-        var aspect: Double
-        /// Width compared with the phone's screen.
-        var scale: Double
-        var corner: Double
-        var screenWidth: Double
-        var screenHeight: Double
-        var topInset = 0.07
-        /// A wide player: controls beside the screen, and the phone held in landscape.
-        var sideways = false
-        /// Gap at each end of a wide player.
-        var sideInset = 0.05
-        /// Puts Back and Play beside the direction pad, not beneath it.
-        var keysBeside = false
-        /// Makes a touch pad circular.
-        var roundPad = false
-        var outline = Outline.rounded
-        var extra: Extra?
-        var touchKeys = TouchKeys.dot
-        /// How thick the case is, which decides how round its edges look and how far its shadow falls.
-        var depth = 0.06
-
-        var isRound: Bool { corner == 0.5 && aspect == 1 }
-
-        /// Whether the player can stretch over the whole phone without looking wrong.
-        var fitsFullScreen: Bool {
-            outline == .rounded && corner < 0.3 && extra != .strap && (sideways || aspect < 0.7)
-        }
-
-        /// The largest size that keeps the proportions and leaves some backdrop showing.
-        func size(width: Double, height: Double) -> (width: Double, height: Double) {
-            let fitted = min(width * scale, width - 24, (height - 24) * aspect)
-            return (max(fitted, 0), max(fitted, 0) / aspect)
-        }
-
-        static let classic = Shape(controls: .wheel, aspect: 0.6, scale: 0.9, corner: 0.08, screenWidth: 0.84, screenHeight: 0.4)
-        static let keys = Shape(controls: .keysAndWheel, aspect: 0.59, scale: 0.9, corner: 0.08, screenWidth: 0.8, screenHeight: 0.35)
-        static let mini = Shape(controls: .wheel, aspect: 0.56, scale: 0.8, corner: 0.16, screenWidth: 0.76, screenHeight: 0.35, topInset: 0.1)
-        static let slim = Shape(controls: .wheel, aspect: 0.46, scale: 0.72, corner: 0.07, screenWidth: 0.86, screenHeight: 0.42, depth: 0.05)
-        static let squat = Shape(controls: .wheel, aspect: 0.76, scale: 0.9, corner: 0.07, screenWidth: 0.84, screenHeight: 0.42, topInset: 0.06)
-        static let pad = Shape(controls: .pad, aspect: 0.58, scale: 0.88, corner: 0.05, screenWidth: 0.88, screenHeight: 0.55, topInset: 0.06)
-        static let strip = Shape(controls: .strip, aspect: 0.6, scale: 0.86, corner: 0.09, screenWidth: 0.82, screenHeight: 0.44, topInset: 0.09)
-        static let brick = Shape(controls: .brick, aspect: 0.64, scale: 0.86, corner: 0.09, screenWidth: 0.82, screenHeight: 0.36, topInset: 0.09, depth: 0.1)
-        static let stick = Shape(controls: .joystick, aspect: 1.95, scale: 0.96, corner: 0.12, screenWidth: 0.5, screenHeight: 0.74, sideways: true, depth: 0.045)
-        static let halo = Shape(controls: .wheel, aspect: 0.52, scale: 0.8, corner: 0.13, screenWidth: 0.74, screenHeight: 0.43, topInset: 0.1)
-        static let card = Shape(controls: .wheel, aspect: 0.62, scale: 0.84, corner: 0.06, screenWidth: 0.8, screenHeight: 0.41, topInset: 0.08)
-        static let clip = Shape(controls: .joystick, aspect: 0.66, scale: 0.76, corner: 0.09, screenWidth: 0.78, screenHeight: 0.31, topInset: 0.1)
-        static let tablet = Shape(controls: .joystick, aspect: 2.1, scale: 0.95, corner: 0.05, screenWidth: 0.5, screenHeight: 0.74, sideways: true, depth: 0.045)
-        static let round = Shape(controls: .joystick, aspect: 1, scale: 0.96, corner: 0.5, screenWidth: 0.6, screenHeight: 0.36, topInset: 0.12, keysBeside: true)
-        static let disc = Shape(controls: .joystick, aspect: 1, scale: 1, corner: 0.5, screenWidth: 0.6, screenHeight: 0.36, topInset: 0.12, keysBeside: true, extra: .disc)
-        static let zip = Shape(controls: .keypad, aspect: 0.66, scale: 0.76, corner: 0.07, screenWidth: 0.78, screenHeight: 0.33, topInset: 0.09)
-        static let sport = Shape(controls: .keypad, aspect: 0.58, scale: 0.8, corner: 0.11, screenWidth: 0.8, screenHeight: 0.4, topInset: 0.1)
-        static let vista = Shape(controls: .wheel, aspect: 0.49, scale: 0.82, corner: 0.05, screenWidth: 0.88, screenHeight: 0.51, topInset: 0.06)
-        static let antenna = Shape(controls: .wheel, aspect: 0.56, scale: 0.8, corner: 0.1, screenWidth: 0.78, screenHeight: 0.4, topInset: 0.1, extra: .antenna)
-        static let plug = Shape(controls: .joystick, aspect: 2.3, scale: 0.82, corner: 0.05, screenWidth: 0.42, screenHeight: 0.74, sideways: true, keysBeside: true, extra: .plug, depth: 0.045)
-        static let nugget = Shape(controls: .joystick, aspect: 2.1, scale: 0.94, corner: 0.2, screenWidth: 0.44, screenHeight: 0.62, sideways: true, sideInset: 0.09, depth: 0.045)
-        static let shaker = Shape(controls: .joystick, aspect: 0.56, scale: 0.8, corner: 0.5, screenWidth: 0.7, screenHeight: 0.27, topInset: 0.26, extra: .caps, depth: 0.16)
-        static let bean = Shape(controls: .joystick, aspect: 1.74, scale: 0.92, corner: 0, screenWidth: 0.38, screenHeight: 0.5, sideways: true, sideInset: 0.12, outline: .bean, depth: 0.08)
-        static let egg = Shape(controls: .joystick, aspect: 0.68, scale: 0.88, corner: 0, screenWidth: 0.62, screenHeight: 0.27, topInset: 0.36, keysBeside: true, outline: .egg, depth: 0.14)
-        static let cube = Shape(controls: .keypad, aspect: 1, scale: 0.8, corner: 0.09, screenWidth: 0.82, screenHeight: 0.42, topInset: 0.08, keysBeside: true, depth: 0.24)
-        static let watch = Shape(controls: .joystick, aspect: 0.88, scale: 0.8, corner: 0.2, screenWidth: 0.76, screenHeight: 0.4, topInset: 0.12, keysBeside: true, extra: .strap)
-        static let prism = Shape(controls: .joystick, aspect: 2.3, scale: 0.96, corner: 0.06, screenWidth: 0.46, screenHeight: 0.62, sideways: true, sideInset: 0.07, keysBeside: true, extra: .ridge, depth: 0.05)
-        static let zune = Shape(controls: .pad, aspect: 0.546, scale: 0.84, corner: 0.06, screenWidth: 0.86, screenHeight: 0.5, topInset: 0.08, roundPad: true, depth: 0.08)
-        static let rugged = Shape(controls: .brick, aspect: 0.72, scale: 0.88, corner: 0.09, screenWidth: 0.72, screenHeight: 0.32, topInset: 0.12, extra: .bumpers, depth: 0.14)
-        static let pioneer = Shape(controls: .joystick, aspect: 0.71, scale: 0.86, corner: 0.06, screenWidth: 0.8, screenHeight: 0.27, topInset: 0.09, depth: 0.1)
-        static let badge = Shape(controls: .joystick, aspect: 0.92, scale: 0.78, corner: 0.1, screenWidth: 0.8, screenHeight: 0.32, topInset: 0.09, keysBeside: true)
-        static let picture = Shape(controls: .touch, aspect: 1.41, scale: 0.95, corner: 0.05, screenWidth: 0.84, screenHeight: 0.82, sideways: true, sideInset: 0.08, touchKeys: .none, depth: 0.07)
-        static let smallTouch = Shape(controls: .touch, aspect: 0.52, scale: 0.78, corner: 0.13, screenWidth: 0.88, screenHeight: 0.74, topInset: 0.15)
-        static let touch = Shape(controls: .touch, aspect: 0.53, scale: 0.92, corner: 0.14, screenWidth: 0.88, screenHeight: 0.75, topInset: 0.17)
-        static let tall = Shape(controls: .touch, aspect: 0.475, scale: 0.84, corner: 0.11, screenWidth: 0.89, screenHeight: 0.76, topInset: 0.18, depth: 0.045)
-        static let slab = Shape(controls: .touch, aspect: 0.54, scale: 0.88, corner: 0.03, screenWidth: 0.92, screenHeight: 0.82, topInset: 0.08, touchKeys: .bar, depth: 0.05)
-        static let organiser = Shape(controls: .touch, aspect: 0.64, scale: 0.88, corner: 0.07, screenWidth: 0.86, screenHeight: 0.72, topInset: 0.1, touchKeys: .trio, depth: 0.08)
-        static let cinema = Shape(controls: .touch, aspect: 1.49, scale: 0.95, corner: 0.04, screenWidth: 0.78, screenHeight: 0.84, sideways: true, sideInset: 0.045, touchKeys: .trio, depth: 0.04)
-        static let stamp = Shape(controls: .touch, aspect: 1, scale: 0.76, corner: 0.15, screenWidth: 0.84, screenHeight: 0.84, topInset: 0.08, touchKeys: .none, depth: 0.1)
-    }
 
     /// Whatever the player is lying on.
     struct Backdrop: Equatable, Sendable {
@@ -143,30 +27,6 @@ struct Skin: Equatable, Identifiable, Sendable {
         var pattern: Pattern
         var top: UInt32
         var bottom: UInt32
-    }
-
-    /// Colours of the display, as 0xRRGGBB.
-    struct Display: Equatable, Sendable {
-        var back: UInt32
-        var text: UInt32
-        var highlight: UInt32
-        var highlightText: UInt32
-        /// One-colour LCD: fixed-width type and tinted artwork.
-        var monochrome = false
-
-        static let day = Display(back: 0xFAFBFC, text: 0x15171A, highlight: 0x2468B4, highlightText: 0xFFFFFF)
-        static let night = Display(back: 0x0B0C0F, text: 0xEDEFF3, highlight: 0xE2703A, highlightText: 0x14100D)
-        static let azure = Display(back: 0x081A33, text: 0xEAF3FF, highlight: 0x66B8FF, highlightText: 0x06152B)
-        static let neon = Display(back: 0x000000, text: 0xF7F7F9, highlight: 0xFF5FA2, highlightText: 0x1E000E)
-        static let green = lcd(0xA9B889, 0x1E2616)
-        static let paper = lcd(0xC9CDC4, 0x22262A)
-        static let ice = lcd(0x9CCBE8, 0x0D2436)
-        static let amber = lcd(0x1C1206, 0xFFA630)
-        static let blue = lcd(0x07142E, 0x7CC4FF)
-
-        static func lcd(_ back: UInt32, _ text: UInt32) -> Display {
-            Display(back: back, text: text, highlight: text, highlightText: back, monochrome: true)
-        }
     }
 
     /// Another colour the real player was sold in. Whatever is left out stays as on the first one.
@@ -186,12 +46,6 @@ struct Skin: Equatable, Identifiable, Sendable {
             self.edge = edge
             self.backdrop = backdrop
         }
-
-        /// The darker end of the case's shading.
-        var shade: UInt32 {
-            let bright = body >> 16 & 0xFF > 0xD0 && body >> 8 & 0xFF > 0xD0 && body & 0xFF > 0xD0
-            return [16, 8, 0].reduce(0) { $0 | UInt32(Double(body >> $1 & 0xFF) * (bright ? 0.88 : 0.68)) << $1 }
-        }
     }
 
     var id: String
@@ -199,38 +53,24 @@ struct Skin: Equatable, Identifiable, Sendable {
     /// The real player it is modelled on.
     var basis: String
     var style: Style
-    var shape: Shape
-    var finish: Finish
     var body: UInt32
-    var bodyShade: UInt32
     var control: UInt32
     var controlText: UInt32
-    var display: Display
     var backdrop: Backdrop
-    /// Lights up the edge of the wheel or direction pad.
-    var glow: UInt32?
     /// Colour of the rim, where it differs from the front.
     var edge: UInt32?
     /// Name of the colour it has now. Nil if the real player only came in one.
     var colour: String?
     var paints: [Paint] = []
 
-    /// Its measured design. Nil for players that haven't been measured yet.
-    var blueprint: Blueprint? { Blueprint.all[id] }
-    var firmware: Firmware { blueprint?.firmware ?? .plain }
+    /// Its measured design.
+    var blueprint: Blueprint { Blueprint.all[id]! }
+    var firmware: Firmware { blueprint.firmware }
+    var input: Device.Input { blueprint.input }
     /// Held sideways.
-    var isSideways: Bool { blueprint?.sideways ?? shape.sideways }
+    var isSideways: Bool { blueprint.sideways }
     /// Whether it can stretch over a whole phone.
-    var canFill: Bool { blueprint?.fills ?? shape.fitsFullScreen }
-    var input: Device.Input {
-        if let blueprint { return blueprint.input }
-        return switch shape.controls {
-        case .wheel, .keysAndWheel: .wheel
-        case .pad, .strip: .pad
-        case .brick, .joystick, .keypad: .keys
-        case .touch: .touch
-        }
-    }
+    var canFill: Bool { blueprint.fills }
 
     /// Every colour it comes in, or just itself.
     var colours: [Skin] {
@@ -239,7 +79,6 @@ struct Skin: Equatable, Identifiable, Sendable {
             var skin = first
             skin.colour = paint.name
             skin.body = paint.body
-            skin.bodyShade = paint.shade
             skin.control = paint.control ?? first.control
             skin.controlText = paint.controlText ?? first.controlText
             skin.edge = paint.edge ?? first.edge
@@ -274,27 +113,27 @@ struct Skin: Equatable, Identifiable, Sendable {
 
     static let all: [Skin] = [
         // Scroll wheels
-        Skin(id: "pearl", name: "Pearl", basis: "iPod, 5th generation (2005)", style: .classic, shape: .classic, finish: .gloss, body: 0xF6F5F1, bodyShade: 0xD6D4CC,
-             control: 0xBDC1C6, controlText: 0xFFFFFF, display: .day,
+        Skin(id: "pearl", name: "Pearl", basis: "iPod, 5th generation (2005)", style: .classic, body: 0xF6F5F1,
+             control: 0xBDC1C6, controlText: 0xFFFFFF,
              backdrop: .init(pattern: .plain, top: 0x8FB8C9, bottom: 0x4B7488), edge: 0xC4C9D0,
              colour: "White", paints: [
                  Paint("Black", 0x232427, control: 0x36383D, text: 0xE0E2E6),
              ]),
-        Skin(id: "marathon", name: "Marathon", basis: "iPod classic (2007)", style: .classic, shape: .classic, finish: .metal, body: 0x4B4B4D, bodyShade: 0x252527,
-             control: 0x1B1B1C, controlText: 0xC9CCD4, display: .night,
+        Skin(id: "marathon", name: "Marathon", basis: "iPod classic (2007)", style: .classic, body: 0x4B4B4D,
+             control: 0x1B1B1C, controlText: 0xC9CCD4,
              backdrop: .init(pattern: .wood, top: 0x8A5A35, bottom: 0x54331C), edge: 0xC4C9D0,
              colour: "Black", paints: [
                  Paint("Silver", 0xCFD1D3, control: 0xF6F7F7, text: 0x9A9DA1),
              ]),
-        Skin(id: "encore", name: "Encore", basis: "iPod U2 Special Edition", style: .classic, shape: .classic, finish: .gloss, body: 0x1D1D20, bodyShade: 0x0B0B0D,
-             control: 0xB3212B, controlText: 0xFFE9E6, display: .day,
+        Skin(id: "encore", name: "Encore", basis: "iPod U2 Special Edition", style: .classic, body: 0x1D1D20,
+             control: 0xB3212B, controlText: 0xFFE9E6,
              backdrop: .init(pattern: .rays, top: 0xD9A441, bottom: 0xB5762A), edge: 0xC4C9D0),
-        Skin(id: "ember", name: "Ember", basis: "iPod, 3rd generation (2003)", style: .classic, shape: .keys, finish: .gloss, body: 0xF3F2EE, bodyShade: 0xD2D0C9,
-             control: 0xF3F2EE, controlText: 0xE0402A, display: .paper,
+        Skin(id: "ember", name: "Ember", basis: "iPod, 3rd generation (2003)", style: .classic, body: 0xF3F2EE,
+             control: 0xF3F2EE, controlText: 0xE0402A,
              backdrop: .init(pattern: .stripes, top: 0x51606B, bottom: 0x35414A), edge: 0xC4C9D0),
         // Small metal wheels
-        Skin(id: "sorbet", name: "Sorbet", basis: "iPod mini (2004)", style: .mini, shape: .mini, finish: .metal, body: 0xE79BB4, bodyShade: 0xC26D8A,
-             control: 0xF5F5F4, controlText: 0xA6A9AC, display: .paper,
+        Skin(id: "sorbet", name: "Sorbet", basis: "iPod mini (2004)", style: .mini, body: 0xE79BB4,
+             control: 0xF5F5F4, controlText: 0xA6A9AC,
              backdrop: .init(pattern: .dots, top: 0xF7DDE4, bottom: 0xE9BCCB),
              colour: "Pink", paints: [
                  Paint("Green", 0xB5CF6B, control: 0xF3F4EC, text: 0xA6A9AC, on: .init(pattern: .grid, top: 0x2F5D50, bottom: 0x1D3F37)),
@@ -303,14 +142,14 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Silver", 0xD0D3D7, control: 0xF4F4F5, text: 0xA6A9AC, on: .init(pattern: .plain, top: 0x35507A, bottom: 0x1C2C49)),
              ]),
         // Tall and thin
-        Skin(id: "sliver", name: "Sliver", basis: "iPod nano, 1st generation (2005)", style: .mini, shape: .slim, finish: .gloss, body: 0xFBFBFA, bodyShade: 0xDEDFE0,
-             control: 0xBFC3C9, controlText: 0xFFFFFF, display: .day,
+        Skin(id: "sliver", name: "Sliver", basis: "iPod nano, 1st generation (2005)", style: .mini, body: 0xFBFBFA,
+             control: 0xBFC3C9, controlText: 0xFFFFFF,
              backdrop: .init(pattern: .dots, top: 0xE58C6A, bottom: 0xCB6A48), edge: 0xC4C9D0,
              colour: "White", paints: [
                  Paint("Black", 0x232427, control: 0x36383D, text: 0xE0E2E6, on: .init(pattern: .plain, top: 0xB9BEC6, bottom: 0x7C838E)),
              ]),
-        Skin(id: "ribbon", name: "Ribbon", basis: "iPod nano, 4th generation (2008)", style: .mini, shape: .slim, finish: .metal, body: 0x8D5BB0, bodyShade: 0x5B3379,
-             control: 0xF4F4F5, controlText: 0x6A6D73, display: .night,
+        Skin(id: "ribbon", name: "Ribbon", basis: "iPod nano, 4th generation (2008)", style: .mini, body: 0x8D5BB0,
+             control: 0xF4F4F5, controlText: 0x6A6D73,
              backdrop: .init(pattern: .rays, top: 0xF2C6D8, bottom: 0xDFA3BE),
              colour: "Purple", paints: [
                  Paint("Silver", 0xD0D3D7, control: 0x1D1E20, text: 0xF2F3F4, on: .init(pattern: .plain, top: 0x35507A, bottom: 0x1C2C49)),
@@ -323,8 +162,8 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Red", 0xC8202F),
              ]),
         // Short and wide
-        Skin(id: "locket", name: "Locket", basis: "iPod nano, 3rd generation (2007)", style: .classic, shape: .squat, finish: .metal, body: 0x79AFCB, bodyShade: 0x4A86A6,
-             control: 0xEEF1F5, controlText: 0x35677F, display: .day,
+        Skin(id: "locket", name: "Locket", basis: "iPod nano, 3rd generation (2007)", style: .classic, body: 0x79AFCB,
+             control: 0xEEF1F5, controlText: 0x35677F,
              backdrop: .init(pattern: .grid, top: 0xEDEFF2, bottom: 0xCDD4DD),
              colour: "Blue", paints: [
                  Paint("Silver", 0xCDD0D4, control: 0xF5F6F7, text: 0x62666C, on: .init(pattern: .plain, top: 0x9B2F3F, bottom: 0x5D1723)),
@@ -333,8 +172,8 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Red", 0xB8202F, control: 0xF4F4F5, text: 0x8E1A26),
              ]),
         // Touch pads
-        Skin(id: "campfire", name: "Campfire", basis: "Zune 30 (2006)", style: .pad, shape: .zune, finish: .matte, body: 0x5A4032, bodyShade: 0x3B281E,
-             control: 0x4A3327, controlText: 0xE9D9CB, display: .night,
+        Skin(id: "campfire", name: "Campfire", basis: "Zune 30 (2006)", style: .pad, body: 0x5A4032,
+             control: 0x4A3327, controlText: 0xE9D9CB,
              backdrop: .init(pattern: .stripes, top: 0x7F9A6B, bottom: 0x5E7A4C),
              colour: "Brown", paints: [
                  Paint("Black", 0x26272A, control: 0x1A1B1D, text: 0xE0E2E6),
@@ -342,8 +181,8 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Pink", 0xEC8FB5, control: 0xDD779F, text: 0x4A1129),
                  Paint("Red", 0xD23A44, control: 0xB62C36, text: 0xFFE9E6),
              ]),
-        Skin(id: "duet", name: "Duet", basis: "Zune 4 (2007)", style: .pad, shape: .pad, finish: .matte, body: 0x5F7350, bodyShade: 0x3F5034,
-             control: 0x36452D, controlText: 0xF2E3C9, display: .night,
+        Skin(id: "duet", name: "Duet", basis: "Zune 4 (2007)", style: .pad, body: 0x5F7350,
+             control: 0x36452D, controlText: 0xF2E3C9,
              backdrop: .init(pattern: .wood, top: 0xC49A6C, bottom: 0x94693E),
              colour: "Green", paints: [
                  Paint("Black", 0x242528, control: 0x17181A, text: 0xE0E2E6),
@@ -351,16 +190,16 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Red", 0xB8232F, control: 0x931924, text: 0xFFE9E6),
              ]),
         // Touch strips
-        Skin(id: "groove", name: "Groove", basis: "iriver H10 (2005)", style: .pad, shape: .strip, finish: .matte, body: 0x4A4F57, bodyShade: 0x2A2D33,
-             control: 0x1B1D21, controlText: 0xBFE3FF, display: .blue,
+        Skin(id: "groove", name: "Groove", basis: "iriver H10 (2005)", style: .pad, body: 0x4A4F57,
+             control: 0x1B1D21, controlText: 0xBFE3FF,
              backdrop: .init(pattern: .grid, top: 0x1F6F78, bottom: 0x124349),
              colour: "Grey", paints: [
                  Paint("Blue", 0x2B4A80, on: .init(pattern: .plain, top: 0xE8D9BE, bottom: 0xC6B08A)),
                  Paint("Red", 0xA82A35),
                  Paint("Silver", 0xC9CDD2),
              ]),
-        Skin(id: "marshmallow", name: "Marshmallow", basis: "Creative Zen Micro (2004)", style: .pad, shape: .strip, finish: .gloss, body: 0xF7F3EE, bodyShade: 0xDAD2C8,
-             control: 0xE8E1D8, controlText: 0x6B5F52, display: .ice,
+        Skin(id: "marshmallow", name: "Marshmallow", basis: "Creative Zen Micro (2004)", style: .pad, body: 0xF7F3EE,
+             control: 0xE8E1D8, controlText: 0x6B5F52,
              backdrop: .init(pattern: .dots, top: 0x7D8FC7, bottom: 0x596BA6),
              colour: "White", paints: [
                  Paint("Black", 0x232427, control: 0x36383D, text: 0xE0E2E6),
@@ -374,20 +213,20 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Pink", 0xF09CBC, control: 0xF7BBD1, text: 0x7C2A4C),
              ]),
         // Chunky keys
-        Skin(id: "brick", name: "Brick", basis: "Archos Jukebox 6000 (2000)", style: .keys, shape: .rugged, finish: .metal, body: 0xAEB6BF, bodyShade: 0x7F8892,
-             control: 0x2B4E8C, controlText: 0xEAF0FA, display: .green,
+        Skin(id: "brick", name: "Brick", basis: "Archos Jukebox 6000 (2000)", style: .keys, body: 0xAEB6BF,
+             control: 0x2B4E8C, controlText: 0xEAF0FA,
              backdrop: .init(pattern: .wood, top: 0xB98A5A, bottom: 0x85592F)),
-        Skin(id: "trail", name: "Trail", basis: "Rio Cali (2003)", style: .keys, shape: .sport, finish: .matte, body: 0xE4E5E6, bodyShade: 0xA9ACAF,
-             control: 0x7DBB3C, controlText: 0x16240A, display: .paper,
+        Skin(id: "trail", name: "Trail", basis: "Rio Cali (2003)", style: .keys, body: 0xE4E5E6,
+             control: 0x7DBB3C, controlText: 0x16240A,
              backdrop: .init(pattern: .stripes, top: 0x46594A, bottom: 0x2E3D32)),
-        Skin(id: "origin", name: "Origin", basis: "Diamond Rio PMP300 (1998)", style: .keys, shape: .pioneer, finish: .matte, body: 0x2A2B2D, bodyShade: 0x141516,
-             control: 0xC5C9CE, controlText: 0x2A2C30, display: .green,
+        Skin(id: "origin", name: "Origin", basis: "Diamond Rio PMP300 (1998)", style: .keys, body: 0x2A2B2D,
+             control: 0xC5C9CE, controlText: 0x2A2C30,
              backdrop: .init(pattern: .grid, top: 0xB3423A, bottom: 0x7E2822),
              colour: "Black", paints: [
                  Paint("Teal", 0x2A9C9C),
              ]),
-        Skin(id: "lapel", name: "Lapel", basis: "iPod shuffle, 4th generation (2010)", style: .keys, shape: .badge, finish: .metal, body: 0xE57FA6, bodyShade: 0xBC4F7B,
-             control: 0xF6F6F5, controlText: 0x7B7F84, display: .ice,
+        Skin(id: "lapel", name: "Lapel", basis: "iPod shuffle, 4th generation (2010)", style: .keys, body: 0xE57FA6,
+             control: 0xF6F6F5, controlText: 0x7B7F84,
              backdrop: .init(pattern: .stripes, top: 0x5E7487, bottom: 0x3C4F60),
              colour: "Pink", paints: [
                  Paint("Silver", 0xD0D3D7, control: 0x1C1D1F, text: 0xF2F3F4),
@@ -400,37 +239,37 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Red", 0xCB2333),
              ]),
         // Flash-memory players
-        Skin(id: "halo", name: "Halo", basis: "SanDisk Sansa e200 (2006)", style: .mini, shape: .halo, finish: .gloss, body: 0x26282C, bodyShade: 0x0C0D0F,
-             control: 0x191B1F, controlText: 0xD5DAE2, display: .azure,
-             backdrop: .init(pattern: .stripes, top: 0xAEB6C1, bottom: 0x7F8996), glow: 0x3FA9FF),
-        Skin(id: "beacon", name: "Beacon", basis: "SanDisk Sansa Fuze (2008)", style: .classic, shape: .card, finish: .metal, body: 0x2D2F34, bodyShade: 0x141517,
-             control: 0x17181B, controlText: 0xE4E7EB, display: .azure,
-             backdrop: .init(pattern: .dots, top: 0x6C8A94, bottom: 0x45616B), glow: 0x5BC0FF,
+        Skin(id: "halo", name: "Halo", basis: "SanDisk Sansa e200 (2006)", style: .mini, body: 0x26282C,
+             control: 0x191B1F, controlText: 0xD5DAE2,
+             backdrop: .init(pattern: .stripes, top: 0xAEB6C1, bottom: 0x7F8996)),
+        Skin(id: "beacon", name: "Beacon", basis: "SanDisk Sansa Fuze (2008)", style: .classic, body: 0x2D2F34,
+             control: 0x17181B, controlText: 0xE4E7EB,
+             backdrop: .init(pattern: .dots, top: 0x6C8A94, bottom: 0x45616B),
              colour: "Black", paints: [
                  Paint("Red", 0xA82331),
                  Paint("Blue", 0x2C5FA8, on: .init(pattern: .plain, top: 0xE8D9BE, bottom: 0xC6B08A)),
                  Paint("Pink", 0xE0709C),
                  Paint("Silver", 0xC4C8CE, on: .init(pattern: .plain, top: 0x9B2F3F, bottom: 0x5D1723)),
              ]),
-        Skin(id: "snippet", name: "Snippet", basis: "SanDisk Sansa Clip (2007)", style: .keys, shape: .clip, finish: .matte, body: 0x2B2C2F, bodyShade: 0x141517,
-             control: 0x3A3C41, controlText: 0xE4E7EB, display: .blue,
-             backdrop: .init(pattern: .rays, top: 0xE7B84B, bottom: 0xC98F24), glow: 0x3FA9FF,
+        Skin(id: "snippet", name: "Snippet", basis: "SanDisk Sansa Clip (2007)", style: .keys, body: 0x2B2C2F,
+             control: 0x3A3C41, controlText: 0xE4E7EB,
+             backdrop: .init(pattern: .rays, top: 0xE7B84B, bottom: 0xC98F24),
              colour: "Black", paints: [
                  Paint("Red", 0xC0222F, control: 0x96151F, text: 0xFFFFFF),
                  Paint("Pink", 0xE8609A, control: 0xC23F76, text: 0xFFFFFF),
                  Paint("Blue", 0x74B8DE, control: 0x2F6C92, text: 0xFFFFFF),
                  Paint("Silver", 0xC4C8CE, control: 0x54585F, text: 0xFFFFFF, on: .init(pattern: .plain, top: 0x35507A, bottom: 0x1C2C49)),
              ]),
-        Skin(id: "dash", name: "Dash", basis: "SanDisk Sansa c200 (2006)", style: .wide, shape: .tablet, finish: .gloss, body: 0x303338, bodyShade: 0x111215,
-             control: 0xC3C8CF, controlText: 0x2A2D33, display: .azure,
+        Skin(id: "dash", name: "Dash", basis: "SanDisk Sansa c200 (2006)", style: .wide, body: 0x303338,
+             control: 0xC3C8CF, controlText: 0x2A2D33,
              backdrop: .init(pattern: .wood, top: 0x9A6A42, bottom: 0x684224),
              colour: "Black", paints: [
                  Paint("Red", 0xB82330),
                  Paint("Pink", 0xE884AC),
                  Paint("Blue", 0x3A78B8),
              ]),
-        Skin(id: "zipper", name: "Zipper", basis: "SanDisk Clip Zip (2011)", style: .keys, shape: .zip, finish: .gloss, body: 0xC02637, bodyShade: 0x7C1220,
-             control: 0x1E1F22, controlText: 0xF0F1F3, display: .night,
+        Skin(id: "zipper", name: "Zipper", basis: "SanDisk Clip Zip (2011)", style: .keys, body: 0xC02637,
+             control: 0x1E1F22, controlText: 0xF0F1F3,
              backdrop: .init(pattern: .grid, top: 0xDADFE5, bottom: 0xB4BCC7),
              colour: "Red", paints: [
                  Paint("Black", 0x2B2C2F),
@@ -440,8 +279,8 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Orange", 0xEE7A28),
                  Paint("White", 0xF4F4F2, on: .init(pattern: .plain, top: 0x35507A, bottom: 0x1C2C49)),
              ]),
-        Skin(id: "sprint", name: "Sprint", basis: "SanDisk Clip Sport (2014)", style: .keys, shape: .sport, finish: .matte, body: 0x2A2C30, bodyShade: 0x17181B,
-             control: 0xB6E03A, controlText: 0x26300A, display: .day,
+        Skin(id: "sprint", name: "Sprint", basis: "SanDisk Clip Sport (2014)", style: .keys, body: 0x2A2C30,
+             control: 0xB6E03A, controlText: 0x26300A,
              backdrop: .init(pattern: .stripes, top: 0xC4502E, bottom: 0x9C3719), edge: 0xB6E03A,
              colour: "Lime", paints: [
                  Paint("Black", 0x2A2C30, control: 0x4A4D53, text: 0xF0F2F5, edge: 0x4A4D53),
@@ -450,14 +289,14 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Blue", 0x2A2C30, control: 0x2F86CF, text: 0xFFFFFF, edge: 0x2F86CF),
                  Paint("Pink", 0x2A2C30, control: 0xF07AAA, text: 0x3F0E24, edge: 0xF07AAA),
              ]),
-        Skin(id: "vista", name: "Vista", basis: "SanDisk Sansa View (2007)", style: .classic, shape: .vista, finish: .gloss, body: 0x1E2023, bodyShade: 0x08090A,
-             control: 0x26292E, controlText: 0xDDE2E8, display: .azure,
-             backdrop: .init(pattern: .wood, top: 0xA98263, bottom: 0x75543A), glow: 0xF2F6FF, edge: 0xC4C9D0),
-        Skin(id: "relay", name: "Relay", basis: "SanDisk Sansa Connect (2007)", style: .mini, shape: .antenna, finish: .matte, body: 0x34373C, bodyShade: 0x1C1E21,
-             control: 0x141518, controlText: 0xFFB37A, display: .night,
-             backdrop: .init(pattern: .rays, top: 0x5F9E8F, bottom: 0x417A6D), glow: 0xFF7A2E),
-        Skin(id: "glide", name: "Glide", basis: "SanDisk Sansa Fuze+ (2010)", style: .pad, shape: .pad, finish: .gloss, body: 0x2C6FB0, bodyShade: 0x153F6B,
-             control: 0x10263D, controlText: 0xCFE6FF, display: .azure,
+        Skin(id: "vista", name: "Vista", basis: "SanDisk Sansa View (2007)", style: .classic, body: 0x1E2023,
+             control: 0x26292E, controlText: 0xDDE2E8,
+             backdrop: .init(pattern: .wood, top: 0xA98263, bottom: 0x75543A), edge: 0xC4C9D0),
+        Skin(id: "relay", name: "Relay", basis: "SanDisk Sansa Connect (2007)", style: .mini, body: 0x34373C,
+             control: 0x141518, controlText: 0xFFB37A,
+             backdrop: .init(pattern: .rays, top: 0x5F9E8F, bottom: 0x417A6D)),
+        Skin(id: "glide", name: "Glide", basis: "SanDisk Sansa Fuze+ (2010)", style: .pad, body: 0x2C6FB0,
+             control: 0x10263D, controlText: 0xCFE6FF,
              backdrop: .init(pattern: .dots, top: 0xF0C987, bottom: 0xDDA955),
              colour: "Blue", paints: [
                  Paint("Black", 0x26282C, control: 0x141518, text: 0xE0E2E6),
@@ -465,11 +304,11 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Red", 0xBC2230, control: 0x7E131E, text: 0xFFE9E6),
                  Paint("White", 0xF4F4F2, control: 0xDEDFE0, text: 0x55585E, on: .init(pattern: .plain, top: 0x35507A, bottom: 0x1C2C49)),
              ]),
-        Skin(id: "shuttle", name: "Shuttle", basis: "SanDisk Sansa Express (2007)", style: .wide, shape: .plug, finish: .gloss, body: 0x2A2C31, bodyShade: 0x121316,
-             control: 0xD0D4DA, controlText: 0x24262B, display: .blue,
+        Skin(id: "shuttle", name: "Shuttle", basis: "SanDisk Sansa Express (2007)", style: .wide, body: 0x2A2C31,
+             control: 0xD0D4DA, controlText: 0x24262B,
              backdrop: .init(pattern: .stripes, top: 0x8FA6B5, bottom: 0x647E90)),
-        Skin(id: "nugget", name: "Nugget", basis: "SanDisk Sansa m200 (2005)", style: .wide, shape: .nugget, finish: .metal, body: 0x93A7BA, bodyShade: 0x5D7389,
-             control: 0x22303D, controlText: 0xE3EDF6, display: .ice,
+        Skin(id: "nugget", name: "Nugget", basis: "SanDisk Sansa m200 (2005)", style: .wide, body: 0x93A7BA,
+             control: 0x22303D, controlText: 0xE3EDF6,
              backdrop: .init(pattern: .dots, top: 0x8C4A5E, bottom: 0x662F41),
              colour: "Slate Blue", paints: [
                  Paint("Blue", 0x3370B5),
@@ -477,46 +316,46 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Black", 0x2B2C2F, control: 0x4A4D53, text: 0xF0F2F5, on: .init(pattern: .plain, top: 0xE8D9BE, bottom: 0xC6B08A)),
              ]),
         // Pocket sticks
-        Skin(id: "flint", name: "Flint", basis: "Creative MuVo TX (2004)", style: .wide, shape: .stick, finish: .metal, body: 0xB9BEC5, bodyShade: 0x878D96,
-             control: 0x1E2024, controlText: 0xE8EBEF, display: .ice,
+        Skin(id: "flint", name: "Flint", basis: "Creative MuVo TX (2004)", style: .wide, body: 0xB9BEC5,
+             control: 0x1E2024, controlText: 0xE8EBEF,
              backdrop: .init(pattern: .plain, top: 0x35507A, bottom: 0x1C2C49)),
-        Skin(id: "fizz", name: "Fizz", basis: "iriver T10 (2005)", style: .wide, shape: .stick, finish: .gloss, body: 0xF6A328, bodyShade: 0xCB7D12,
-             control: 0xFFF6E6, controlText: 0x8A5200, display: .night,
+        Skin(id: "fizz", name: "Fizz", basis: "iriver T10 (2005)", style: .wide, body: 0xF6A328,
+             control: 0xFFF6E6, controlText: 0x8A5200,
              backdrop: .init(pattern: .rays, top: 0x3BA7A0, bottom: 0x2A827C),
              colour: "Orange Yellow", paints: [
                  Paint("Cherry Red", 0xC4213A, control: 0xFFF0F2, text: 0x93162A),
                  Paint("Lime Green", 0x9CCB3A, control: 0xF7FCE9, text: 0x4F6E12, on: .init(pattern: .plain, top: 0x9B2F3F, bottom: 0x5D1723)),
              ]),
         // Round
-        Skin(id: "pebble", name: "Pebble", basis: "Bang & Olufsen BeoSound 2 (2002)", style: .round, shape: .round, finish: .metal, body: 0xD9DCE0, bodyShade: 0x9BA1A8,
-             control: 0xC3C8CE, controlText: 0x3B4046, display: .ice,
+        Skin(id: "pebble", name: "Pebble", basis: "Bang & Olufsen BeoSound 2 (2002)", style: .round, body: 0xD9DCE0,
+             control: 0xC3C8CE, controlText: 0x3B4046,
              backdrop: .init(pattern: .dots, top: 0xE8DDC8, bottom: 0xCFBF9F)),
-        Skin(id: "discus", name: "Discus", basis: "Philips eXpanium EXP3360 (2004)", style: .round, shape: .disc, finish: .metal, body: 0xD3D7DD, bodyShade: 0x9BA2AC,
-             control: 0x3C4C7A, controlText: 0xF0F3FA, display: .green,
+        Skin(id: "discus", name: "Discus", basis: "Philips eXpanium EXP3360 (2004)", style: .round, body: 0xD3D7DD,
+             control: 0x3C4C7A, controlText: 0xF0F3FA,
              backdrop: .init(pattern: .grid, top: 0x5B4A8A, bottom: 0x352A57)),
-        Skin(id: "maraca", name: "Maraca", basis: "SanDisk Sansa Shaker (2007)", style: .round, shape: .shaker, finish: .gloss, body: 0x4FA3DC, bodyShade: 0x2E78AE,
-             control: 0xF6F8FA, controlText: 0x2A6A99, display: .ice,
+        Skin(id: "maraca", name: "Maraca", basis: "SanDisk Sansa Shaker (2007)", style: .round, body: 0x4FA3DC,
+             control: 0xF6F8FA, controlText: 0x2A6A99,
              backdrop: .init(pattern: .rays, top: 0xF3CF7A, bottom: 0xDDAE48),
              colour: "Blue", paints: [
                  Paint("Pink", 0xF08CB5, text: 0xB03A6C, on: .init(pattern: .rays, top: 0x3E9FB5, bottom: 0x27798C)),
              ]),
-        Skin(id: "jellybean", name: "Jellybean", basis: "Sony Walkman Bean (2005)", style: .round, shape: .bean, finish: .gloss, body: 0xF08CB5, bodyShade: 0xC9558A,
-             control: 0xFFF2F7, controlText: 0xA22E63, display: .ice,
+        Skin(id: "jellybean", name: "Jellybean", basis: "Sony Walkman Bean (2005)", style: .round, body: 0xF08CB5,
+             control: 0xFFF2F7, controlText: 0xA22E63,
              backdrop: .init(pattern: .stripes, top: 0xBFE3CF, bottom: 0x93C7AA),
              colour: "Pink", paints: [
                  Paint("Blue", 0x8FCDEB, control: 0xF0FAFF, text: 0x22678A, on: .init(pattern: .stripes, top: 0xF3B1A0, bottom: 0xDE8A78)),
                  Paint("White", 0xF8F7F3, control: 0xE6E4DD, text: 0x5E5C56, on: .init(pattern: .stripes, top: 0x7D8FC7, bottom: 0x596BA6)),
                  Paint("Black", 0x25262A, control: 0x3E4046, text: 0xF0F2F5),
              ]),
-        Skin(id: "yolk", name: "Yolk", basis: "Sony Rolly (2007)", style: .round, shape: .egg, finish: .gloss, body: 0xFCFCFB, bodyShade: 0xDCDDDF,
-             control: 0xE4E6E9, controlText: 0x4A4F56, display: .night,
-             backdrop: .init(pattern: .grid, top: 0x4C7FA8, bottom: 0x2F5C80), glow: 0x7A8CFF,
+        Skin(id: "yolk", name: "Yolk", basis: "Sony Rolly (2007)", style: .round, body: 0xFCFCFB,
+             control: 0xE4E6E9, controlText: 0x4A4F56,
+             backdrop: .init(pattern: .grid, top: 0x4C7FA8, bottom: 0x2F5C80),
              colour: "White", paints: [
                  Paint("Black", 0x25262A, control: 0x3E4046, text: 0xF0F2F5),
                  Paint("Pink", 0xF2A3C0, control: 0xF8C2D5, text: 0x7C2A4C),
              ]),
-        Skin(id: "dice", name: "Dice", basis: "MobiBLU DAH-1500i cube (2005)", style: .odd, shape: .cube, finish: .matte, body: 0x24262A, bodyShade: 0x101114,
-             control: 0x3A3D43, controlText: 0xE6E9EE, display: .blue,
+        Skin(id: "dice", name: "Dice", basis: "MobiBLU DAH-1500i cube (2005)", style: .odd, body: 0x24262A,
+             control: 0x3A3D43, controlText: 0xE6E9EE,
              backdrop: .init(pattern: .wood, top: 0x7A4A35, bottom: 0x4E2B1D),
              colour: "Black", paints: [
                  Paint("Silver", 0xC4C7CB, control: 0xF3F4F5, text: 0xA9AEB4, on: .init(pattern: .wood, top: 0xC58E5E, bottom: 0x8E5C35)),
@@ -524,15 +363,15 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Blue", 0x3A78C2, control: 0xF1F3F5, text: 0xA9B4C2),
                  Paint("Orange", 0xF08230, control: 0xF5F1EC, text: 0xC4B3A2),
              ]),
-        Skin(id: "wristy", name: "Wristy", basis: "Casio WMP-1 (2000)", style: .odd, shape: .watch, finish: .metal, body: 0x5B6068, bodyShade: 0x2D3036,
-             control: 0x1A1C20, controlText: 0xFFC46B, display: .green,
+        Skin(id: "wristy", name: "Wristy", basis: "Casio WMP-1 (2000)", style: .odd, body: 0x5B6068,
+             control: 0x1A1C20, controlText: 0xFFC46B,
              backdrop: .init(pattern: .plain, top: 0xD9A98A, bottom: 0xB57F60),
              colour: "Black", paints: [
                  Paint("Grey", 0xB9BDC2, control: 0x1A1C20, text: 0x9FD0FF),
                  Paint("Camouflage", 0x2A2C2F, control: 0x1A1C20, text: 0xF08A2A, on: .init(pattern: .plain, top: 0x8C8A6A, bottom: 0x5E5D44)),
              ]),
-        Skin(id: "prism", name: "Prism", basis: "iriver iFP-100 (2002)", style: .odd, shape: .prism, finish: .metal, body: 0xD5C7A6, bodyShade: 0xA8986F,
-             control: 0x4B4432, controlText: 0xF4EBD3, display: .ice,
+        Skin(id: "prism", name: "Prism", basis: "iriver iFP-100 (2002)", style: .odd, body: 0xD5C7A6,
+             control: 0x4B4432, controlText: 0xF4EBD3,
              backdrop: .init(pattern: .rays, top: 0xF3B1A0, bottom: 0xDE8A78),
              colour: "Champagne", paints: [
                  Paint("White Pearl", 0xF1EFEA, control: 0x5C5E63, text: 0xFFFFFF),
@@ -540,17 +379,17 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Gun Metal", 0x5A5F67, control: 0x26282C, text: 0xE8EBEF),
              ]),
         // Early touchscreens
-        Skin(id: "slate", name: "Slate", basis: "iPod touch (2007)", style: .touch, shape: .touch, finish: .gloss, body: 0x18191B, bodyShade: 0x050506,
-             control: 0x1F2023, controlText: 0x9A9DA3, display: .day,
+        Skin(id: "slate", name: "Slate", basis: "iPod touch (2007)", style: .touch, body: 0x18191B,
+             control: 0x1F2023, controlText: 0x9A9DA3,
              backdrop: .init(pattern: .plain, top: 0x9FB6C6, bottom: 0x5F7A8E), edge: 0xC4C9D0),
-        Skin(id: "summit", name: "Summit", basis: "iPod touch, 4th generation (2010)", style: .touch, shape: .touch, finish: .gloss, body: 0xFAFAF9, bodyShade: 0xE0E1E2,
-             control: 0xF0F0EF, controlText: 0x7A7D82, display: .night,
+        Skin(id: "summit", name: "Summit", basis: "iPod touch, 4th generation (2010)", style: .touch, body: 0xFAFAF9,
+             control: 0xF0F0EF, controlText: 0x7A7D82,
              backdrop: .init(pattern: .rays, top: 0x6FA8C9, bottom: 0x4F87A9), edge: 0xC4C9D0,
              colour: "White", paints: [
                  Paint("Black", 0x18191B, control: 0x1F2023, text: 0x9A9DA3),
              ]),
-        Skin(id: "reef", name: "Reef", basis: "iPod touch, 5th generation (2012)", style: .touch, shape: .tall, finish: .gloss, body: 0xFBFBFA, bodyShade: 0xE6E7E8,
-             control: 0xF1F1F0, controlText: 0x7A7D82, display: .day,
+        Skin(id: "reef", name: "Reef", basis: "iPod touch, 5th generation (2012)", style: .touch, body: 0xFBFBFA,
+             control: 0xF1F1F0, controlText: 0x7A7D82,
              backdrop: .init(pattern: .grid, top: 0xBFE0DC, bottom: 0x8FBDB8), edge: 0xF26B6B,
              colour: "Pink", paints: [
                  Paint("Yellow", 0xFBFBFA, edge: 0xF2C32E, on: .init(pattern: .stripes, top: 0x7A5FB0, bottom: 0x553E87)),
@@ -559,8 +398,8 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Slate", 0x18191B, control: 0x1F2023, text: 0x9A9DA3, edge: 0x5A5F68, on: .init(pattern: .plain, top: 0xB9BEC6, bottom: 0x7C838E)),
                  Paint("Red", 0xFBFBFA, edge: 0xCB2333, on: .init(pattern: .plain, top: 0xB9BEC6, bottom: 0x7C838E)),
              ]),
-        Skin(id: "facet", name: "Facet", basis: "Zune HD (2009)", style: .touch, shape: .slab, finish: .metal, body: 0x34363B, bodyShade: 0x16171A,
-             control: 0x5A5E66, controlText: 0xF0F2F5, display: .neon,
+        Skin(id: "facet", name: "Facet", basis: "Zune HD (2009)", style: .touch, body: 0x34363B,
+             control: 0x5A5E66, controlText: 0xF0F2F5,
              backdrop: .init(pattern: .wood, top: 0xC49A6C, bottom: 0x8A6238),
              colour: "Black", paints: [
                  Paint("Platinum", 0xB9BDC3, control: 0x7C8189, text: 0xFFFFFF),
@@ -568,8 +407,8 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Green", 0x7DA83A, control: 0x3F5A18, text: 0xFFFFFF),
                  Paint("Red", 0x9C2432),
              ]),
-        Skin(id: "ripple", name: "Ripple", basis: "iPod nano, 7th generation (2012)", style: .touch, shape: .smallTouch, finish: .gloss, body: 0xFAFAFA, bodyShade: 0xE4E6E8,
-             control: 0xF2F2F2, controlText: 0x6E7278, display: .day,
+        Skin(id: "ripple", name: "Ripple", basis: "iPod nano, 7th generation (2012)", style: .touch, body: 0xFAFAFA,
+             control: 0xF2F2F2, controlText: 0x6E7278,
              backdrop: .init(pattern: .dots, top: 0x2F6E73, bottom: 0x1A464B), edge: 0x3FA7D6,
              colour: "Blue", paints: [
                  Paint("Purple", 0xFAFAFA, edge: 0x9A7CC0),
@@ -580,20 +419,20 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Slate", 0x18191B, control: 0x1F2023, text: 0x9A9DA3, edge: 0x5A5F68, on: .init(pattern: .plain, top: 0xE8D9BE, bottom: 0xC6B08A)),
                  Paint("Red", 0xFAFAFA, edge: 0xCB2333),
              ]),
-        Skin(id: "memo", name: "Memo", basis: "Palm Zire 71 (2003)", style: .touch, shape: .organiser, finish: .metal, body: 0x4C7CBC, bodyShade: 0x2C5490,
-             control: 0xB4B6C0, controlText: 0x23262E, display: .day,
+        Skin(id: "memo", name: "Memo", basis: "Palm Zire 71 (2003)", style: .touch, body: 0x4C7CBC,
+             control: 0xB4B6C0, controlText: 0x23262E,
              backdrop: .init(pattern: .wood, top: 0x7D4E32, bottom: 0x4C2C1A)),
-        Skin(id: "cinema", name: "Cinema", basis: "Archos 605 WiFi (2007)", style: .touch, shape: .cinema, finish: .metal, body: 0xC4C4C3, bodyShade: 0x8F9091,
-             control: 0x1D1F22, controlText: 0xE8EAEE, display: .night,
+        Skin(id: "cinema", name: "Cinema", basis: "Archos 605 WiFi (2007)", style: .touch, body: 0xC4C4C3,
+             control: 0x1D1F22, controlText: 0xE8EAEE,
              backdrop: .init(pattern: .rays, top: 0xD8B46A, bottom: 0xAE863C)),
-        Skin(id: "plectrum", name: "Plectrum", basis: "Cowon D2 (2006)", style: .touch, shape: .picture, finish: .gloss, body: 0x1C1D20, bodyShade: 0x0A0A0C,
-             control: 0x2A2C30, controlText: 0xE3E6EA, display: .azure,
+        Skin(id: "plectrum", name: "Plectrum", basis: "Cowon D2 (2006)", style: .touch, body: 0x1C1D20,
+             control: 0x2A2C30, controlText: 0xE3E6EA,
              backdrop: .init(pattern: .wood, top: 0xB07B4C, bottom: 0x7B4F2A), edge: 0xA9AEB5,
              colour: "Black", paints: [
                  Paint("White", 0xF5F5F3, control: 0xE2E3E5, text: 0x55585E),
              ]),
-        Skin(id: "stamp", name: "Stamp", basis: "iPod nano, 6th generation (2010)", style: .touch, shape: .stamp, finish: .metal, body: 0x4FA2C7, bodyShade: 0x2B7396,
-             control: 0x17485F, controlText: 0xE4F5FC, display: .night,
+        Skin(id: "stamp", name: "Stamp", basis: "iPod nano, 6th generation (2010)", style: .touch, body: 0x4FA2C7,
+             control: 0x17485F, controlText: 0xE4F5FC,
              backdrop: .init(pattern: .plain, top: 0xE8D9BE, bottom: 0xC6B08A),
              colour: "Blue", paints: [
                  Paint("Silver", 0xCDD0D4, on: .init(pattern: .plain, top: 0x9B2F3F, bottom: 0x5D1723)),

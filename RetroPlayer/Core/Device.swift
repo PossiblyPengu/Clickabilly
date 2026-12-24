@@ -338,14 +338,17 @@ extension Firmware {
 }
 
 extension Blueprint {
-    nonisolated(unsafe) static let all: [String: Blueprint] = [
-        "pearl": pearl, "marathon": marathon, "encore": encore, "ember": ember, "sorbet": sorbet, "sliver": sliver, "locket": locket, "ribbon": ribbon, "lapel": lapel,
-        "slate": slate, "summit": summit, "reef": reef, "ripple": ripple, "stamp": stamp,
-        "halo": halo, "beacon": beacon, "snippet": snippet, "dash": dash, "zipper": zipper, "sprint": sprint, "vista": vista, "relay": relay, "glide": glide,
-        "shuttle": shuttle, "nugget": nugget, "maraca": maraca,
-        "campfire": campfire, "duet": duet, "facet": facet,
-        "marshmallow": marshmallow, "flint": flint, "groove": groove, "prism": prism, "fizz": fizz,
-        "trail": trail, "origin": origin, "brick": brick, "cinema": cinema, "pebble": pebble,
-        "plectrum": plectrum, "memo": memo, "discus": discus, "jellybean": jellybean, "yolk": yolk, "dice": dice, "wristy": wristy,
-    ]
+    /// Every player's design, by the id of its skin.
+    nonisolated(unsafe) static let all: [String: Blueprint] = {
+        let all: [(String, Blueprint)] = [
+            ("pearl", pearl), ("marathon", marathon), ("encore", encore), ("ember", ember), ("sorbet", sorbet), ("sliver", sliver),
+            ("locket", locket), ("ribbon", ribbon), ("lapel", lapel), ("slate", slate), ("summit", summit), ("reef", reef), ("ripple", ripple),
+            ("stamp", stamp), ("halo", halo), ("beacon", beacon), ("snippet", snippet), ("dash", dash), ("zipper", zipper), ("sprint", sprint),
+            ("vista", vista), ("relay", relay), ("glide", glide), ("shuttle", shuttle), ("nugget", nugget), ("maraca", maraca),
+            ("campfire", campfire), ("duet", duet), ("facet", facet), ("marshmallow", marshmallow), ("flint", flint), ("groove", groove),
+            ("prism", prism), ("fizz", fizz), ("trail", trail), ("origin", origin), ("brick", brick), ("cinema", cinema), ("pebble", pebble),
+            ("plectrum", plectrum), ("memo", memo), ("discus", discus), ("jellybean", jellybean), ("yolk", yolk), ("dice", dice), ("wristy", wristy),
+        ]
+        return Dictionary(uniqueKeysWithValues: all)
+    }()
 }

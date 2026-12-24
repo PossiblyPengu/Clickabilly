@@ -252,14 +252,3 @@ extension Device {
         art.fill(glass.frame, .slant(glass.frame, tint.lighter(0.1), tint, tint.darker(0.06)))
     }
 }
-
-extension Firmware {
-    /// For players without a display.
-    static let none = Firmware(title: "Music", visible: 1, home: [Entry("Now Playing", .nowPlaying)]) { _ in Picture() }
-
-    /// For players that haven't been measured yet, which draw their own screens.
-    static let plain = Firmware(title: "Music", visible: 8, home: [
-        Entry("Playlists", .playlists), Entry("Albums", .albums), Entry("Artists", .artists), Entry("Songs", .songs),
-        Entry("Now Playing", .nowPlaying), Entry("Shuffle", .shuffle), Entry("Clickabilly", .app),
-    ]) { _ in Picture() }
-}

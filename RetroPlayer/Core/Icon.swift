@@ -20,8 +20,13 @@ enum Icon: String, CaseIterable, Sendable {
             return [.circle(x, y, s * 0.11), .round(box(0.4, 0.55, 0.2, 0.42), s * 0.08), .arc(x, y, inner: s * 0.2, outer: s * 0.27, from: 130, to: 410), .arc(x, y, inner: s * 0.35, outer: s * 0.42, from: 125, to: 415)]
         case .radio:
             let x = r.midX, y = r.minY + r.height * 0.3
-            return [.circle(x, y, s * 0.07), .polygon([(x - s * 0.04, y), (x + s * 0.04, y), (x + s * 0.22, r.maxY), (x + s * 0.13, r.maxY), (x, y + s * 0.2), (x - s * 0.13, r.maxY), (x - s * 0.22, r.maxY)])]
-                + [(0.17, 0.23), (0.3, 0.36)].flatMap { [.arc(x, y, inner: s * $0.0, outer: s * $0.1, from: -45, to: 45), .arc(x, y, inner: s * $0.0, outer: s * $0.1, from: 135, to: 225)] }
+            let foot = Double(r.maxY), near = s * 0.13, far = s * 0.22, thin = s * 0.04
+            let mast: [(Double, Double)] = [(x - thin, y), (x + thin, y), (x + far, foot), (x + near, foot), (x, y + s * 0.2), (x - near, foot), (x - far, foot)]
+            var forms: [Form] = [.circle(x, y, s * 0.07), .polygon(mast)]
+            for inner in [s * 0.17, s * 0.3] {
+                for from in [-45.0, 135] { forms.append(.arc(x, y, inner: inner, outer: inner + s * 0.06, from: from, to: from + 90)) }
+            }
+            return forms
         case .voice:
             return [.round(box(0.36, 0.02, 0.28, 0.54), s * 0.14), .arc(r.midX, r.minY + r.height * 0.42, inner: s * 0.23, outer: s * 0.3, from: 0, to: 180), .rect(box(0.465, 0.7, 0.07, 0.2)), .rect(box(0.3, 0.9, 0.4, 0.07))]
         case .settings:
@@ -44,7 +49,10 @@ enum Icon: String, CaseIterable, Sendable {
         case .store: return [.joined(.circle(r.midX, r.midY, s * 0.47), .circle(r.midX, r.midY, s * 0.4))] + Sign.note(box(0.3, 0.24, 0.4, 0.5))
         case .genres: return [.circle(r.minX + s * 0.3, r.minY + r.height * 0.72, s * 0.24), .circle(r.minX + s * 0.46, r.minY + r.height * 0.52, s * 0.16), .polygon([(r.minX + s * 0.48, r.minY + r.height * 0.44), (r.minX + s * 0.86, r.minY + r.height * 0.04), (r.minX + s * 0.96, r.minY + r.height * 0.14), (r.minX + s * 0.56, r.minY + r.height * 0.52)])]
         case .clock: return [.joined(.circle(r.midX, r.midY, s * 0.47), .circle(r.midX, r.midY, s * 0.39)), .rect(box(0.46, 0.2, 0.08, 0.34)), .rect(box(0.46, 0.46, 0.28, 0.08))]
-        case .calendar: return [.joined(.round(box(0.06, 0.1, 0.88, 0.84), s * 0.06), .rect(box(0.14, 0.34, 0.72, 0.52)))] + (0..<6).map { .rect(box(0.22 + Double($0 % 3) * 0.22, 0.42 + Double($0 / 3) * 0.2, 0.12, 0.12)) }
+        case .calendar:
+            var forms: [Form] = [.joined(.round(box(0.06, 0.1, 0.88, 0.84), s * 0.06), .rect(box(0.14, 0.34, 0.72, 0.52)))]
+            for left in [0.22, 0.44, 0.66] { for top in [0.42, 0.62] { forms.append(.rect(box(left, top, 0.12, 0.12))) } }
+            return forms
         case .notes: return [.joined(.rect(box(0.1, 0.06, 0.8, 0.88)), .rect(box(0.18, 0.26, 0.64, 0.6)))] + (0..<4).map { .rect(box(0.24, 0.34 + Double($0) * 0.13, 0.52, 0.04)) }
         case .calculator: return [.joined(.round(box(0.1, 0.04, 0.8, 0.92), s * 0.08), .rect(box(0.2, 0.14, 0.6, 0.18)))].map { $0 }
         case .more: return (0..<3).map { .circle(r.minX + s * (0.2 + 0.3 * Double($0)), r.midY, s * 0.09) }

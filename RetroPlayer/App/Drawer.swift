@@ -27,7 +27,7 @@ struct Drawer: View {
                 } header: { Text("Player") } footer: {
                     if model.size == .full, !model.fillsScreen { Text("\(model.skin.name) keeps its own shape.") }
                 }
-                if model.skin.blueprint?.hasMenus == false, model.isSignedIn {
+                if !model.skin.blueprint.hasMenus, model.isSignedIn {
                     Section {
                         NavigationLink("Choose Music") { Library(model: model) { dismiss() } }
                         Button("Shuffle Liked Songs") {
@@ -104,23 +104,18 @@ struct Thumbnail: View {
     private let size = CGSize(width: 46, height: 56)
 
     var body: some View {
-        Group {
-            if let blueprint = skin.blueprint {
-                let device = blueprint.device(skin), scale = min(size.width / device.size.width, size.height / device.size.height)
-                CaseArt(key: skin.key, device: device, scale: scale, hasShadow: false)
-                    .overlay(alignment: .topLeading) {
-                        if let glass = device.glass {
-                            // The display, with its backlight on or off.
-                            Color(hex: 0x16181B).opacity(blueprint.isLCD ? 0 : 1)
-                                .frame(width: glass.frame.width * scale, height: glass.frame.height * scale)
-                                .offset(x: glass.frame.minX * scale, y: glass.frame.minY * scale)
-                        }
-                    }
-                    .frame(width: device.size.width * scale, height: device.size.height * scale)
-            } else {
-                RoundedRectangle(cornerRadius: 7).fill(Color(hex: skin.swatch)).frame(width: 34, height: 50)
+        let blueprint = skin.blueprint, device = blueprint.device(skin)
+        let scale = min(size.width / device.size.width, size.height / device.size.height)
+        CaseArt(key: skin.key, device: device, scale: scale, hasShadow: false)
+            .overlay(alignment: .topLeading) {
+                if let glass = device.glass {
+                    // The display, with its backlight on or off.
+                    Color(hex: 0x16181B).opacity(blueprint.isLCD ? 0 : 1)
+                        .frame(width: glass.frame.width * scale, height: glass.frame.height * scale)
+                        .offset(x: glass.frame.minX * scale, y: glass.frame.minY * scale)
+                }
             }
-        }
+            .frame(width: device.size.width * scale, height: device.size.height * scale)
         .frame(width: size.width, height: size.height)
         .accessibilityHidden(true)
     }
