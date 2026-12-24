@@ -321,8 +321,11 @@ final class PlayerModel {
             return openTab((tab + (key == .left ? -1 : 1) + firmware.tabs.count) % firmware.tabs.count)
         }
         if let entry = firmware.launches[key] {
+            let action = row(entry, 0).action
+            // Once the camera is open, its button goes to the photos and back.
+            if action == .camera, screen.kind == .camera { return use(camera.view == .finder ? .sheet : .finder) }
             stack.removeSubrange(1...)
-            return perform(row(entry, 0).action, in: [entry])
+            return perform(action, in: [entry])
         }
         if firmware.homeColumns > 1, stack.count == 1, key == .up || key == .down {
             return scroll(key == .up ? -firmware.homeColumns : firmware.homeColumns)

@@ -96,7 +96,7 @@ extension Blueprint {
             d.key(circle, key, label, reach: 1.6)
         }
         // Four keys, and a stick that rocks four ways and presses in.
-        for (x, key, label) in [(12.9, Device.Key.first, "Date book: playlists"), (22.7, .second, "Address book: artists"), (51.1, .third, "Photos: albums"), (60.9, .fourth, "Notes: songs")] {
+        for (x, key, label) in [(12.9, Device.Key.first, "Date book: playlists"), (22.7, .second, "Address book: artists"), (51.1, .third, "Photos: camera"), (60.9, .fourth, "Notes: songs")] {
             let r = CGRect(at: x, 104.6, 8.6, 6.8), form = Form.round(r, 1.7), ink = tint.darker(0.35)
             d.art.fill(.round(r.insetBy(dx: -0.35, dy: -0.35), 2), tint.darker(0.5))
             d.raised(form, silver.lighter(0.25), height: 0.5, shine: 0.6)

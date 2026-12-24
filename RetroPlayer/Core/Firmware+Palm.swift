@@ -266,7 +266,7 @@ extension Firmware {
         $0.homeColumns = 3
         $0.homeKeys = [.left: .up, .right: .down]
         $0.tabs = [Entry("Songs", .songs), Entry("Playlists", .playlists)]
-        $0.launches = [.first: Entry("Playlists", .playlists), .second: Entry("Artists", .artists), .third: Entry("Albums", .albums), .fourth: Entry("Songs", .songs)]
+        $0.launches = [.first: Entry("Playlists", .playlists), .second: Entry("Artists", .artists), .third: Entry("Photos", .camera), .fourth: Entry("Songs", .songs)]
         $0.playingKeys = [.select: .play]
         $0.lens = palmLens
     }

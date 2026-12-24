@@ -1686,9 +1686,13 @@ final class PlayerModelTests: XCTestCase {
 
     func testApplicationKeysOpenFromAnywhere() async {
         let m = model(DemoService(), "memo")
+        m.press(.fourth)
+        XCTAssertEqual(m.screen.title, "Songs")
+        await wait("songs") { !m.screen.rows.isEmpty }
         m.press(.third)
-        XCTAssertEqual(m.screen.title, "Albums")
-        await wait("albums") { !m.screen.rows.isEmpty }
+        XCTAssertTrue(m.isCameraOpen)
+        m.press(.third)
+        XCTAssertEqual(m.camera.view, .sheet)
         m.press(.second)
         XCTAssertEqual(m.screen.title, "Artists")
         m.press(.home)
