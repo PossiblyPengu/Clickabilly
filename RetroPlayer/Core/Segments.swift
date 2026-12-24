@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// Digits and letters made of bars, as on watches and early players.
 extension Drawing {

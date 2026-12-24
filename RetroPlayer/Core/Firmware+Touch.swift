@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// The software of the touchscreen iPods. Sizes are in points, as on the first of them.
 extension Firmware {

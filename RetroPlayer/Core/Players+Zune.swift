@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 extension Blueprint {
     static let campfire = Blueprint(width: 61.3, height: 112.2, depth: 14.7, input: .keys, fills: true, firmware: .zunePad) { skin, d in

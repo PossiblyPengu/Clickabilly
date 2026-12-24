@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 extension Device {
     /// Four keys round a middle, as quarters of a ring: up, right, down, left.

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// A colour as 0xRRGGBB, perhaps see-through.
 struct Tint: Hashable, Sendable, ExpressibleByIntegerLiteral {

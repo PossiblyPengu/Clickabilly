@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// A real player, measured in millimetres and seen from straight above. Docs/Players.md lists where the numbers came from.
 struct Device {

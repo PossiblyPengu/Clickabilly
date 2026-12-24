@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// Pictures for menu entries, drawn for this app.
 enum Icon: String, CaseIterable, Sendable {
