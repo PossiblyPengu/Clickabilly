@@ -8,32 +8,45 @@ extension Blueprint {
         let w = 61.3, up = d.extra * 0.34, low = d.extra * 0.66, tint = Tint(skin.body), isPale = tint.brightness > 0.6, x = w / 2
         // Hold and the headphones on top.
         d.holdSwitch(CGRect(30, -0.6, 9, 1.4), 0x2A2B2E, dx: 1.6, mark: 0xD8322A)
-        // Two layers were moulded into one case: brown over see-through green, and the rest over their own colour.
-        let isBrown = skin.body == 0x5A4032
-        d.body(.round(CGRect(0, 0, w, 112.2), 4.6), tint, .matte, roll: 1.8, rim: isBrown ? 0x76803E : tint.lighter(isPale ? 0.4 : 0.22), rimWidth: 0.9)
-        d.display(CGRect(8.15, 6.6 + up, 45, 60), pixels: (240, 320), bezel: CGRect(5.3, 3.7 + up, 50.7, 65.8), corner: 1.8, colour: 0x060607)
-        // The disc: a dark ring, then a shiny face that clicks four ways and in the middle.
-        let y = 87.2 + low, rim = Form.circle(x, y, 14.6), face = Form.circle(x, y, 12.5)
-        d.art.fill(rim, .slant(rim.bounds, tint.darker(isPale ? 0.2 : 0.55), tint.darker(isPale ? 0.05 : 0.3)))
-        d.art.stroke(rim, .slant(rim.bounds, .black(0.6), .white(isPale ? 0.7 : 0.25)), 0.35)
-        let front: Tint = isPale && !isBrown ? tint.darker(0.05) : isBrown ? 0x2A1D16 : tint.darker(0.6)
-        d.art.fill(face, .slant(face.bounds, front.lighter(0.2), front, front.darker(0.35)))
-        d.art.stroke(face, .slant(face.bounds, .white(0.45), .white(0.05), .black(0.4)), 0.28)
+        // Two layers were moulded into one case: brown over see-through green, black over blue-green, and the rest over their own colour.
+        let isBrown = skin.id == skin.key, isBlack = tint.brightness < 0.18
+        d.body(.round(CGRect(0, 0, w, 112.2), 4.6), tint, .matte, roll: 1.8, rim: isBrown ? 0x76803E : isBlack ? 0x24484A : tint.lighter(isPale ? 0.4 : 0.22), rimWidth: 0.9)
+        // One warm grey frame goes round the screen and on round the pad, like a keyhole. It was the same on every colour, and so was the black pad.
+        let y = 87.2 + low, r = 15.2, frame = CGRect(4.6, 3 + up, 52.1, 68.6), foot = frame.maxY, top = y - 13.2, neck = 7.5
+        let left = x - neck, right = x + neck
+        let keyhole = Form.path([
+            .move(CGPoint(x: frame.minX, y: frame.minY + 2)), .curve(CGPoint(x: frame.minX, y: frame.minY + 0.9), CGPoint(x: frame.minX + 0.9, y: frame.minY), CGPoint(x: frame.minX + 2, y: frame.minY)),
+            .line(CGPoint(x: frame.maxX - 2, y: frame.minY)), .curve(CGPoint(x: frame.maxX - 0.9, y: frame.minY), CGPoint(x: frame.maxX, y: frame.minY + 0.9), CGPoint(x: frame.maxX, y: frame.minY + 2)),
+            .line(CGPoint(x: frame.maxX, y: foot - 2)), .curve(CGPoint(x: frame.maxX, y: foot - 0.9), CGPoint(x: frame.maxX - 0.9, y: foot), CGPoint(x: frame.maxX - 2, y: foot)),
+            .line(CGPoint(x: right + 1.2, y: foot)), .curve(CGPoint(x: right - 0.4, y: foot + 0.4), CGPoint(x: right - 0.4, y: top - 0.6), CGPoint(x: right, y: top)),
+            .line(CGPoint(x: left, y: top)), .curve(CGPoint(x: left + 0.4, y: top - 0.6), CGPoint(x: left + 0.4, y: foot + 0.4), CGPoint(x: left - 1.2, y: foot)),
+            .line(CGPoint(x: frame.minX + 2, y: foot)), .curve(CGPoint(x: frame.minX + 0.9, y: foot), CGPoint(x: frame.minX, y: foot - 0.9), CGPoint(x: frame.minX, y: foot - 2)), .close,
+        ])
+        let rim = Form.circle(x, y, r), box = CGRect(frame.minX, frame.minY, frame.width, y + r - frame.minY), metal = Ink.slant(box, 0x9A958A, 0x7C776E, 0x5E5A53)
+        for form in [keyhole, rim] { d.art.stroke(form, .slant(box, .black(0.5), .white(isPale ? 0.8 : 0.3)), 0.5) }
+        for form in [keyhole, rim] { d.art.fill(form, metal) }
+        d.display(CGRect(8.15, 6.6 + up, 45, 60), pixels: (240, 320), bezel: CGRect(6.7, 5.1 + up, 47.9, 63), corner: 1, colour: 0x060607)
+        // A shiny disc that clicks four ways and in the middle.
+        let face = Form.circle(x, y, 12.3)
+        d.art.group(blur: 0.4) { $0.stroke(face, .black(0.55), 0.8) }
+        d.art.fill(face, .slant(face.bounds, 0x3E3F42, 0x1B1C1E, 0x0B0C0D))
+        d.art.stroke(face, .slant(face.bounds, .white(0.4), .white(0.05), .black(0.4)), 0.25)
         d.art.group(clip: face) { a in
-            a.fill(.oval(CGRect(x - 15, y - 21, 30, 20)), .down(CGRect(x - 15, y - 21, 30, 20), .white(0.02), .white(isPale ? 0.35 : 0.13)))
+            a.fill(.oval(CGRect(x - 15, y - 21, 30, 20)), .down(CGRect(x - 15, y - 21, 30, 20), .white(0.02), .white(0.13)))
         }
-        d.art.stroke(.circle(x, y, 5.1), .slant(d.at(x, y, 10.2, 10.2), .black(0.35), .white(0.2)), 0.18)
+        d.art.stroke(.circle(x, y, 5.1), .slant(d.at(x, y, 10.2, 10.2), .black(0.55), .white(0.28)), 0.2)
         d.compass(x, y, inner: 5.4, outer: 14.8, [(.up, "Up"), (.right, "Right"), (.down, "Down"), (.left, "Left")])
         d.key(.circle(x, y, 5.6), .select, "OK")
-        let ink: Tint = isPale ? 0x55524C : isBrown ? 0xD8C3AE : 0xD9DBDF
+        // Its two keys are part of the case, with the signs pressed in.
+        let ink: Tint = isPale ? tint.darker(0.42) : isBrown ? 0xB79F8B : isBlack ? 0x9A9DA1 : tint.lighter(0.55)
         for (cx, key, label) in [(8.9, Device.Key.menu, "Back"), (w - 8.9, .play, "Play or pause")] {
             let form = Form.circle(cx, y, 4.1)
             d.art.fill(form, .slant(form.bounds, tint.darker(0.12), tint.lighter(0.1)))
             d.art.stroke(form, .slant(form.bounds, .black(0.45), .white(isPale ? 0.8 : 0.3)), 0.3)
-            d.art.fill(key == .menu ? Sign.back(d.at(cx - 0.2, y, 1.8, 2.4)) : Sign.playPause(d.at(cx, y, 3.4, 1.7)), ink)
+            d.art.fill(key == .menu ? Sign.arrowLeft(d.at(cx, y, 2.6, 2.4)) : Sign.playPause(d.at(cx, y, 3.4, 1.7)), ink)
             d.key(form, key, label, reach: 1.6)
         }
-        if !d.fills { d.shine(.round(CGRect(5.3, 3.7 + up, 50.7, 65.8), 1.8), 0.09, at: 0.4) }
+        if !d.fills { d.shine(.round(CGRect(6.7, 5.1 + up, 47.9, 63), 1), 0.09, at: 0.4) }
     }
 
     static let duet = Blueprint(width: 41.4, height: 91.5, depth: 8.5, input: .pad, fills: true, firmware: .zunePad) { skin, d in
@@ -46,21 +59,22 @@ extension Blueprint {
         d.art.stroke(glass, .slant(glass.bounds, .white(0.28), .white(0.04)), 0.2)
         d.display(CGRect(7, 5 + up, 27.4, 36.5), pixels: (240, 320))
         // A touch pad with soft corners, in a metal ring.
-        let y = 70.8 + low, pad = Form.round(d.at(x, y, 28.6, 28.6), 10.4), face = Form.round(d.at(x, y, 26.2, 26.2), 9.3)
+        let y = 70.8 + low, pad = Form.round(d.at(x, y, 28, 28), 11.3), face = Form.round(d.at(x, y, 25.8, 25.8), 10.2)
         d.art.fill(pad, .conic(Ink.even([0xF1F2F3, 0x9DA1A6, 0xDFE1E3, 0x7D8186, 0xE9EAEC, 0xA3A7AC, 0xF1F2F3]), CGPoint(x: x, y: y)))
         d.art.stroke(pad, .slant(pad.bounds, .black(0.35), .white(0.4)), 0.2)
-        let front = tint.darker(isPale ? 0.04 : 0.1)
+        let front = Tint(skin.control)
         d.art.fill(face, .slant(face.bounds, front.lighter(0.12), front, front.darker(0.22)))
         d.art.stroke(face, .slant(face.bounds, .black(0.55), .black(0.15), .white(0.3)), 0.28)
         d.parts.append(.init(form: face, action: .pad([.up, .right, .down, .left], middle: .select), label: "Touch pad", reach: 0.8, sinks: false))
-        // Back and play hide in the seam below the glass.
-        let ink: Tint = isPale ? 0x4A3A40 : 0xDADCE0, keyY = 52.4 + up * 0.5 + low * 0.5
-        for (cx, key, label) in [(6.6, Device.Key.menu, "Back"), (w - 6.6, .play, "Play or pause")] {
-            let form = Form.round(d.at(cx, keyY, 7.6, 4.2), 2.1)
-            d.art.fill(form, .slant(form.bounds, tint.lighter(0.12), tint.darker(0.12)))
-            d.art.stroke(form, .slant(form.bounds, .white(0.35), .black(0.45)), 0.22)
-            d.art.fill(key == .menu ? Sign.back(d.at(cx - 0.2, keyY, 1.4, 1.9)) : Sign.playPause(d.at(cx, keyY, 2.8, 1.4)), ink)
-            d.key(form, key, label, reach: 2)
+        // Back and play sit at the pad's upper corners, with signs in outline.
+        let ink = Tint(skin.controlText), keyY = y - 13.8
+        for (cx, key, label) in [(x - 14, Device.Key.menu, "Back"), (x + 14, .play, "Play or pause")] {
+            let form = Form.round(d.at(cx, keyY, 6.4, 6.4), 2.1)
+            d.art.fill(form, .slant(form.bounds, tint.lighter(0.08), tint.darker(0.08)))
+            d.art.stroke(form, .slant(form.bounds, .black(0.4), .white(isPale ? 0.6 : 0.22)), 0.22)
+            let signs = key == .menu ? Sign.arrowLeft(d.at(cx, keyY, 2.7, 2.5)) : Sign.play(d.at(cx - 0.85, keyY, 1.6, 2.1)) + Sign.pause(d.at(cx + 1.15, keyY, 1.5, 2.1))
+            for sign in signs { d.art.stroke(sign, ink, 0.24) }
+            d.key(form, key, label, reach: 1.6)
         }
         d.shine(glass, 0.1, at: 0.9)
     }

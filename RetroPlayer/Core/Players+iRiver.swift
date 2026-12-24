@@ -5,7 +5,7 @@ import CoreGraphics
 
 extension Blueprint {
     static let groove = Blueprint(width: 54, height: 95.5, depth: 16, input: .pad, firmware: .h10) { skin, d in
-        let w = 54.0, h = 95.5, tint = Tint(skin.body), dark: Tint = 0x232427, x = w / 2 + 0.6
+        let w = 54.0, h = 95.5, tint = Tint(skin.body), dark: Tint = 0x232427, x = w / 2 + 0.6, plate = Tint(skin.control), isPale = plate.brightness > 0.6
         // The sides curve away, black between two bright edges.
         d.edgeKey(CGRect(-0.7, 11.5, 1.6, 9), 0x6B6F75)
         d.holdSwitch(CGRect(11.4, -0.6, 7, 1.4), 0x5C6066, dx: 1.5)
@@ -26,7 +26,7 @@ extension Blueprint {
         let panel = Form.path([.move(CGPoint(x: 7.1, y: 4.2)), .line(CGPoint(x: 47.7, y: 4.2)), .line(CGPoint(x: 47.7, y: 47.4)), .line(CGPoint(x: x + 8.3, y: 47.4)), .line(CGPoint(x: x + 8.3, y: 78.4)),
                                .curve(CGPoint(x: x + 8.3, y: 88.4), CGPoint(x: x - 8.3, y: 88.4), CGPoint(x: x - 8.3, y: 78.4)), .line(CGPoint(x: x - 8.3, y: 47.4)), .line(CGPoint(x: 7.1, y: 47.4)), .close])
         d.art.stroke(panel.moved(0.15, 0.2), .slant(panel.bounds, .black(0.25), .white(0.8)), 0.9)
-        d.art.fill(panel, .slant(panel.bounds, 0x8E9196, 0x3B3D41, 0x27292C))
+        d.art.fill(panel, isPale ? .slant(panel.bounds, plate.lighter(0.45), plate, plate.darker(0.18)) : .slant(panel.bounds, 0x8E9196, 0x3B3D41, 0x27292C))
         // The window lies deep, with bevelled sides.
         let outer = CGRect(10.4, 6.4, 33.8, 30.4), inner = CGRect(13.3, 7.8, 28, 27.6)
         d.art.fill(.polygon([(outer.minX, outer.minY), (outer.maxX, outer.minY), (inner.maxX, inner.minY), (inner.minX, inner.minY)]), 0x1D1E21)
@@ -37,23 +37,23 @@ extension Blueprint {
         // Back on the left, on to the next thing on the right.
         for (left, key, label) in [(7.1, Device.Key.menu, "Back"), (35.8, .select, "Select")] {
             let form = Form.rect(CGRect(left, 43.1, 11.9, 4.2))
-            d.art.fill(form, .slant(form.bounds, 0x55585D, 0x2C2E31))
+            d.art.fill(form, isPale ? .slant(form.bounds, plate.lighter(0.4), plate.darker(0.12)) : .slant(form.bounds, 0x55585D, 0x2C2E31))
             d.art.stroke(form, .black(0.9), 0.35)
             d.art.stroke(form.inset(0.35), .white(0.14), 0.16)
-            let glyph = d.at(left + 5.9, 45.2, 2.6, 1.8)
-            if key == .menu { d.art.fill(Sign.back(CGRect(glyph.minX, glyph.minY, 1.3, 1.8)) + [.rect(CGRect(glyph.minX + 1.3, glyph.midY - 0.35, 1.3, 0.7))], 0xC9CDD2) } else { d.art.stroke(.circle(glyph.midX, glyph.midY, 0.75), 0xC9CDD2, 0.35) }
+            let glyph = d.at(left + 5.9, 45.2, 2.6, 1.8), sign: Tint = isPale ? 0x3A3D41 : 0xE3E6EA
+            if key == .menu { d.art.fill(Sign.arrowLeft(glyph), sign) } else { d.art.stroke(.circle(glyph.midX, glyph.midY, 0.75), sign, 0.4) }
             d.key(form, key, label, reach: 1.6)
         }
         // The strip.
         let slot = Form.round(CGRect(x - 6.7, 46.9, 13.4, 37.6), 6.5), strip = Form.round(CGRect(x - 5.9, 48, 11.8, 35.4), 5.8)
-        d.art.fill(slot, .down(slot.bounds, 0x0A0A0B, 0x3D3F43))
+        d.art.fill(slot, isPale ? .down(slot.bounds, plate.darker(0.5), plate.lighter(0.3)) : .down(slot.bounds, 0x0A0A0B, 0x3D3F43))
         d.art.stroke(slot, .slant(slot.bounds, .white(0.35), .black(0.3), .white(0.6)), 0.25)
-        d.art.fill(strip, .slant(strip.bounds, 0x55575B, 0x3F4145))
-        let ink: Tint = 0x0C0C0D
+        let pad = isPale ? plate.lighter(0.35) : plate, ink = isPale ? Tint(skin.controlText) : pad.lighter(0.55)
+        d.art.fill(strip, .slant(strip.bounds, pad.lighter(0.06), pad.darker(0.14)))
         d.art.fill(Sign.chevronUp(d.at(x, 52.7, 7, 2.2), 0.6), ink)
         d.art.fill(Sign.chevronDown(d.at(x, 78.7, 7, 2.2), 0.6), ink)
         for dot in 0..<5 {
-            d.art.fill(.circle(x + 0.15, 58 + Double(dot) * 3.9 + 0.2, 0.62), .white(0.22))
+            d.art.fill(.circle(x + 0.15, 58 + Double(dot) * 3.9 + 0.2, 0.62), isPale ? .white(0.7) : .black(0.35))
             d.art.fill(.circle(x, 58 + Double(dot) * 3.9, 0.6), ink)
         }
         d.parts.append(.init(form: slot, action: .pad([.up, nil, .down, nil], middle: nil), label: "Touch strip", reach: 1, sinks: false))
@@ -158,7 +158,7 @@ extension Blueprint {
         // Hold is a ring round the pad: turn its tab down to the padlock.
         var ring = Drawing()
         let hoop = Form.joined(.circle(x, y, 11.5), .circle(x, y, 8.16)), tab = Form.box(CGRect(x + 11.5 - 1.2, y - 2.5, 3.7, 5), 0.3, 1.1, 1.1, 0.3)
-        let metal = Ink.slant(d.at(x, y, 23.0, 23.0), at: [(0, 0xF7F8F9), (0.35, 0xC4C8CD), (0.6, 0xE9EBED), (1, 0x9BA0A6)])
+        let metal = Ink.slant(d.at(x, y, 23.0, 23.0), at: [(0, 0xDADCDE), (0.35, 0x9FA3A7), (0.6, 0xC3C6C9), (1, 0x7E8287)])
         ring.fill(tab, metal)
         ring.stroke(tab, .black(0.35), 0.15)
         ring.fill(hoop, metal)
@@ -168,13 +168,13 @@ extension Blueprint {
         d.parts.append(.init(form: .round(CGRect(x + 11.5 - 1.6, y - 4, 7, 15), 2),
                             action: .slide(.init(frame: CGRect(x + 10.4, y - 2.5, 3.7, 5), travel: .zero, orbit: .init(centre: CGPoint(x: x, y: y), turn: 30, art: ring), tint: 0xD5D8DC)), label: "Hold ring", reach: 0.4, sinks: false))
         // The pad inside it, and a small wheel in the middle.
-        let pad = Form.circle(x, y, 8.16), ink: Tint = 0x4A4E54
-        d.art.fill(pad, .slant(pad.bounds, 0xFCFDFD, 0xDADDE0, 0xB4B8BD))
+        let pad = Form.circle(x, y, 8.16), ink: Tint = 0x26282B
+        d.art.fill(pad, .slant(pad.bounds, 0xE6E8EA, 0xC6C9CC, 0xA4A8AC))
         d.art.stroke(pad, .slant(pad.bounds, .black(0.55), .white(0.6)), 0.35)
-        d.art.fill(Sign.plus(d.at(x, y - 6.1, 2.2, 2.2), 0.55), ink)
-        d.art.fill(Sign.minus(d.at(x, y + 6.1, 2.2, 2.2), 0.55), ink)
-        d.art.fill(Sign.previous(d.at(x - 6.3, y, 2.3, 1.4)), ink)
-        d.art.fill(Sign.next(d.at(x + 6.3, y, 2.3, 1.4)), ink)
+        d.art.fill(Sign.plus(d.at(x, y - 6.1, 2.4, 2.4), 0.6), ink)
+        d.art.fill(Sign.minus(d.at(x, y + 6.1, 2.4, 2.4), 0.6), ink)
+        d.art.fill(Sign.previous(d.at(x - 6.2, y, 2.6, 1.6)), ink)
+        d.art.fill(Sign.next(d.at(x + 6.2, y, 2.6, 1.6)), ink)
         d.art.fill(.circle(x, y, 4.3), .slant(d.at(x, y, 8.6, 8.6), 0x8A8F95, 0xF2F3F4))
         d.raised(.circle(x, y, 3.4), 0xD6D9DD, height: 0.6, shine: 0.8)
         d.art.fill(Icon.settings.forms(d.at(x, y, 2.7, 2.7)), ink)

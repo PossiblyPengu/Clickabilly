@@ -5,7 +5,7 @@ import CoreGraphics
 
 extension Blueprint {
     static let marshmallow = Blueprint(width: 51, height: 84, depth: 19, input: .pad, firmware: .zenMicro, isLCD: true) { skin, d in
-        let w = 51.0, h = 84.0, tint = Tint(skin.body), isPale = tint.brightness > 0.62, x = w / 2, lit: Tint = tint.brightness < 0.5 && (tint.hex & 0xFF) > 0x80 ? 0xBFE4FF : 0x2B8BF2
+        let w = 51.0, h = 84.0, tint = Tint(skin.body), isPale = tint.brightness > 0.62, x = w / 2, lit = Tint(skin.controlText)
         // Push it one way for power, slide it the other to lock.
         d.holdSwitch(CGRect(7, -0.6, 8, 1.5), 0xD5D9DD, dx: 1.6, tap: .power)
         // A white tub, with the coloured front set into it under a clear edge.
@@ -15,8 +15,10 @@ extension Blueprint {
                               .curve(CGPoint(x: 2.6, y: h - 1), CGPoint(x: 0.7, y: h - 2.4), CGPoint(x: 0.5, y: h - 7)), .curve(CGPoint(x: -0.2, y: 54), CGPoint(x: -0.2, y: 30), CGPoint(x: 0.5, y: 7)), .close])
         d.body(form, 0xF2F3F4, .gloss, roll: 1.8)
         let front = Form.round(CGRect(2.7, 2.5, w - 5.4, h - 5), 6)
-        d.art.group(blur: 0.5) { $0.stroke(front, .black(0.4), 0.7) }
-        d.art.fill(front, .slant(front.bounds, tint.lighter(0.12), tint, tint.darker(0.12)))
+        // Blue light leaks out all round the front.
+        d.art.group(blur: 0.7) { $0.stroke(front, Tint(0x4BA3F2, 0.8), 1.5) }
+        d.art.stroke(front, 0x5FAEEF, 0.7)
+        d.art.fill(front, .slant(front.bounds, tint.lighter(0.1), tint, tint.darker(0.1)))
         d.art.stroke(front, .slant(front.bounds, .white(0.7), .white(0.1), .black(0.25)), 0.35)
         // The window.
         d.display(CGRect(6.9, 10.4, 37.2, 24.2), pixels: (160, 104), bezel: CGRect(5.6, 9, 39.8, 27), corner: 2.2, colour: 0x1B2733)
@@ -27,14 +29,18 @@ extension Blueprint {
             d.art.stroke(form.moved(0.15, 0.2), .white(isPale ? 0.9 : 0.35), 0.3)
             d.art.stroke(form, tint.darker(isPale ? 0.22 : 0.4), 0.26)
         }
-        let upper = Form.round(CGRect(5.2, 40, w - 10.4, 19), 2.4), lower = Form.round(CGRect(5.2, 60, w - 10.4, 18), 2.4)
-        ridge(upper)
-        ridge(lower)
+        let plate = Form.round(CGRect(5.2, 40, w - 10.4, 38), 2.6)
+        ridge(plate)
+        for left in [5.2, x + 7.8] { ridge(.path([.move(CGPoint(x: left, y: 59.4)), .line(CGPoint(x: left + (x - 7.8 - 5.2), y: 59.4))])) }
         let strip = Form.round(CGRect(x - 7.8, 47.4, 15.6, 30.6), 2.8), inside = Form.round(CGRect(x - 6.4, 48.8, 12.8, 27.8), 1.8)
         d.art.fill(strip, .slant(strip.bounds, tint.lighter(0.05), tint.darker(0.03)))
         ridge(strip)
         d.art.fill(inside, .down(inside.bounds, tint.darker(0.07), tint.lighter(0.06)))
         ridge(inside)
+        // Up, press and down, in the middle of the strip.
+        d.art.fill(Sign.up(d.at(x, 61, 1.5, 1.5)), lit)
+        d.art.fill(.circle(x, 62.9, 0.62), lit)
+        d.art.fill(Sign.down(d.at(x, 64.8, 1.5, 1.5)), lit)
         for dot in [-9.8, 9.8] { d.art.fill(.circle(x + dot, 43.6, 0.55), tint.darker(0.35)) }
         // The signs glow through the front.
         d.art.group(blur: 0.7) { a in
@@ -59,7 +65,7 @@ extension Blueprint {
     }
 
     static let flint = Blueprint(width: 74, height: 36.7, depth: 16, input: .keys, firmware: .muvo, isLCD: true) { skin, d in
-        let w = 74.0, h = 36.7, tint = Tint(skin.body), grey: Tint = 0x7F848B
+        let w = 74.0, h = 36.7, sleeveTint = Tint(skin.body), tint = Tint(skin.control), isDark = tint.brightness < 0.4
         // The loop for a strap, on the sleeve's end.
         d.behind.stroke(.round(CGRect(w - 1.6, 3.4, 5, 7.4), 2.2), .slant(CGRect(w - 1.6, 3.4, 5, 7.4), 0xF2F4F6, 0x8D9298), 1.5)
         d.edgeKey(CGRect(52, h - 0.8, 13, 2), 0x55595F)
@@ -68,18 +74,18 @@ extension Blueprint {
         // A battery sleeve with a rounded end wraps round the player proper.
         let sleeve = Form.path([.move(CGPoint(x: w - 0.6, y: 0.4)), .line(CGPoint(x: 6, y: 0.4)), .curve(CGPoint(x: 1.6, y: 0.4), CGPoint(x: 0.4, y: 8), CGPoint(x: 0.2, y: 14)), .curve(CGPoint(x: 0.2, y: 24), CGPoint(x: 0.6, y: 36.2), CGPoint(x: 6, y: 36.3)),
                                 .line(CGPoint(x: w - 0.6, y: 36.3)), .close])
-        d.body(sleeve, grey, .metal, roll: 2.4)
+        d.body(sleeve, sleeveTint, .metal, roll: 2.4)
         d.outline = .joined(sleeve)
         let seam = CGRect(3.6, 17.6, w - 5, 0.9)
         d.art.fill(.round(seam, 0.45), .down(seam, .black(0.45), .white(0.25)))
         let grip = Form.box(CGRect(42, 13.4, 23, 8.6), 2.6, 2.6, 0, 0)
-        d.art.fill(grip, .down(grip.bounds, grey.lighter(0.08), grey.darker(0.06)))
+        d.art.fill(grip, .down(grip.bounds, sleeveTint.lighter(0.08), sleeveTint.darker(0.06)))
         d.art.stroke(grip, .slant(grip.bounds, .white(0.4), .black(0.4)), 0.22)
-        // The player, in brushed metal with a clear window.
+        // The player itself, with a clear window.
         let face = Form.box(CGRect(18.8, 21.9, w - 18.6, h - 22), 0.6, 0.8, 1.2, 0.6)
         d.art.group(blur: 0.5) { $0.stroke(face, .black(0.6), 0.8) }
-        d.art.fill(face, .slant(face.bounds, tint.lighter(0.55), tint.lighter(0.3), tint.lighter(0.05)))
-        d.art.stroke(face, .slant(face.bounds, .white(0.9), .black(0.3)), 0.25)
+        d.art.fill(face, .slant(face.bounds, tint.lighter(isDark ? 0.16 : 0.55), tint.lighter(isDark ? 0.04 : 0.3), tint.lighter(isDark ? 0 : 0.05)))
+        d.art.stroke(face, .slant(face.bounds, .white(isDark ? 0.4 : 0.9), .black(0.3)), 0.25)
         let window = Form.round(CGRect(20.6, 23.2, 42.6, 12), 1.2)
         d.art.fill(window, .slant(window.bounds, 0xFDFDFD, 0xECEEF0))
         d.art.stroke(window, .down(window.bounds, .black(0.5), .black(0.2)), 0.25)
@@ -93,7 +99,7 @@ extension Blueprint {
         let button = Form.round(d.at(68, 29.2, 5.2, 8.4), 2.3)
         d.raised(button, 0xC9CED4, height: 0.5, shine: 0.7)
         d.art.turned(90, about: CGPoint(x: 68, y: 29.2)) { $0.fill(Sign.playPause(CGRect(at: 68, 29.2, 3.6, 1.9)), 0x3B3F45) }
-        d.art.fill(Icon.power.forms(d.at(71.8, 24, 1.6, 1.6)), 0x4A4E54)
+        d.art.fill(Icon.power.forms(d.at(71.8, 24, 1.6, 1.6)), Tint(skin.controlText))
         d.key(button, .play, "Play or pause", reach: 2.4)
         // The scroller, which turns both ways and presses in, then louder and quieter.
         d.key(.rect(CGRect(51.6, h - 1.6, 4.4, 5)), .up, "Scroller back", reach: 0.8, repeats: true, sinks: false)

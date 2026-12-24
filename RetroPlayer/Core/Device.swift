@@ -283,6 +283,8 @@ struct Showing: Equatable, Sendable {
     var canGoBack = false
     /// The display is lit up for a moment.
     var isLit = false
+    /// The colour of the case, for players with a wallpaper to match.
+    var casing: UInt32?
     /// A shake would change something now.
     var isArmed = false
 

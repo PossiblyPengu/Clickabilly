@@ -37,7 +37,7 @@ extension Blueprint {
         let sx = 503 * k, sy = 128 * k
         d.art.fill(.circle(sx, sy, 7.4), .down(d.at(sx, sy, 14.8, 14.8), white.darker(0.2), white.lighter(0.6)))
         let ink: Tint = 0x1B1C1E
-        d.art.fill(Sign.playPause(d.at(sx, sy - 6, 2.9, 1.3)), ink)
+        d.art.fill(Sign.pause(d.at(sx - 0.85, sy - 6, 1, 1.3)) + Sign.play(d.at(sx + 0.75, sy - 6, 1.4, 1.3)), ink)
         d.art.fill(CGRect(at: sx, sy + 6.1, 1.3, 1.3), ink)
         d.art.fill(Sign.rewind(d.at(sx - 5.9, sy, 2.9, 1.4)), ink)
         d.art.fill(Sign.forward(d.at(sx + 5.8, sy, 2.9, 1.4)), ink)
@@ -53,38 +53,42 @@ extension Blueprint {
     }
 
     static let origin = Blueprint(width: 63.5, height: 89, depth: 16, input: .keys, firmware: .pioneer, isLCD: true, hasMenus: false) { skin, d in
-        let w = 63.5, h = 89.0, tint = Tint(skin.body), isBlack = tint.brightness < 0.3, plum: Tint = isBlack ? 0x74688C : 0x2F3E4C, white: Tint = 0xE9EAEC, x = 31.6, y = 50.0
-        for left in [19.0, 30, 41.6] { d.edgeKey(CGRect(left, -1.2, 7, 2.4), plum.darker(0.35)) }
-        d.behind.fill(.round(CGRect(8, -0.5, w - 16, 3), 1), plum.darker(0.45))
-        let form = Form.path([.move(CGPoint(x: 0, y: 5)), .curve(CGPoint(x: 0, y: 2.6), CGPoint(x: 1.4, y: 1), CGPoint(x: 4, y: 1)), .line(CGPoint(x: 13, y: 0)), .line(CGPoint(x: w - 13, y: 0)), .line(CGPoint(x: w - 4, y: 1)), .curve(CGPoint(x: w - 1.4, y: 1), CGPoint(x: w, y: 2.6), CGPoint(x: w, y: 5)),
-                              .line(CGPoint(x: w, y: h - 8)), .curve(CGPoint(x: w, y: h - 5), CGPoint(x: w - 1.6, y: h - 4), CGPoint(x: w - 4, y: h - 4)), .curve(CGPoint(x: w - 9, y: h - 4), CGPoint(x: w - 9, y: h), CGPoint(x: w - 14, y: h)), .line(CGPoint(x: 14, y: h)),
-                              .curve(CGPoint(x: 9, y: h), CGPoint(x: 9, y: h - 4), CGPoint(x: 4, y: h - 4)), .curve(CGPoint(x: 1.6, y: h - 4), CGPoint(x: 0, y: h - 5), CGPoint(x: 0, y: h - 8)), .close])
-        d.body(form, tint, .matte, roll: 1.6)
-        d.art.text("DIGITAL", CGRect(at: x, 3.7, 26, 3), Typeface(.neueBold, 2.5), white, .centre)
-        // The window in its lilac frame.
-        let frame = Form.round(CGRect(12.2, 5.7, 39.4, 16.4), 0.9)
-        d.art.fill(frame, .slant(frame.bounds, plum.lighter(0.2), plum, plum.darker(0.2)))
-        d.art.stroke(frame, .slant(frame.bounds, .white(0.4), .black(0.5)), 0.25)
-        d.display(CGRect(15.4, 8.1, 33.2, 11.7), pixels: (170, 60), bezel: CGRect(14.8, 7.6, 34.4, 12.7), corner: 0.3, colour: 0x2B322D)
+        let w = 63.5, h = 89.0, tint = Tint(skin.body), rubber: Tint = 0x303234, white: Tint = 0xE9EAEC, x = 31.7, y = 50.2
+        for left in [19.0, 30, 41.6] { d.edgeKey(CGRect(left, -1.2, 7, 2.4), Tint(0x1A1B1C)) }
+        d.behind.fill(.round(CGRect(8, -0.5, w - 16, 3), 1), Tint(0x111213))
+        d.body(.round(CGRect(0, 0, w, h), 4.2), tint, .matte, roll: 1.6)
+        // The little door for a memory card.
+        d.art.stroke(.path([.move(CGPoint(x: 41.4, y: h - 0.4)), .line(CGPoint(x: 41.4, y: 82.6)), .line(CGPoint(x: w - 0.4, y: 82.6))]), .black(0.55), 0.35)
+        d.art.stroke(.path([.move(CGPoint(x: 41.75, y: h - 0.8)), .line(CGPoint(x: 41.75, y: 82.95)), .line(CGPoint(x: w - 0.6, y: 82.95))]), .white(0.16), 0.2)
+        // A shiny black hood over the display, tucked under the ring.
+        let hood = Form.path([.move(CGPoint(x: 13.6, y: 0.2)), .line(CGPoint(x: 52.6, y: 0.2)), .curve(CGPoint(x: 53.2, y: 12), CGPoint(x: 53.4, y: 24), CGPoint(x: 53.6, y: 36)), .line(CGPoint(x: 12, y: 36)), .curve(CGPoint(x: 12.4, y: 24), CGPoint(x: 13, y: 12), CGPoint(x: 13.6, y: 0.2)), .close])
+        d.art.group(blur: 0.5) { $0.stroke(hood, .black(0.6), 0.9) }
+        d.art.fill(hood, .down(hood.bounds, at: [(0, 0x2A2B2D), (0.12, 0x131415), (0.6, 0x0D0E0F), (1, 0x3A3B3D)]))
+        d.art.stroke(hood, .slant(hood.bounds, .white(0.3), .black(0.5)), 0.2)
+        d.art.text("DIGITAL", CGRect(at: x + 0.8, 3.5, 26, 3), Typeface(.neueBold, 2.4), white, .centre)
+        let frame = Form.round(CGRect(15, 5.8, 36, 15.8), 0.9)
+        d.art.fill(frame, .slant(frame.bounds, 0x55595A, 0x404444, 0x33373A))
+        d.display(CGRect(17.6, 8.3, 31, 10.9), pixels: (170, 60), bezel: CGRect(17.1, 7.8, 32, 11.9), corner: 0.3, colour: 0x2B322D)
         d.lcdBack(0x8FA294)
-        // The big silver ring, with six keys let into it.
-        let ring = Form.joined(.circle(x, y, 24.2), .circle(x, y, 15.6))
+        // The big metal ring, with rubber keys let into it.
+        let ring = Form.joined(.circle(x, y, 24.2), .circle(x, y, 15.1))
         d.art.group(blur: 0.7) { $0.fill(.circle(x + 0.3, y + 0.5, 24.4), .black(0.6)) }
-        d.art.fill(ring, .conic(Ink.stops([(0, 0xB9BDC1), (0.1, 0x8D9297), (0.25, 0xC5C9CC), (0.4, 0xF1F2F3), (0.55, 0xD2D5D8), (0.7, 0xF6F7F7), (0.85, 0x9CA1A6), (1, 0xB9BDC1)]), CGPoint(x: x, y: y)))
+        d.art.fill(ring, .conic(Ink.stops([(0, 0xA8ABAD), (0.1, 0x86898C), (0.25, 0xA6A9AB), (0.4, 0xCACCCE), (0.55, 0xB5B8BA), (0.7, 0xD8DADB), (0.85, 0x95999B), (1, 0xA8ABAD)]), CGPoint(x: x, y: y)))
         d.art.stroke(.circle(x, y, 24.2), .slant(d.at(x, y, 48.4, 48.4), .white(0.9), .black(0.5)), 0.3)
-        d.art.fill(.circle(x, y, 15.6), 0x0F0F11)
+        d.art.fill(.circle(x, y, 15.1), .slant(d.at(x, y, 30.2, 30.2), 0xE3E5E6, 0x8F9294))
+        d.art.fill(.circle(x, y, 14.3), 0x0F0F11)
         for (from, to, key, label) in [(-131.0, -98.0, Device.Key.quieter, "Volume down"), (-82, -49, .louder, "Volume up"), (165, 195, .shuffle, "Random"), (121, 151, .repeats, "Repeat"), (77, 104, .repeats, "A to B: repeat")] {
             let form = Form.arc(x, y, inner: 17, outer: 22.6, from: from, to: to)
             d.art.stroke(form, .black(0.75), 0.9)
-            d.raised(form, plum, height: 0.35, shine: 0.35)
+            d.raised(form, rubber, height: 0.35, shine: 0.2)
             d.key(form, key, label, reach: 1.4, repeats: key == .quieter || key == .louder)
         }
         func on(_ angle: Double, _ r: Double) -> CGPoint { CGPoint(x: x + cos(angle * .pi / 180) * r, y: y + sin(angle * .pi / 180) * r) }
         let less = on(-114.5, 19.8), more = on(-65.5, 19.8)
-        d.art.turned(-24, about: less) { $0.fill(CGRect(at: less.x, less.y, 1.9, 0.45), white) }
-        d.art.turned(24, about: more) { $0.fill([.rect(CGRect(at: more.x, more.y, 1.9, 0.45)), .rect(CGRect(at: more.x, more.y, 0.45, 1.9))], white) }
+        d.art.turned(-24, about: less) { $0.fill(CGRect(at: less.x, less.y,  1.9, 0.45), .white(0.5)) }
+        d.art.turned(24, about: more) { $0.fill([.rect(CGRect(at: more.x, more.y, 1.9, 0.45)), .rect(CGRect(at: more.x, more.y, 0.45, 1.9))], .white(0.5)) }
         // Silver again in the middle: one plate that rocks four ways.
-        d.raised(.circle(x, y, 13.6), 0xC2C6CA, height: 0.9, shine: 0.6)
+        d.raised(.circle(x, y, 13.4), 0xC2C6CA, height: 0.9, shine: 0.6)
         d.art.fill(.circle(x, y, 13.2), .slant(d.at(x, y, 26.4, 26.4), 0x8F9499, 0xC9CDD0, 0xF2F3F4))
         for angle in [45.0, 135, 225, 315] {
             let a = on(angle, 5.2), b = on(angle, 10.6)
@@ -99,7 +103,7 @@ extension Blueprint {
         d.compass(x, y, inner: 0, outer: 13.6, [(.play, "Play or pause"), (.next, "Next"), (.stop, "Stop"), (.previous, "Previous")])
         // What it says round the ring.
         let print = Typeface(.neueBold, 2.1)
-        d.art.text("VOL", CGRect(at: x, 24.1, 10, 2.6), Typeface(.neueMedium, 2), .white(0.75), .centre)
+        d.art.text("VOL", CGRect(at: x + 0.6, 23.7, 10, 2.6), Typeface(.neueMedium, 2), .white(0.75), .centre)
         d.art.turned(-86, about: CGPoint(x: 5, y: 50.4)) { $0.text("RANDOM", CGRect(at: 5, 50.4, 16, 3), print, white, .centre) }
         d.art.turned(44, about: CGPoint(x: 12.4, y: 69.4)) { $0.text("REPEAT", CGRect(at: 12.4, 69.4, 14, 3), print, white, .centre) }
         d.art.text("A", CGRect(at: x - 2.6, 77, 3, 3), print, white, .centre)
@@ -108,7 +112,7 @@ extension Blueprint {
         for side in [-1.0, 1] { d.art.fill(.polygon([(x + side * 1.5, 77), (x + side * 0.7, 76.4), (x + side * 0.7, 77.6)]), white) }
         for (i, letter) in "DIGITAL STEREO".enumerated() {
             let p = on(38 - Double(i) * 4.7, 19.9)
-            d.art.turned(128 - Double(i) * 4.7 - 180, about: p) { $0.text(String(letter), CGRect(at: p.x, p.y, 3, 3), Typeface(.neueBold, 2), white, .centre) }
+            d.art.turned(128 - Double(i) * 4.7 - 180, about: p) { $0.text(String(letter), CGRect(at: p.x, p.y, 3, 3), Typeface(.neueMedium, 2), .black(0.42), .centre) }
         }
         d.shine(frame, 0.14, at: 0.6)
     }

@@ -245,7 +245,9 @@ extension Firmware {
             let w = 240.0, h = 432.0
             if now.page == .home {
                 let all = CGRect(0, 0, w, h)
-                d.fill(all, .down(all, 0xA9ABAD, 0x8F9294))
+                // Silver ones had a darker grey, or the names would not show.
+                let metal = Tint(now.casing ?? 0xFFFFFF), paper: Tint = metal.brightness > 0.7 && metal.isGrey ? 0xA4A6A6 : metal
+                d.fill(all, .down(all, paper.lighter(0.1), paper.darker(0.12)))
                 // Pages of six, swiped sideways.
                 let pages = (now.rows.count + 5) / 6, page = min(now.selection / 6, max(pages - 1, 0))
                 for dot in 0..<pages { d.fill(.circle(120 + (Double(dot) - Double(pages - 1) / 2) * 13, 422, 3.4), dot == page ? .white(1) : .black(0.4)) }

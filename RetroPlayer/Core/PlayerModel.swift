@@ -1876,6 +1876,7 @@ final class PlayerModel {
         show.repeatMode = repeatMode
         show.isHeld = isHeld
         show.info = info
+        show.casing = skin.edge ?? skin.body
         show.isLit = litUntil.map { $0 > now } ?? false
         show.isArmed = armedUntil.map { $0 > now } ?? false
         show.notice = notice

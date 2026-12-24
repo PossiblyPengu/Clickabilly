@@ -1753,6 +1753,19 @@ final class PlayerModelTests: XCTestCase {
 }
 
 final class SkinTests: XCTestCase {
+    /// The small touch nano's wallpaper came in the colour of its case.
+    func testWallpaperMatchesTheCase() throws {
+        let skins = try XCTUnwrap(Skin.find("ripple")).colours
+        XCTAssertGreaterThan(skins.count, 5)
+        let pictures = skins.map { skin -> Drawing in
+            var show = Showing()
+            show.page = .home
+            show.casing = skin.edge ?? skin.body
+            return Firmware.nanoTall.picture(show).drawing
+        }
+        for (a, b) in zip(pictures, pictures.dropFirst()) { XCTAssertNotEqual(a.steps, b.steps) }
+    }
+
     func testIDsAreUnique() {
         XCTAssertEqual(Set(Skin.all.map(\.id)).count, Skin.all.count)
         XCTAssertEqual(Set(Skin.all.map(\.name)).count, Skin.all.count)

@@ -48,7 +48,7 @@ photo that was cropped to the player's edges. They are good to about half a perc
 | iriver iFP-100 | 80 × 32 × 25 | 128 × 64, one colour | Manual | Manual |
 | iriver T10 | 85.8 × 40.8 × 29.4 | 128 × 64 OLED | Manual | Manual |
 | Rio Cali | 65 × 63.8 × 20 | 100 × 68, one colour | Manual, shop photos | Manual |
-| Rio PMP300 | 63.5 × 89 × 16 | segments, one colour | radiomuseum.org | The same photos |
+| Rio PMP300 | 63.5 × 89 × 16 | segments, one colour | Wikimedia Commons, ixbt.com | radiomuseum.org |
 | Archos Jukebox 6000 | 82.6 × 115 × 34 | 2 lines of 11 letters | Manual | Manual, Rockbox |
 | Archos 605 WiFi | 122 × 82 × 15 | 800 × 480, 4.3" | Manual | Manual |
 | Cowon D2 | 78 × 55.4 × 16.6 | 320 × 240, 2.5" | Manual | Manual |
@@ -59,6 +59,22 @@ photo that was cropped to the player's edges. They are good to about half a perc
 | Rolly | 65 × 104 × 62 | lights | Manual, sony.jp | Manual |
 | MobiBLU DAH-1500i | 24 × 24 × 24 | 1", OLED | Reviews | Reviews |
 | Casio WMP-1 | 62 × 60 × 19 | segments, one colour | Casio's own pages | Casio's own pages |
+
+## Colours
+
+Every colour was checked against a photo of that colour where one exists: Apple's own pictures ("Identify your iPod
+model"), the makers' press pictures and manuals, and photos on Wikimedia Commons. What changes with the case is not the
+same on every player:
+
+- The first iPod mini, the coloured nanos and shuffles keep a white wheel with grey signs. Black and silver ones differ.
+- The iPod nano 7's wallpaper matches its case.
+- The Zune 30 has one warm grey frame and a black pad on every colour. The Zune 4's pad matches its case.
+- The Zen Micro's keys match its front, with blue signs on every colour. The Fuze+ is one colour all over its front.
+- The H10's frame and strip are pale on the red one and dark on the rest.
+- The Clip Zip's lower half and the T10's pad stay the same on every colour.
+
+No photo was found of these, so they follow the names in the makers' lists: the pink and red Zune 30, the coloured
+Fuzes' wheels, the Bean, the cube's other colours, and the blue and pink c200.
 
 Least certain, because the sources disagree or only show them at an angle: the T10's colours, the Rolly's and the
 eXpanium's curves, the angle the Bean is seen from, and the dial colours of the blue and orange cubes.
