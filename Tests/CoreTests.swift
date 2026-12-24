@@ -977,16 +977,20 @@ final class PlayerModelTests: XCTestCase {
     }
 
     func testKeyClickVoiceMatchesControls() {
-        XCTAssertEqual(Skin.Controls.wheel.clickVoice, .detent)
-        XCTAssertEqual(Skin.Controls.keysAndWheel.clickVoice, .detent)
-        XCTAssertEqual(Skin.Controls.homeWheel.clickVoice, .detent)
-        XCTAssertEqual(Skin.Controls.pad.clickVoice, .tap)
-        XCTAssertEqual(Skin.Controls.strip.clickVoice, .tap)
-        XCTAssertEqual(Skin.Controls.touch.clickVoice, .tap)
-        XCTAssertEqual(Skin.Controls.brick.clickVoice, .clack)
-        XCTAssertEqual(Skin.Controls.joystick.clickVoice, .clack)
-        XCTAssertEqual(Skin.Controls.keypad.clickVoice, .clack)
-        XCTAssertEqual(Skin.Controls.crossPad.clickVoice, .clack)
+        let voices: [(Skin.Controls, PlayerModel.KeyClickVoice)] = [
+            (.wheel, .detent), (.keysAndWheel, .detent), (.homeWheel, .detent), (.menuWheel, .detent),
+            (.pad, .tap), (.strip, .tap), (.zenPanel, .tap), (.touch, .tap), (.fuzePlus, .tap),
+            (.shaker, .tap), (.rolly, .tap),
+            (.brick, .clack), (.joystick, .clack), (.keypad, .clack), (.crossPad, .clack),
+            (.zuneDpad, .clack), (.clipRing, .clack), (.clipZip, .clack), (.clipSport, .clack),
+            (.c200Keys, .clack), (.expressKeys, .clack), (.archosDisk, .clack), (.pmp300, .clack),
+            (.shuffle4, .clack), (.cubeCluster, .clack), (.beoPad, .clack), (.discus, .clack),
+            (.watchKeys, .clack), (.muvo, .clack), (.t10, .clack), (.ifpRing, .clack),
+            (.beanKeys, .clack), (.cali, .clack),
+        ]
+        for (controls, voice) in voices {
+            XCTAssertEqual(controls.clickVoice, voice)
+        }
     }
 
     func testBacklightCyclesAndRestores() {
@@ -1225,8 +1229,9 @@ final class SkinTests: XCTestCase {
         XCTAssertEqual(fuze?.basis, "SanDisk Sansa Fuze (2008)")
         XCTAssertEqual(fuze?.shape.controls, .homeWheel)
         XCTAssertEqual(fuze?.style, .classic)
-        XCTAssertEqual(Skin.find("glide")?.basis, "SanDisk Sansa Fuze+ (2010)")
-        XCTAssertEqual(Skin.find("glide")?.shape.controls, .pad)
+        let fuzePlus = Skin.find("glide")
+        XCTAssertEqual(fuzePlus?.basis, "SanDisk Sansa Fuze+ (2010)")
+        XCTAssertEqual(fuzePlus?.shape.controls, .fuzePlus)
         let m250 = Skin.all.first { $0.basis == "SanDisk Sansa m250 (2005)" }
         XCTAssertNotNil(m250)
         XCTAssertEqual(m250?.shape.controls, .crossPad)
@@ -1238,12 +1243,14 @@ final class SkinTests: XCTestCase {
     func testStylesMatchWhatYouSee() {
         for skin in Skin.all where skin.style != .odd {
             let expected: Skin.Style = switch skin.shape.controls {
-            case .wheel, .keysAndWheel, .homeWheel: skin.shape.scale > 0.8 ? .classic : .mini
-            case .pad, .strip: .pad
+            case .wheel, .keysAndWheel, .homeWheel, .menuWheel:
+                skin.shape.scale > 0.8 ? .classic : .mini
+            case .pad, .strip, .zenPanel, .fuzePlus, .zuneDpad: .pad
             case .touch: .touch
-            case .brick, .crossPad: .keys
             case .joystick, .keypad:
                 skin.shape.corner == 0.5 || skin.shape.outline != .rounded ? .round : skin.shape.sideways ? .wide : .keys
+            default:
+                skin.shape.outline != .rounded || skin.shape.corner == 0.5 ? .round : skin.shape.sideways ? .wide : .keys
             }
             XCTAssertEqual(skin.style, expected, skin.name)
         }

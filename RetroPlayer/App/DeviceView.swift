@@ -57,71 +57,165 @@ struct DeviceView: View {
                 display(skin, size: size)
                     .padding(.leading, size.width * skin.shape.sideInset)
                 Spacer(minLength: 0)
-                if skin.shape.controls == .touch {
-                    TouchKeysView(model: model, unit: size.height * 0.2, isVertical: true)
-                } else {
-                    JoystickControl(model: model, width: size.width * (1 - skin.shape.screenWidth - 2 * skin.shape.sideInset) * 0.9,
-                                    keysBeside: skin.shape.keysBeside, isSquare: skin.shape.controls == .keypad)
-                }
+                sidewaysControls(skin, size: size)
                 Spacer(minLength: 0)
             }
             .padding(.trailing, size.width * (skin.shape.sideInset - 0.05))
+            .overlay(alignment: .trailing) { sideKeys(skin, size: size) }
         } else {
             VStack(spacing: 0) {
                 display(skin, size: size)
+                    .offset(x: size.width * skin.shape.screenShift)
                     .padding(.top, size.width * (fillsWithTouch ? 0.03 : skin.shape.topInset))
                 Spacer(minLength: 0)
                 controls(skin, size: size)
                 Spacer(minLength: 0)
             }
+            .overlay(alignment: .trailing) { sideKeys(skin, size: size) }
+        }
+    }
+
+    @ViewBuilder private func sideKeys(_ skin: Skin, size: CGSize) -> some View {
+        if skin.shape.sideKeys != .none {
+            SideKeysView(model: model, kind: skin.shape.sideKeys, width: size.width * 0.045)
+                .padding(.trailing, size.width * 0.012)
+                .padding(.vertical, size.height * 0.14)
+        }
+    }
+
+    @ViewBuilder private func sidewaysControls(_ skin: Skin, size: CGSize) -> some View {
+        let area = size.width * (1 - skin.shape.screenWidth - 2 * skin.shape.sideInset)
+        switch skin.shape.controls {
+        case .touch:
+            TouchKeysView(model: model, unit: size.height * 0.2, isVertical: true)
+        case .c200Keys:
+            C200KeysControl(model: model, width: area * 0.95, height: size.height * 0.82)
+        case .expressKeys:
+            ExpressKeysControl(model: model, width: area * 0.95, height: size.height * 0.82)
+        case .t10:
+            T10Control(model: model, width: area * 0.95, height: size.height * 0.82)
+        case .beanKeys:
+            BeanKeysControl(model: model, width: area * 0.95, height: size.height * 0.82)
+        default:
+            JoystickControl(model: model, width: area * 0.9,
+                            keysBeside: skin.shape.keysBeside, isSquare: skin.shape.controls == .keypad)
         }
     }
 
     private func display(_ skin: Skin, size: CGSize) -> some View {
         let screen = CGSize(width: size.width * skin.shape.screenWidth, height: size.height * (fillsWithTouch ? 0.83 : skin.shape.screenHeight))
         let corner: CGFloat = skin.shape.controls == .touch ? 3 : 8
-        return ScreenView(model: model, size: screen)
-            .frame(width: screen.width, height: screen.height)
-            .clipShape(RoundedRectangle(cornerRadius: corner))
-            .overlay {
-                // Glass, set slightly below the case.
-                RoundedRectangle(cornerRadius: corner)
-                    .fill(LinearGradient(stops: [.init(color: .white.opacity(0.13), location: 0), .init(color: .white.opacity(0.03), location: 0.38),
-                                                 .init(color: .clear, location: 0.381)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .allowsHitTesting(false)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: corner).strokeBorder(Color.black.opacity(0.75), lineWidth: 2)
-                    .shadow(color: .black.opacity(0.6), radius: 3, y: 2)
+        return Group {
+            if skin.shape.circleScreen {
+                ScreenView(model: model, size: screen)
+                    .frame(width: screen.width, height: screen.height)
+                    .clipShape(Circle())
+                    .overlay {
+                        Rectangle()
+                            .fill(LinearGradient(stops: [.init(color: .white.opacity(0.13), location: 0), .init(color: .white.opacity(0.03), location: 0.38),
+                                                         .init(color: .clear, location: 0.381)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .clipShape(Circle())
+                            .allowsHitTesting(false)
+                    }
+                    .overlay {
+                        Circle().strokeBorder(Color.black.opacity(0.75), lineWidth: 2)
+                            .shadow(color: .black.opacity(0.6), radius: 3, y: 2)
+                            .allowsHitTesting(false)
+                    }
+                    .overlay {
+                        Circle().strokeBorder(LinearGradient(colors: [.black.opacity(0.35), .white.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
+                            .padding(-1.5)
+                            .allowsHitTesting(false)
+                    }
+            } else {
+                ScreenView(model: model, size: screen)
+                    .frame(width: screen.width, height: screen.height)
                     .clipShape(RoundedRectangle(cornerRadius: corner))
-                    .allowsHitTesting(false)
+                    .overlay {
+                        // Glass, set slightly below the case.
+                        RoundedRectangle(cornerRadius: corner)
+                            .fill(LinearGradient(stops: [.init(color: .white.opacity(0.13), location: 0), .init(color: .white.opacity(0.03), location: 0.38),
+                                                         .init(color: .clear, location: 0.381)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .allowsHitTesting(false)
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: corner).strokeBorder(Color.black.opacity(0.75), lineWidth: 2)
+                            .shadow(color: .black.opacity(0.6), radius: 3, y: 2)
+                            .clipShape(RoundedRectangle(cornerRadius: corner))
+                            .allowsHitTesting(false)
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: corner + 1.5).strokeBorder(
+                            LinearGradient(colors: [.black.opacity(0.35), .white.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
+                            .padding(-1.5)
+                            .allowsHitTesting(false)
+                    }
             }
-            .overlay {
-                RoundedRectangle(cornerRadius: corner + 1.5).strokeBorder(
-                    LinearGradient(colors: [.black.opacity(0.35), .white.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
-                    .padding(-1.5)
-                    .allowsHitTesting(false)
-            }
+        }
     }
 
     @ViewBuilder private func controls(_ skin: Skin, size: CGSize) -> some View {
+        let free = max(size.height * (1 - skin.shape.screenHeight) - size.width * skin.shape.topInset, 0)
         switch skin.shape.controls {
         case .wheel:
             // Leave room above and below, whatever the proportions.
-            let free = size.height * (1 - skin.shape.screenHeight) - size.width * skin.shape.topInset
             WheelControl(model: model, size: min(size.width * 0.78, free * 0.88))
         case .homeWheel:
-            let free = size.height * (1 - skin.shape.screenHeight) - size.width * skin.shape.topInset
-            HomeWheelControl(model: model, width: size.width, height: max(free, 0))
+            HomeWheelControl(model: model, width: size.width, height: free)
+        case .menuWheel:
+            MenuWheelControl(model: model, width: size.width, height: free)
         case .crossPad:
-            let free = size.height * (1 - skin.shape.screenHeight) - size.width * skin.shape.topInset
-            CrossPadControl(model: model, width: size.width, height: max(free, 0))
+            CrossPadControl(model: model, width: size.width, height: free)
+        case .fuzePlus:
+            TouchPadOnlyControl(model: model, width: size.width, height: free)
+        case .zuneDpad:
+            JoystickControl(model: model, width: size.width * 0.76, keysBeside: true, isSquare: false)
+        case .clipRing:
+            SansaPadControl(model: model, width: size.width, height: free)
+        case .clipZip:
+            SansaPadControl(model: model, width: size.width, height: free, square: true, raisedBack: true)
+        case .clipSport:
+            ClipSportControl(model: model, width: size.width, height: free)
+        case .c200Keys:
+            C200KeysControl(model: model, width: size.width, height: free)
+        case .expressKeys:
+            ExpressKeysControl(model: model, width: size.width, height: free)
+        case .archosDisk:
+            ArchosDiskControl(model: model, width: size.width, height: free)
+        case .pmp300:
+            Pmp300Control(model: model, width: size.width, height: free)
+        case .shuffle4:
+            Shuffle4Control(model: model, width: size.width, height: free)
+        case .cubeCluster:
+            CubeClusterControl(model: model, width: size.width, height: free)
+        case .beoPad:
+            BeoPadControl(model: model, width: size.width, height: free)
+        case .discus:
+            DiscusControl(model: model, width: size.width, height: free)
+        case .shaker:
+            ShakerControl(model: model, width: size.width, height: free)
+        case .rolly:
+            RollyControl(model: model, width: size.width, height: free)
+        case .watchKeys:
+            WatchKeysControl(model: model, width: size.width, height: free)
+        case .muvo:
+            MuvoControl(model: model, width: size.width, height: free)
+        case .t10:
+            T10Control(model: model, width: size.width, height: free)
+        case .ifpRing:
+            SansaPadControl(model: model, width: size.width, height: free, square: false, raisedBack: true)
+        case .beanKeys:
+            BeanKeysControl(model: model, width: size.width, height: free)
+        case .cali:
+            CaliControl(model: model, width: size.width, height: free)
+        case .zenPanel:
+            ZenPanelControl(model: model, width: size.width, height: free)
         case .keysAndWheel:
             KeysAndWheelControl(model: model, width: size.width)
         case .pad:
             PadControl(model: model, width: size.width)
         case .strip:
-            StripControl(model: model, width: size.width * 0.8, height: size.height * 0.36)
+            StripControl(model: model, width: size.width * 0.8, height: size.height * 0.4)
         case .brick:
             BrickControl(model: model, height: size.height * 0.47)
                 .padding(.horizontal, size.width * 0.09)

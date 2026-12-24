@@ -323,19 +323,13 @@ final class PlayerModel {
         notice = nil
         if screen.kind == .nowPlaying {
             // Clockwise means more. So does up, although it moves backwards through a list.
-            let more = switch skin.shape.controls {
-            case .wheel, .keysAndWheel, .homeWheel: steps
-            default: -steps
-            }
+            let more = skin.shape.controls.turnsClockwise ? steps : -steps
             return isScrubbing ? scrub(more) : changeVolume(more)
         }
         let top = stack.count - 1
         var distance = steps
         if stack[top].rows.count > 30, stack[top].kind != .covers {
-            let isKey = switch skin.shape.controls {
-            case .brick, .joystick, .keypad, .crossPad: true
-            default: false
-            }
+            let isKey = skin.shape.controls.isKeyInput
             let speed = accelerator.rowsPerStep(steps, at: now, isKey: isKey)
             distance *= speed
             if speed > 1 { showPlace() }
@@ -473,10 +467,7 @@ final class PlayerModel {
 
     /// For assistive technologies, which only know "more" and "less".
     func adjust(more: Bool) {
-        let isWheel = switch skin.shape.controls {
-        case .wheel, .keysAndWheel, .homeWheel: true
-        default: false
-        }
+        let isWheel = skin.shape.controls.turnsClockwise
         let step = screen.kind == .nowPlaying && !isWheel ? -1 : 1
         scroll(more ? step : -step)
     }
@@ -955,7 +946,7 @@ final class PlayerModel {
         case .shortcuts:
             let isTouch = skin.shape.controls == .touch
             let homeHint: String = switch skin.shape.controls {
-            case .wheel, .crossPad: "Hold MENU: Home"
+            case .wheel, .menuWheel, .crossPad: "Hold MENU: Home"
             case .homeWheel: "Press Home: Main menu"
             default: "Hold Back: Home"
             }

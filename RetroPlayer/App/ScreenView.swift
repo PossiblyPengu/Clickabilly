@@ -22,12 +22,20 @@ struct ScreenView: View {
     private var rowArtSize: CGFloat { isTouch ? 30 : 26 }
 
     private var text: Color { Color(hex: model.skin.display.text) }
-    private var design: Font.Design { model.skin.display.monochrome ? .monospaced : .default }
+    private var accent: Color { Color(hex: model.skin.display.accent ?? model.skin.display.highlight) }
+    private var style: Skin.Display.Style { model.skin.display.style }
+    private var design: Font.Design {
+        switch style {
+        case .char, .line, .virtual: .monospaced
+        default: model.skin.display.monochrome ? .monospaced : .default
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
+            if style == .ios { iosStatus }
             titleBar
-            Rectangle().fill(text.opacity(0.25)).frame(height: 1)
+            Rectangle().fill(text.opacity(style == .metro || style == .twist ? 0.15 : 0.25)).frame(height: 1)
             Group {
                 if model.screen.kind == .nowPlaying { nowPlaying }
                 else if model.screen.kind == .covers { covers }
@@ -59,6 +67,25 @@ struct ScreenView: View {
         }
     }
 
+    /// iOS-style status bar along the top of touch players.
+    private var iosStatus: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            HStack {
+                Text(timeline.date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))
+                    .font(.system(size: isSmall ? 9 : 11, weight: .semibold))
+                Spacer(minLength: 0)
+                if let battery = StatusView.battery() {
+                    Image(systemName: battery.symbol)
+                        .font(.system(size: isSmall ? 10 : 12, weight: .semibold))
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: isSmall ? 15 : 19)
+            .background(Color(hex: model.skin.display.back).opacity(0.9))
+            .accessibilityHidden(true)
+        }
+    }
+
     @ViewBuilder private var notice: some View {
         if let notice = model.notice {
             Text(notice)
@@ -72,7 +99,17 @@ struct ScreenView: View {
     }
 
     @ViewBuilder private var titleBar: some View {
-        if isTouch {
+        if style == .metro {
+            metroTitleBar
+        } else if style == .ios {
+            iosTitleBar
+        } else if style == .sansa || style == .tiles {
+            sansaTitleBar
+        } else if style == .twist {
+            twistTitleBar
+        } else if style == .char || style == .line || style == .virtual || style == .dual {
+            compactTitleBar
+        } else if isTouch {
             Text(model.screen.title)
                 .lineLimit(1)
                 .font(.system(size: 18, weight: .bold))
@@ -112,6 +149,123 @@ struct ScreenView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, isSmall ? 4 : 7)
         }
+    }
+
+    /// Zune HD: white back circle, thin type and underline tabs on black.
+    private var metroTitleBar: some View {
+        HStack(spacing: 8) {
+            if model.canGoBack {
+                Button { model.back() } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: isSmall ? 10 : 12, weight: .semibold))
+                        .frame(width: isSmall ? 20 : 26, height: isSmall ? 20 : 26)
+                        .overlay { Circle().strokeBorder(text, lineWidth: 1.5) }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back")
+            }
+            Text(model.screen.title)
+                .font(.system(size: isSmall ? 14 : 19, weight: .light))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 4)
+            if size.width >= 180 {
+                StatusView(size: isSmall ? 10 : 12, design: design)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, isSmall ? 5 : 8)
+    }
+
+    /// iPod touch / nano: iOS-style navigation bar with a blue back button.
+    private var iosTitleBar: some View {
+        HStack(spacing: 6) {
+            if model.canGoBack {
+                HoldButton(action: { model.back() }, hold: { model.goHome() }, holdLabel: "Home") {
+                    HStack(spacing: 2) {
+                        Image(systemName: "chevron.left").font(.system(size: 16, weight: .semibold))
+                        Text("Back").font(.system(size: 13, weight: .medium))
+                    }
+                    .foregroundStyle(Color(hex: 0x2E8BE6))
+                    .frame(minWidth: 54, minHeight: isSmall ? 28 : 36, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Back")
+            } else {
+                Color.clear.frame(width: 44, height: 1)
+            }
+            Spacer(minLength: 0)
+            Text(model.screen.title)
+                .font(.system(size: isSmall ? 14 : 17, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            Color.clear.frame(width: 44, height: 1)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: isSmall ? 30 : 42)
+        .background { LinearGradient(colors: [text.opacity(0.06), text.opacity(0.2)], startPoint: .top, endPoint: .bottom) }
+    }
+
+    /// Sansa colour firmware: glossy blue header bar.
+    private var sansaTitleBar: some View {
+        HStack(spacing: 8) {
+            if model.playback?.track != nil {
+                Image(systemName: model.playback?.isPlaying == true ? "play.fill" : "pause.fill")
+            }
+            if model.shuffle { Image(systemName: "shuffle") }
+            if model.repeatMode != .off { Image(systemName: model.repeatMode == .one ? "repeat.1" : "repeat") }
+            Spacer(minLength: 4)
+            Text(model.screen.title).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+            Spacer(minLength: 4)
+            if size.width >= 200 {
+                StatusView(size: isSmall ? 10 : 12, design: design)
+            }
+        }
+        .font(.system(size: isSmall ? 12 : 14, weight: .semibold, design: design))
+        .foregroundStyle(Color(hex: model.skin.display.highlightText))
+        .padding(.horizontal, 10)
+        .padding(.vertical, isSmall ? 4 : 7)
+        .background {
+            LinearGradient(colors: [Color(hex: model.skin.display.highlight),
+                                    Color(hex: model.skin.display.accent ?? model.skin.display.highlight).opacity(0.7)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+    }
+
+    /// Zune 30/4: lowercase white title on black.
+    private var twistTitleBar: some View {
+        HStack(spacing: 8) {
+            Text(model.screen.kind == .menu ? model.screen.title.lowercased() : model.screen.title)
+                .font(.system(size: isSmall ? 13 : 16, weight: .semibold, design: design))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 4)
+            if size.width >= 190 {
+                StatusView(size: isSmall ? 10 : 12, design: design)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, isSmall ? 5 : 8)
+    }
+
+    /// Character, one-line and virtual displays: a bare status line in monospaced type.
+    private var compactTitleBar: some View {
+        HStack(spacing: 6) {
+            Text(model.screen.title.uppercased())
+                .font(.system(size: isSmall ? 11 : 13, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+            Spacer(minLength: 4)
+            if size.width >= 160 {
+                StatusView(size: isSmall ? 9 : 11, design: .monospaced)
+            }
+        }
+        .foregroundStyle(style == .dual ? accent : text)
+        .padding(.horizontal, 8)
+        .padding(.vertical, isSmall ? 3 : 5)
+        .background(style == .dual ? Color.clear : Color(hex: model.skin.display.back).opacity(0.6))
     }
 
     /// On-screen playback buttons, for players without physical ones.
@@ -329,12 +483,62 @@ struct ScreenView: View {
                 .onTapGesture { model.select() }
         } else if screen.rows.isEmpty {
             message(screen.isLoading ? "Loading…" : "Nothing here yet")
+        } else if style == .split, screen.kind == .menu {
+            splitMenu(screen)
+        } else if style == .tiles, screen.kind == .menu {
+            tileMenu(screen)
         } else {
+            scrollMenu(screen)
+        }
+    }
+
+    private func scrollMenu(_ screen: PlayerModel.Screen) -> some View {
+        ScrollViewReader { scroller in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(screen.rows.indices, id: \.self) { index in
+                        row(screen.rows[index], selected: index == screen.selection && !isTouch)
+                            .id(index)
+                            .onTapGesture {
+                                Haptics.shared.click()
+                                model.select(row: index)
+                            }
+                            .onLongPressGesture {
+                                Haptics.shared.click()
+                                model.hold(row: index)
+                            }
+                            .onAppear { model.rowAppeared(index) }
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .onAppear { scroller.scrollTo(screen.selection, anchor: .center) }
+            .onChange(of: screen.selection) { _, selection in scroller.scrollTo(selection) }
+        }
+        .overlay(alignment: .trailing) {
+            if let place = model.shownPlace {
+                Text("\(place)")
+                    .font(.system(size: isSmall ? 26 : 40, weight: .bold, design: design)).monospacedDigit()
+                    .padding(.horizontal, isSmall ? 12 : 20).padding(.vertical, isSmall ? 4 : 10)
+                    .foregroundStyle(Color(hex: model.skin.display.back))
+                    .background(text.opacity(0.88), in: RoundedRectangle(cornerRadius: 10))
+                    .padding(.trailing, 10)
+                    .accessibilityHidden(true)
+            }
+        }
+        .id(screen.id)
+    }
+
+    /// iPod 2007–2008 menus: list on the left, sleeve preview on the right.
+    private func splitMenu(_ screen: PlayerModel.Screen) -> some View {
+        let selected = screen.rows.indices.contains(screen.selection) ? screen.rows[screen.selection] : nil
+        let preview = max(min(size.width * 0.25, size.height * 0.42), 18)
+        return HStack(spacing: 0) {
             ScrollViewReader { scroller in
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(screen.rows.indices, id: \.self) { index in
-                            row(screen.rows[index], selected: index == screen.selection && !isTouch)
+                            row(screen.rows[index], selected: index == screen.selection)
                                 .id(index)
                                 .onTapGesture {
                                     Haptics.shared.click()
@@ -352,18 +556,106 @@ struct ScreenView: View {
                 .onAppear { scroller.scrollTo(screen.selection, anchor: .center) }
                 .onChange(of: screen.selection) { _, selection in scroller.scrollTo(selection) }
             }
-            .overlay(alignment: .trailing) {
-                if let place = model.shownPlace {
-                    Text("\(place)")
-                        .font(.system(size: isSmall ? 26 : 40, weight: .bold, design: design)).monospacedDigit()
-                        .padding(.horizontal, isSmall ? 12 : 20).padding(.vertical, isSmall ? 4 : 10)
-                        .foregroundStyle(Color(hex: model.skin.display.back))
-                        .background(text.opacity(0.88), in: RoundedRectangle(cornerRadius: 10))
-                        .padding(.trailing, 10)
-                        .accessibilityHidden(true)
+            .frame(width: size.width * 0.52)
+            Rectangle().fill(text.opacity(0.18)).frame(width: 1)
+            VStack(spacing: 6) {
+                if let selected {
+                    if let url = selected.artworkURL {
+                        AsyncImage(url: url) { image in
+                            image.resizable().scaledToFit()
+                        } placeholder: {
+                            coverPlaceholder(size: preview)
+                        }
+                        .frame(width: preview, height: preview)
+                    } else {
+                        coverPlaceholder(size: preview)
+                    }
+                    Text(selected.title)
+                        .font(.system(size: isSmall ? 10 : 12, weight: .semibold))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                    if !selected.detail.isEmpty {
+                        Text(selected.detail)
+                            .font(.system(size: isSmall ? 9 : 10))
+                            .opacity(0.7)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                    }
                 }
+                Spacer(minLength: 0)
             }
-            .id(screen.id)
+            .padding(6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityHidden(true)
+        }
+        .id(screen.id)
+    }
+
+    /// Sansa Fuze+ home menu: horizontally scrolling tiles.
+    private func tileMenu(_ screen: PlayerModel.Screen) -> some View {
+        let tileW = max(min(size.width * 0.31, 104), 50)
+        let tileH = max(min(size.height * 0.7, 130), 48)
+        return ScrollViewReader { scroller in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(screen.rows.indices, id: \.self) { index in
+                        let item = screen.rows[index]
+                        let selected = index == screen.selection
+                        VStack(spacing: 4) {
+                            Image(systemName: tileSymbol(item.action))
+                                .font(.system(size: isSmall ? 17 : 23, weight: .semibold))
+                            Text(item.title)
+                                .font(.system(size: isSmall ? 10 : 12, weight: .semibold))
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.7)
+                                .multilineTextAlignment(.center)
+                        }
+                        .foregroundStyle(selected ? Color(hex: model.skin.display.highlightText) : text)
+                        .frame(width: tileW, height: tileH)
+                        .background {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(selected ? Color(hex: model.skin.display.highlight) : Color.white.opacity(0.09))
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(accent.opacity(selected ? 0.9 : 0.25), lineWidth: 1)
+                        }
+                        .id(index)
+                        .onTapGesture {
+                            Haptics.shared.click()
+                            model.select(row: index)
+                        }
+                        .onLongPressGesture {
+                            Haptics.shared.click()
+                            model.hold(row: index)
+                        }
+                        .onAppear { model.rowAppeared(index) }
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+            }
+            .onAppear { scroller.scrollTo(screen.selection, anchor: .center) }
+            .onChange(of: screen.selection) { _, selection in
+                withAnimation(.easeOut(duration: 0.18)) { scroller.scrollTo(selection, anchor: .center) }
+            }
+        }
+        .id(screen.id)
+    }
+
+    private func tileSymbol(_ action: PlayerModel.Action) -> String {
+        switch action {
+        case .open(_, .playlists): "music.note.list"
+        case .open(_, .albums): "square.stack"
+        case .open(_, .liked): "heart"
+        case .open(_, .collection(_)): "music.note"
+        case .covers: "photo.on.rectangle"
+        case .clock: "clock"
+        case .settings: "gearshape"
+        case .skins: "paintpalette"
+        case .nowPlaying: "play.circle"
+        case .style(_), .skin(_), .colour(_), .colours, .surface(_), .surfaces: "square.grid.2x2"
+        default: "circle"
         }
     }
 
@@ -374,20 +666,38 @@ struct ScreenView: View {
             .padding()
     }
 
+    private func rowInk(_ selected: Bool) -> Color {
+        switch style {
+        case .twist: selected ? text : text.opacity(0.55)
+        case .metro: selected ? text : text.opacity(0.72)
+        default: selected ? Color(hex: model.skin.display.highlightText) : text
+        }
+    }
+
+    private func rowFill(_ selected: Bool) -> Color {
+        if style == .twist || style == .metro { return .clear }
+        return selected ? Color(hex: model.skin.display.highlight) : .clear
+    }
+
     private func row(_ row: PlayerModel.Row, selected: Bool) -> some View {
-        HStack(spacing: 9) {
+        let compact = style == .char || style == .line || style == .virtual
+        let lower = style == .twist && model.screen.kind == .menu
+        let sizeOfFont: CGFloat = style == .metro ? (isSmall ? 14 : 19) : compact ? (isSmall ? 13 : 16) : (isSmall ? 14 : 17)
+        let weight: Font.Weight = style == .twist ? (selected ? .bold : .medium) : style == .metro ? (selected ? .semibold : .regular) : .semibold
+        let font = Font.system(size: sizeOfFont, weight: weight, design: design)
+        return HStack(spacing: 9) {
             if showsRowArt, isMedia(row) {
                 rowArt(row, size: rowArtSize, selected: selected)
             }
             if let swatch = row.swatch, !model.skin.display.monochrome {
                 Circle().fill(Color(hex: swatch))
-                    .overlay { Circle().strokeBorder((selected ? Color(hex: model.skin.display.highlightText) : text).opacity(0.5), lineWidth: 1) }
+                    .overlay { Circle().strokeBorder(rowInk(selected).opacity(0.5), lineWidth: 1) }
                     .frame(width: isSmall ? 13 : 18, height: isSmall ? 13 : 18)
             }
             VStack(alignment: .leading, spacing: 1) {
-                let font = Font.system(size: isSmall ? 14 : 17, weight: .semibold, design: design)
-                if selected { SlidingText(text: row.title, font: font) } else { Text(row.title).font(font) }
-                if !row.detail.isEmpty, !isSmall {
+                let title = lower ? row.title.lowercased() : row.title
+                if selected { SlidingText(text: title, font: font) } else { Text(title).font(font) }
+                if !row.detail.isEmpty, !isSmall, !compact {
                     Text(row.detail).font(.system(size: 12, design: design)).opacity(0.75)
                 }
             }
@@ -396,12 +706,26 @@ struct ScreenView: View {
             if case .play(let track) = row.action, let current = model.playback?.track, track.isSame(as: current) {
                 Image(systemName: "speaker.wave.2.fill").font(.system(size: 12)).accessibilityLabel("Now playing")
             }
-            if row.opensScreen { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)) }
+            if row.opensScreen, style != .metro, style != .twist {
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+            }
         }
         .padding(.horizontal, 12)
-        .frame(minHeight: isSmall ? 28 : isTouch ? 48 : 42)
-        .foregroundStyle(selected ? Color(hex: model.skin.display.highlightText) : text)
-        .background(selected ? Color(hex: model.skin.display.highlight) : Color.clear)
+        .frame(minHeight: compact ? (isSmall ? 24 : 30) : (isSmall ? 28 : isTouch ? 48 : 42))
+        .foregroundStyle(rowInk(selected))
+        .background(rowFill(selected))
+        .overlay(alignment: .leading) {
+            if style == .twist, selected {
+                Rectangle().fill(accent).frame(width: 3)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if style == .metro {
+                Rectangle().fill(text.opacity(0.18)).frame(height: 1)
+            } else if style == .twist, selected {
+                Rectangle().fill(accent).frame(height: 2)
+            }
+        }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
