@@ -58,7 +58,7 @@ struct Drawer: View {
                     if let minutes = model.sleepTimerMinutes() {
                         Text("The music pauses in \(minutes) \(minutes == 1 ? "minute" : "minutes"). Leave this app open until then: the phone stays awake.")
                     } else {
-                        Text("Hold locks the keys and the screen of the player, just as its own Hold switch does.")
+                        Text("Hold locks the keys and the screen of the player, as a Hold switch does.")
                     }
                 }
                 Section("Table") {
