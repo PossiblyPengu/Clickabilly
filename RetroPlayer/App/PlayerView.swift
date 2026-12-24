@@ -362,12 +362,6 @@ final class HoldTimer {
         }
     }
 
-    /// Returns whether it was a hold, once, so a later press isn't mistaken for one.
-    func takeHold() -> Bool {
-        defer { didFire = false }
-        return didFire
-    }
-
     var isRunning: Bool { task != nil }
 
     /// The finger moved, so this isn't a hold.
