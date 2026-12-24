@@ -5,7 +5,7 @@ import CoreGraphics
 
 extension Blueprint {
     static let brick = Blueprint(width: 82.6, height: 115, depth: 34, input: .keys, firmware: .jukebox, isLCD: true) { skin, d in
-        let w = 82.6, h = 115.0, steel = Tint(skin.body), rubber: Tint = 0x1D4696, panel: Tint = 0x33538F
+        let w = 82.6, h = 115.0, steel = Tint(skin.body), rubber: Tint = 0x235097, panel = Tint(skin.control), print = Tint(skin.controlText)
         // An aluminium box: a tube down each side and a plate between them.
         d.body(.round(CGRect(4, 3.4, w - 8, h - 6.8), 3), steel, .metal, roll: 1)
         for (left, width) in [(4.0, 20.2), (62.8, 15.8)] {
@@ -22,29 +22,29 @@ extension Blueprint {
             d.art.fill(.circle(x, 21.9, 1.4), 0x3A3E44)
             d.art.fill(.circle(x, 21.9, 1), .radial(Ink.even([tint.lighter(0.55), tint, tint.darker(0.4)]), CGPoint(x: x - 0.3, y: 21.6), 1.2))
         }
-        // The blue panel, with the window in it.
+        // A pale see-through panel, with the window in it.
         let blue = Form.rect(CGRect(24.8, 25.6, 34.4, 63))
-        d.art.fill(blue, .slant(blue.bounds, panel.lighter(0.22), panel, panel.darker(0.25)))
+        d.art.fill(blue, .slant(blue.bounds, panel.lighter(0.3), panel, panel.darker(0.08)))
         d.art.stroke(blue, .slant(blue.bounds, .black(0.5), .white(0.5)), 0.3)
-        d.art.text("ERROR", CGRect(at: 36, 27.9, 12, 2.4), Typeface(.neueBold, 1.7), .white(0.85), .centre)
-        d.art.text("POWER", CGRect(at: 47, 27.9, 12, 2.4), Typeface(.neueBold, 1.7), .white(0.85), .centre)
+        d.art.text("ERROR", CGRect(at: 36, 27.9, 12, 2.4), Typeface(.neueBold, 1.7), print, .centre)
+        d.art.text("POWER", CGRect(at: 47, 27.9, 12, 2.4), Typeface(.neueBold, 1.7), print, .centre)
         d.display(CGRect(26.4, 31.4, 31.2, 20.5), pixels: (70, 46), bezel: CGRect(25.3, 30.2, 33.4, 22.9), corner: 0.6, colour: 0x15211C)
         d.lcdBack(0x6FB08F)
-        d.art.text("MP3 PLAYER", CGRect(at: 42, 56.6, 30, 2.6), Typeface(.neueBold, 2.1), 0xF2A23A, .centre)
-        d.art.text("DATA STORAGE", CGRect(at: 42, 59.6, 30, 2.6), Typeface(.neueMedium, 1.9), .white(0.8), .centre)
+        d.art.text("MP3 Player", CGRect(at: 42, 56.6, 30, 2.6), Typeface(.neueBold, 2.3), print, .centre)
+        d.art.text("Data Storage", CGRect(at: 42, 59.8, 30, 2.6), Typeface(.neueBold, 2.3), print, .centre)
         // A round pad that rocks four ways, and two keys at its left.
-        let x = 45.2, y = 75.0, pad = Form.circle(x, y, 12.6), ink: Tint = 0x3E454E
-        d.art.fill(.circle(x, y, 13.3), 0x16254A)
+        let x = 45.2, y = 75.0, pad = Form.circle(x, y, 12.6), ink: Tint = 0x565B62
+        d.art.fill(.circle(x, y, 13.3), panel.darker(0.42))
         d.raised(pad, 0xD9DDE1, height: 1, shine: 0.6)
         d.art.fill(.circle(x, y, 11.6), .slant(d.at(x, y, 23.2, 23.2), 0xBDC3C9, 0xE4E7EA, 0xFBFCFC))
         d.art.fill(Sign.playPause(d.at(x, y - 8.4, 4, 1.9)), ink)
         d.art.fill(Sign.minus(d.at(x - 8.6, y, 2.8, 2.8), 0.6), ink)
         d.art.fill(Sign.plus(d.at(x + 8.6, y, 2.8, 2.8), 0.6), ink)
-        d.art.text("ON", CGRect(at: x, y + 8.4, 8, 3), Typeface(.neueBold, 2.4), ink, .centre)
-        d.compass(x, y, inner: 0, outer: 13, [(.play, "Play, or open"), (.right, "Plus: next"), (.on, "On: then plus or minus for the volume"), (.left, "Minus: previous")], repeats: true)
-        for (top, words, key, label) in [(68.4, "STOP", Device.Key.stop, "Stop, or back"), (81.8, "MENU", .home, "Menu")] {
+        d.art.stroke(.rect(d.at(x, y + 8.4, 2.4, 2.4)), ink, 0.45)
+        d.compass(x, y, inner: 0, outer: 13, [(.play, "Play, or open"), (.right, "Plus: next"), (.stop, "Stop, or back"), (.left, "Minus: previous")], repeats: true)
+        for (top, words, key, label) in [(68.4, "ON", Device.Key.on, "On: then plus or minus for the volume"), (81.8, "MENU", .home, "Menu")] {
             let form = Form.circle(26.9, top, 4.2)
-            d.art.fill(.circle(26.9, top, 4.8), 0x16254A)
+            d.art.fill(.circle(26.9, top, 4.8), panel.darker(0.42))
             d.raised(form, 0xD9DDE1, height: 0.8, shine: 0.6)
             d.art.text(words, CGRect(at: 26.9, top, 8, 2.6), Typeface(.neueBold, 1.8), ink, .centre)
             d.key(form, key, label, reach: 2.2)

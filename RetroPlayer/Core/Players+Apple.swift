@@ -4,18 +4,26 @@ import CoreGraphics
 #endif
 
 extension Blueprint {
-    /// Labels printed on a click wheel.
-    private static func labels(_ d: inout Device, _ x: Double, _ y: Double, _ radius: Double, _ tint: Tint, reach: Double = 0.835, size: Double = 0.142) {
-        let high = radius * 0.098
-        d.art.text("MENU", d.at(x, y - radius * reach, radius, radius * 0.3), Typeface(.neueBold, radius * size), tint, .centre)
-        d.art.fill(Sign.previous(d.at(x - radius * reach, y, high * 2, high)), tint)
-        d.art.fill(Sign.next(d.at(x + radius * reach, y, high * 2, high)), tint)
-        d.art.fill(Sign.playPause(d.at(x, y + radius * reach, high * 1.9, high)), tint)
+    /// Where the labels sit on a click wheel, in shares of its radius, and how big they are. Measured from Apple's own pictures.
+    private struct Labels {
+        var menu = 0.838, skip = 0.8, play = 0.84, size = 1.0
+        static let nanoFirst = Labels(menu: 0.828, skip: 0.76, play: 0.817, size: 1.13)
+        static let nanoThird = Labels(menu: 0.831, skip: 0.78, play: 0.846, size: 1.2)
+        static let nanoFourth = Labels(menu: 0.805, skip: 0.735, play: 0.811, size: 1.12)
+        static let mini = Labels(menu: 0.846, skip: 0.812, play: 0.846, size: 1.18)
     }
 
-    private static func clickWheel(_ d: inout Device, _ skin: Skin, _ x: Double, _ y: Double, _ outer: Double, _ inner: Double, middle: Tint, dish: Bool = true) {
+    private static func labels(_ d: inout Device, _ x: Double, _ y: Double, _ radius: Double, _ tint: Tint, _ at: Labels) {
+        let high = radius * 0.1 * at.size
+        d.art.text("MENU", d.at(x, y - radius * at.menu, radius, radius * 0.3), Typeface(.neueBold, radius * 0.138 * at.size), tint, .centre)
+        d.art.fill(Sign.previous(d.at(x - radius * at.skip, y, high * 1.95, high)), tint)
+        d.art.fill(Sign.next(d.at(x + radius * at.skip, y, high * 1.95, high)), tint)
+        d.art.fill(Sign.playPause(d.at(x, y + radius * at.play, high * 2.3, high)), tint)
+    }
+
+    private static func clickWheel(_ d: inout Device, _ skin: Skin, _ x: Double, _ y: Double, _ outer: Double, _ inner: Double, middle: Tint, dish: Bool = true, at: Labels = Labels()) {
         d.wheel(x, y, outer, inner, Tint(skin.control), middle: middle, dish: dish)
-        labels(&d, x, y, outer, Tint(skin.controlText))
+        labels(&d, x, y, outer, Tint(skin.controlText), at)
         d.parts.append(.init(form: .arc(x, y, inner: inner, outer: outer, from: 0, to: 359.99), action: .ring([.menu, .next, .play, .previous]), label: "Click wheel"))
         d.key(.circle(x, y, inner), .select, "Select")
     }
@@ -41,7 +49,7 @@ extension Blueprint {
         let w = 61.8, up = d.extra * 0.34, low = d.extra * 0.62, tint = Tint(skin.body), isDark = tint.brightness < 0.4
         d.body(.round(CGRect(0, 0, w, 103.5), 6.2), tint, .gloss, roll: 1.1, rim: 0xC8CCD0, rimWidth: 0.55)
         d.display(CGRect(5.6, 5.7 + up, 50.6, 38), pixels: (320, 240), bezel: CGRect(4.6, 4.7 + up, 52.6, 40), corner: 1.6, colour: isDark ? 0x050506 : 0xB9BDC1)
-        clickWheel(&d, skin, w / 2, 72.4 + low, 18.7, 6.9, middle: isDark ? 0x111214 : tint, dish: false)
+        clickWheel(&d, skin, w / 2, 72.4 + low, 18.7, 6.9, middle: isDark ? 0x0A0E11 : tint, dish: false)
         hold(&d, w)
         if isDark { d.shine(d.outline, 0.13, at: 0.5) } else { d.shine(d.outline, 0.16, at: 0.5) }
     }
@@ -109,7 +117,7 @@ extension Blueprint {
         d.art.fill(CGRect(0.6, h - 0.5, w - 1.2, 0.5), .black(0.3))
         d.display(CGRect(8.9, 6.6, 33, 26.3), pixels: (138, 110), bezel: CGRect(8, 5.7, 34.8, 28.1), corner: 1.3, colour: 0x8E97A6)
         d.lcdBack(0xC3CEE4)
-        clickWheel(&d, skin, w / 2, 62.6, 19.2, 6.35, middle: Tint(skin.control).darker(0.02), dish: false)
+        clickWheel(&d, skin, w / 2, 62.6, 19.2, 6.35, middle: Tint(skin.control).darker(0.02), dish: false, at: .mini)
         hold(&d, w)
         d.shine(.round(CGRect(8, 5.7, 34.8, 28.1), 1.3), 0.12)
     }
@@ -118,7 +126,7 @@ extension Blueprint {
         let w = 40.6, up = d.extra * 0.3, low = d.extra * 0.62, tint = Tint(skin.body), isDark = tint.brightness < 0.4
         d.body(.round(CGRect(0, 0, w, 88.9), 3.7), tint, .gloss, roll: 0.9, rim: 0xC8CCD0, rimWidth: 0.4)
         d.display(CGRect(5.1, 5 + up, 30.4, 22.8), pixels: (176, 132), bezel: CGRect(4.5, 4.4 + up, 31.6, 24), corner: 0.8, colour: isDark ? 0x050506 : 0xC3C7CB)
-        clickWheel(&d, skin, w / 2, 62.2 + low, 14.8, 6.3, middle: isDark ? 0x151618 : tint, dish: false)
+        clickWheel(&d, skin, w / 2, 62.2 + low, 14.8, 6.3, middle: isDark ? 0x0B0D0F : tint, dish: false, at: .nanoFirst)
         hold(&d, w)
         d.shine(d.outline, isDark ? 0.12 : 0.18, at: 0.45)
     }
@@ -127,7 +135,7 @@ extension Blueprint {
         let w = 52.3, tint = Tint(skin.body)
         d.body(.round(CGRect(0, 0, w, 69.8), 6.2), tint, .metal, roll: 1, rim: 0xC8CCD0, rimWidth: 0.45)
         d.display(CGRect(6, 5.1, 40.4, 30.3), pixels: (320, 240), bezel: CGRect(4.4, 4.2, 43.6, 32.1), corner: 1.3)
-        clickWheel(&d, skin, w / 2, 52.1, 13.3, 6.5, middle: tint)
+        clickWheel(&d, skin, w / 2, 52.1, 13.3, 6.5, middle: tint, at: .nanoThird)
         // Along the bottom on this one, beside the dock connector.
         d.holdSwitch(CGRect(w * 0.12, 69, 6.8, 1.6), 0xC9CCD0, dx: 1.4)
     }
@@ -145,7 +153,7 @@ extension Blueprint {
         }
         let window = CGRect(2.5, 3.2 + up, 33.7, 42.6)
         d.display(CGRect(4.25, 4.5 + up, 30.2, 40.2), pixels: (240, 320), bezel: window, corner: 1.2, sunk: false)
-        clickWheel(&d, skin, w / 2, 67.1 + low, 14.4, 6.6, middle: tint)
+        clickWheel(&d, skin, w / 2, 67.1 + low, 14.4, 6.6, middle: tint, at: .nanoFourth)
         d.holdSwitch(CGRect(w * 0.1, -0.7, w * 0.13, 1.4), tint, dx: 1.3)
         d.shine(.round(window, 1.2), 0.13)
     }
@@ -256,11 +264,13 @@ extension Blueprint {
         d.art.group(blur: 0.5) { $0.stroke(hub, .black(0.35), 0.8) }
         d.art.fill(hub, .slant(hub.bounds, tint.lighter(0.14), tint, tint.darker(0.12)))
         d.art.stroke(hub, .slant(hub.bounds, .white(0.7), .black(0.3)), 0.18)
-        d.art.fill(Sign.plus(d.at(x, y - 9.9, 2, 2), 0.45), ink)
-        d.art.fill(Sign.minus(d.at(x, y + 9.9, 2, 2), 0.45), ink)
-        d.art.fill(Sign.previous(d.at(x - 9.9, y, 2.8, 1.4)), ink)
-        d.art.fill(Sign.next(d.at(x + 9.9, y, 2.8, 1.4)), ink)
-        d.art.fill(Sign.playPause(d.at(x, y, 4.2, 1.9)), tint.brightness < 0.4 ? .white(0.85) : Tint(0x3C4046))
+        d.art.fill(Sign.plus(d.at(x, y - 10.2, 2, 2), 0.45), ink)
+        d.art.fill(Sign.minus(d.at(x, y + 10, 2, 2), 0.45), ink)
+        d.art.fill(Sign.previous(d.at(x - 10.15, y, 2.8, 1.45)), ink)
+        d.art.fill(Sign.next(d.at(x + 10.15, y, 2.8, 1.45)), ink)
+        // Black on silver, white on slate, and light grey on the colours.
+        let sign: Tint = ring.brightness < 0.4 ? (tint.brightness > 0.4 ? 0x1C1D1F : ink) : tint.brightness > 0.68 ? ink : 0xB4BABF
+        d.art.fill(Sign.playPause(d.at(x, y, 4.6, 2.2)), sign)
         let quarter: [(Double, Device.Key, String)] = [(-135, .louder, "Volume up"), (-45, .next, "Next"), (45, .quieter, "Volume down"), (135, .previous, "Previous")]
         for (start, key, label) in quarter { d.key(.arc(x, y, inner: 7.4, outer: 12.45, from: start, to: start + 90), key, label, repeats: key == .louder || key == .quieter) }
         d.key(hub, .play, "Play or pause")

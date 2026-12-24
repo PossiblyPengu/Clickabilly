@@ -124,8 +124,9 @@ func settings(_ entries: [Firmware.Entry]) -> [Firmware.Entry] {
     return menus.max { a, b in a.filter { if case .clicker = $0.kind { true } else { false } }.count < b.filter { if case .clicker = $0.kind { true } else { false } }.count } ?? []
 }
 
-func showing(_ screen: String, _ firmware: Firmware) -> Showing {
+func showing(_ screen: String, _ firmware: Firmware, on skin: Skin) -> Showing {
     var now = Showing()
+    now.casing = skin.edge ?? skin.body
     now.track = Track(uri: "a", title: screen == "long" ? "A Rather Long Name for a Song That Won't Fit" : "Velvet Harbour", artist: "The Placeholders", album: "Paper Satellites", duration: 254)
     now.isPlaying = screen != "paused"
     now.elapsed = 97
@@ -233,12 +234,12 @@ for name in arguments.dropFirst(2) {
         svg.draw(over.steps)
     }
     if let glass = device.glass {
-        let clip = svg.id(), picture = blueprint.firmware.picture(showing(screen, blueprint.firmware))
+        let clip = svg.id(), picture = blueprint.firmware.picture(showing(screen, blueprint.firmware, on: skin))
         svg.defs += "<clipPath id='\(clip)'>\(svg.path(.round(glass.frame, glass.corner)))/></clipPath>"
         svg.out += "<g clip-path='url(#\(clip))'><g transform='translate(\(glass.frame.minX) \(glass.frame.minY)) scale(\(glass.frame.width / glass.pixels.width) \(glass.frame.height / glass.pixels.height))'>"
         svg.draw(picture.drawing.steps)
         if let scroller = picture.scroller {
-            let now = showing(screen, blueprint.firmware), area = scroller.area, inner = svg.id()
+            let now = showing(screen, blueprint.firmware, on: skin), area = scroller.area, inner = svg.id()
             svg.defs += "<clipPath id='\(inner)'>\(svg.path(.rect(area)))/></clipPath>"
             svg.out += "<g clip-path='url(#\(inner))'>"
             for index in now.rows.indices {

@@ -34,6 +34,12 @@ struct Tint: Hashable, Sendable, ExpressibleByIntegerLiteral {
     var brightness: Double {
         (0.299 * Double(hex >> 16 & 0xFF) + 0.587 * Double(hex >> 8 & 0xFF) + 0.114 * Double(hex & 0xFF)) / 255
     }
+
+    /// Whether it has hardly any colour in it.
+    var isGrey: Bool {
+        let parts = [hex >> 16 & 0xFF, hex >> 8 & 0xFF, hex & 0xFF]
+        return parts.max()! - parts.min()! < 12
+    }
 }
 
 /// An outline to fill or stroke. Holes are cut wherever a path covers itself twice.
@@ -287,6 +293,11 @@ extension CGRect {
 enum Sign {
     static func play(_ r: CGRect) -> [Form] { [.polygon([(r.minX, r.minY), (r.maxX, r.midY), (r.minX, r.maxY)])] }
     static func back(_ r: CGRect) -> [Form] { [.polygon([(r.maxX, r.minY), (r.minX, r.midY), (r.maxX, r.maxY)])] }
+    /// An arrow with a short tail, pointing left.
+    static func arrowLeft(_ r: CGRect) -> [Form] {
+        let head = r.minX + r.width * 0.55, half = r.height * 0.19
+        return [.polygon([(r.minX, r.midY), (head, r.minY), (head, r.midY - half), (r.maxX, r.midY - half), (r.maxX, r.midY + half), (head, r.midY + half), (head, r.maxY)])]
+    }
     static func up(_ r: CGRect) -> [Form] { [.polygon([(r.midX, r.minY), (r.maxX, r.maxY), (r.minX, r.maxY)])] }
     static func down(_ r: CGRect) -> [Form] { [.polygon([(r.minX, r.minY), (r.maxX, r.minY), (r.midX, r.maxY)])] }
     static func pause(_ r: CGRect) -> [Form] {
