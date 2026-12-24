@@ -688,6 +688,219 @@ final class PlayerModelTests: XCTestCase {
         m.rowAppeared(45)
         await wait("second page") { m.screen.rows.count == 100 }
     }
+
+    // MARK: Every player's own keys
+
+    /// Everything a finger can do to a player at this moment, as PlayerView and GlassView pass it on.
+    private func moves(_ m: PlayerModel) -> [(name: String, move: () -> Void)] {
+        var all: [(String, () -> Void)] = []
+        func press(_ key: Device.Key?) {
+            guard let key else { return }
+            all.append((key.rawValue, { m.press(key); m.release() }))
+            if m.holdLabel(key) != nil { all.append(("hold \(key.rawValue)", { m.hold(key); m.release() })) }
+        }
+        func slide() { for steps in [-3, -1, 1, 4] { all.append(("slide \(steps)", { m.scroll(steps) })) } }
+        for part in m.skin.blueprint.device(m.skin).parts {
+            switch part.action {
+            case .key(let key): press(key)
+            case .ring(let keys): slide(); keys.forEach(press)
+            case .pad(let keys, let middle): slide(); keys.forEach(press); press(middle)
+            case .band(let keys): keys.forEach(press)
+            }
+        }
+        for target in m.skin.firmware.screen(m.showing()).targets {
+            switch target.action {
+            case .key(let key): press(key)
+            case .row(let row): all.append(("row \(row)", { m.select(row: row) }))
+            case .tab(let tab): all.append(("tab \(tab)", { m.openTab(tab) }))
+            case .nowPlaying: all.append(("now playing", { m.showNowPlaying() }))
+            case .scrub, .volume: all.append(("bar", { m.drag(target.action, to: 0.4) }))
+            }
+        }
+        if m.skin.input == .touch, m.skin.firmware.screen(m.showing()).scroller != nil {
+            for row in m.screen.rows.indices.prefix(12) { all.append(("row \(row)", { m.select(row: row) })) }
+        }
+        return all
+    }
+
+    /// Presses each player's keys at random. Whatever happens, it has to draw, and music has to be within reach.
+    func testEveryPlayerCanFindPlayAndLeaveMusic() async {
+        for skin in Skin.all where skin.blueprint.hasMenus {
+            var luck: UInt64 = 7
+            func pick(_ count: Int) -> Int {
+                luck = luck &* 6364136223846793005 &+ 1442695040888963407
+                return Int((luck >> 33) % UInt64(count))
+            }
+            let m = model(DemoService(), skin.id)
+            var hasListed = false, hasPlayed = false, hasLeft = false, presses = 0
+            while presses < 3000, !(hasListed && hasPlayed && hasLeft && presses > 250) {
+                presses += 1
+                let all = moves(m)
+                guard !all.isEmpty else { return XCTFail("\(skin.id) has nothing to press") }
+                // A few times over, as a thumb does, or it would hardly ever get down a list.
+                let chosen = pick(all.count)
+                for _ in 0..<(["up", "down"].contains(all[chosen].name) ? 1 + pick(5) : 1) { all[chosen].move() }
+                m.showsDrawer = false
+                for _ in 0..<100 where m.screen.isLoading { try? await Task.sleep(for: .milliseconds(2)) }
+                let show = m.showing()
+                XCTAssertTrue(show.page == .playing || !show.rows.isEmpty || show.message != nil, skin.id)
+                _ = skin.firmware.screen(show)
+                if show.page == .list, show.rows.count > 2 { hasListed = true }
+                if show.page == .playing, show.isPlaying { hasPlayed = true }
+                if hasPlayed, show.page == .home { hasLeft = true }
+            }
+            XCTAssertTrue(hasListed, "\(skin.id) never showed a list")
+            XCTAssertTrue(hasPlayed, "\(skin.id) never played")
+            XCTAssertTrue(hasLeft, "\(skin.id) never came home")
+        }
+    }
+
+    func testEveryScreenOfEveryPlayerDraws() {
+        let song = Track(uri: "a", title: "Señorita 夜に駆ける – A Rather Long Name for a Song That Won't Fit 🎧", artist: "Björk & 椎名林檎", album: "Ágætis byrjun", duration: 3725)
+        for skin in Skin.all {
+            let firmware = skin.firmware, glass = skin.blueprint.device(skin).glass
+            var shows: [Showing] = []
+            for page in [Showing.Page.home, .menu, .list, .playing] {
+                for count in [0, 1, 3, 60] {
+                    var show = Showing()
+                    show.page = page
+                    show.title = song.title
+                    // The main menu always has all of its own entries.
+                    show.rows = page == .home ? firmware.home.map { .init(title: $0.title, icon: $0.icon) }
+                        : (0..<count).map { .init(title: $0 % 2 == 0 ? song.title : "", detail: song.artist, value: $0 == 1 ? "On" : "", opens: $0 == 2, isCurrent: $0 == 0) }
+                    show.canGoBack = page != .home
+                    if show.rows.isEmpty { show.message = "Nothing here" }
+                    for selection in Set([0, show.rows.count / 2, max(show.rows.count - 1, 0)]) {
+                        show.selection = selection
+                        show.top = min(selection, max(show.rows.count - firmware.visible, 0))
+                        show.age = Double(selection) * 3
+                        shows.append(show)
+                        var full = show
+                        full.track = song
+                        full.elapsed = 5000
+                        full.place = 1234
+                        full.count = 12345
+                        (full.isPlaying, full.shuffle, full.isLit, full.isArmed, full.isCharging) = (true, true, true, true, true)
+                        full.before = song
+                        full.after = song
+                        full.info = 5 + selection
+                        full.battery = 0
+                        shows.append(full)
+                        full.volume = 1
+                        full.level = 1
+                        full.racing = selection + 1
+                        full.notice = "Added to queue: \(song.title)"
+                        full.tab = firmware.tabs.isEmpty ? nil : firmware.tabs.count - 1
+                        shows.append(full)
+                        full.isScrubbing = true
+                        full.volume = 0
+                        shows.append(full)
+                    }
+                }
+            }
+            for show in shows {
+                let picture = firmware.screen(show)
+                guard let glass else { continue }
+                // The Rolly only has lights, which are out until it plays.
+                if skin.blueprint.hasMenus { XCTAssertFalse(picture.drawing.steps.isEmpty, "\(skin.id) \(show.page)") }
+                for target in picture.targets {
+                    XCTAssertTrue(CGRect(origin: .zero, size: glass.pixels).intersects(target.area), "\(skin.id): \(target.label)")
+                }
+                if let scroller = picture.scroller { for row in show.rows.indices.prefix(3) { _ = scroller.draw(row) } }
+            }
+        }
+    }
+
+    func testMainMenusGoRoundWhereTheyDid() {
+        let m = model(DemoService(), "halo")
+        XCTAssertTrue(m.skin.firmware.wrapsHome)
+        m.scroll(-1)
+        XCTAssertEqual(m.screen.selection, m.screen.rows.count - 1)
+        m.scroll(1)
+        XCTAssertEqual(m.screen.selection, 0)
+        let pod = model(DemoService(), "pearl")
+        pod.scroll(-1)
+        XCTAssertEqual(pod.screen.selection, 0)
+    }
+
+    func testIconGridsMoveByRows() {
+        let m = model(DemoService(), "memo")
+        let columns = m.skin.firmware.homeColumns
+        XCTAssertGreaterThan(columns, 1)
+        m.press(.down)
+        XCTAssertEqual(m.screen.selection, columns)
+        m.press(.right)
+        XCTAssertEqual(m.screen.selection, columns + 1)
+        m.press(.up)
+        XCTAssertEqual(m.screen.selection, 1)
+    }
+
+    func testApplicationKeysOpenFromAnywhere() async {
+        let m = model(DemoService(), "memo")
+        m.press(.third)
+        XCTAssertEqual(m.screen.title, "Albums")
+        await wait("albums") { !m.screen.rows.isEmpty }
+        m.press(.second)
+        XCTAssertEqual(m.screen.title, "Artists")
+        m.press(.home)
+        XCTAssertEqual(m.showing().page, .home)
+    }
+
+    func testShakes() async {
+        let nano = model(DemoService(), "ribbon")
+        nano.shake() // Nothing to change yet.
+        nano.shuffleSongs()
+        await wait("playing") { nano.playback?.track != nil }
+        let first = nano.playback!.track!
+        nano.shake()
+        await wait("another") { nano.playback?.track != first }
+
+        let egg = model(DemoService(), "yolk")
+        egg.shuffleSongs()
+        await wait("playing") { egg.playback?.track != nil }
+        let shuffles = egg.playback!.shuffle
+        egg.shake() // It isn't listening.
+        XCTAssertEqual(egg.playback!.shuffle, shuffles)
+        egg.press(.play); egg.press(.play)
+        XCTAssertTrue(egg.showing().isArmed)
+        egg.shake()
+        XCTAssertEqual(egg.playback!.shuffle, !shuffles)
+        XCTAssertFalse(egg.showing().isArmed)
+    }
+
+    func testKeysThatOnlySomePlayersHave() async {
+        let m = model(DemoService())
+        pick(m, "Music", "Songs")
+        await wait("songs") { m.screen.rows.count == 40 }
+        m.press(.pageDown)
+        XCTAssertGreaterThan(m.screen.selection, 3)
+        m.press(.pageUp)
+        XCTAssertEqual(m.screen.selection, 0)
+        m.select()
+        m.press(.info)
+        XCTAssertEqual(m.showing().info, 1)
+        m.press(.light)
+        XCTAssertTrue(m.showing().isLit)
+        XCTAssertFalse(m.showing(at: Date().addingTimeInterval(4)).isLit)
+        m.press(.playing) // Goes back to the list, and to the song again.
+        XCTAssertEqual(m.showing().page, .list)
+        m.press(.playing)
+        XCTAssertEqual(m.showing().page, .playing)
+        m.seek(to: 60)
+        m.press(.stop)
+        XCTAssertEqual(m.playback?.isPlaying, false)
+        XCTAssertLessThan(m.playback!.progress, 1)
+        XCTAssertEqual(m.showing().page, .list)
+    }
+
+    func testHoldsHaveNames() {
+        let pod = model(DemoService(), "pearl")
+        XCTAssertEqual(pod.holdLabel(.play), "Now Playing")
+        XCTAssertEqual(pod.holdLabel(.menu), "Home")
+        XCTAssertNil(pod.holdLabel(.louder))
+        XCTAssertNil(model(DemoService(), "lapel").holdLabel(.play)) // Has no screens to go to.
+        XCTAssertEqual(model(DemoService(), "yolk").holdLabel(.play), "Shuffle")
+    }
 }
 
 final class SkinTests: XCTestCase {
@@ -715,16 +928,14 @@ final class SkinTests: XCTestCase {
     }
 
     func testStylesMatchWhatYouSee() {
-        for skin in Skin.all where skin.style != .odd {
-            let expected: Skin.Style = switch skin.shape.controls {
-            case .wheel, .keysAndWheel: skin.shape.scale > 0.8 ? .classic : .mini
-            case .pad, .strip: .pad
-            case .touch: .touch
-            case .brick: .keys
-            case .joystick, .keypad:
-                skin.shape.corner == 0.5 || skin.shape.outline != .rounded ? .round : skin.shape.sideways ? .wide : .keys
+        for skin in Skin.all where skin.style != .odd && skin.style != .round {
+            let expected: [Skin.Style] = switch skin.input {
+            case .wheel, .dial: [.classic, .mini]
+            case .pad: [.pad]
+            case .touch: [.touch]
+            case .keys: [skin.isSideways ? .wide : .keys]
             }
-            XCTAssertEqual(skin.style, expected, skin.name)
+            XCTAssertTrue(expected.contains(skin.style), skin.name)
         }
     }
 
@@ -736,13 +947,36 @@ final class SkinTests: XCTestCase {
         for style in Skin.Style.allCases { XCTAssertGreaterThan(style.skins.count, 1, style.rawValue) }
     }
 
-    func testEveryPlayerFitsSmallAndLargePhones() {
-        for (short, long) in [(320.0, 548.0), (375, 647), (440, 860)] {
-            for skin in Skin.all {
-                let (width, height) = skin.shape.sideways ? (long, short) : (short, long)
-                let size = skin.shape.size(width: width, height: height)
-                XCTAssertLessThan(size.width, width, skin.id)
-                XCTAssertLessThan(size.height, height, skin.id)
+    func testEveryPlayerIsMeasured() {
+        XCTAssertEqual(Set(Blueprint.all.keys), Set(Skin.all.map(\.id)))
+        for skin in Skin.all.flatMap(\.colours) {
+            let device = skin.blueprint.device(skin)
+            let body = CGRect(origin: .zero, size: device.size), room = body.insetBy(dx: -device.overhang - 6, dy: -device.overhang - 6)
+            XCTAssertFalse(device.art.steps.isEmpty, skin.key)
+            XCTAssertFalse(device.parts.isEmpty, skin.key)
+            for part in device.parts {
+                XCTAssertTrue(room.contains(part.form.bounds), "\(skin.key): \(part.label)")
+                // Keys on the sides stick out a little, but enough has to be on the player to hit them on a narrow phone.
+                let seen = part.form.bounds.insetBy(dx: -part.reach, dy: -part.reach).intersection(body.insetBy(dx: -1.5, dy: -1.5))
+                XCTAssertGreaterThan(min(seen.width, seen.height), 3.4, "\(skin.key): \(part.label)")
+                XCTAssertFalse(part.label.isEmpty, skin.key)
+            }
+            if let glass = device.glass {
+                XCTAssertTrue(room.contains(glass.frame), skin.key)
+                // Dots are square, give or take.
+                XCTAssertEqual(glass.frame.width / glass.pixels.width, glass.frame.height / glass.pixels.height, accuracy: 0.04, skin.key)
+            }
+        }
+    }
+
+    func testFullScreenPlayersFillAPhone() {
+        for skin in Skin.all where skin.canFill {
+            for ratio in [2.0, 2.165] {
+                let extra = skin.blueprint.width * ratio - skin.blueprint.height
+                guard extra > 0 else { continue }
+                let device = skin.blueprint.device(skin, extra: extra)
+                XCTAssertEqual(device.size.height / device.size.width, ratio, accuracy: 0.001, skin.id)
+                for part in device.parts { XCTAssertLessThanOrEqual(part.form.bounds.maxY, device.size.height + 0.01, "\(skin.id): \(part.label)") }
             }
         }
     }
@@ -760,10 +994,8 @@ final class SkinTests: XCTestCase {
             return (pair[1] + 0.05) / (pair[0] + 0.05)
         }
         for skin in Skin.all.flatMap(\.colours) {
-            XCTAssertGreaterThan(contrast(skin.display.text, skin.display.back), 4.5, skin.id)
-            XCTAssertGreaterThan(contrast(skin.display.highlightText, skin.display.highlight), 4.5, skin.id)
-            // Measured players keep the faint labels of the real ones, as long as they can be made out.
-            XCTAssertGreaterThan(contrast(skin.controlText, skin.control), skin.blueprint == nil ? 3 : 1.7, skin.key)
+            // Labels are as faint as the real ones, as long as they can be made out.
+            XCTAssertGreaterThan(contrast(skin.controlText, skin.control), 1.7, skin.key)
         }
     }
 

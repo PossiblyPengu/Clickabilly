@@ -172,7 +172,7 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Red", 0xB8202F, control: 0xF4F4F5, text: 0x8E1A26),
              ]),
         // Touch pads
-        Skin(id: "campfire", name: "Campfire", basis: "Zune 30 (2006)", style: .pad, body: 0x5A4032,
+        Skin(id: "campfire", name: "Campfire", basis: "Zune 30 (2006)", style: .keys, body: 0x5A4032,
              control: 0x4A3327, controlText: 0xE9D9CB,
              backdrop: .init(pattern: .stripes, top: 0x7F9A6B, bottom: 0x5E7A4C),
              colour: "Brown", paints: [

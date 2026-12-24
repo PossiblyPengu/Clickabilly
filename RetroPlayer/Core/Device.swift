@@ -171,11 +171,11 @@ struct Showing: Equatable, Sendable {
 
     var page = Page.home
     var title = ""
-    /// The first entry of the main menu is called this.
     var rows: [Row] = []
     var selection = 0
     /// The first row in view.
     var top = 0
+    /// Always there when a menu or list has no rows.
     var message: String?
 
     var track: Track?

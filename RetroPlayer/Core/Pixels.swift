@@ -156,7 +156,8 @@ struct PixelFont: Sendable {
         }
         let key = "\(letter)\(height)"
         if let glyph = Self.known[key] { return glyph }
-        let glyph = Self.outside?(letter, height) ?? Glyph(width: 6, rows: Array(repeating: 0, count: ascent - 7) + [0xF800, 0x8800, 0x8800, 0x8800, 0x8800, 0x8800, 0xF800])
+        let box: [UInt16] = [0xF800, 0x8800, 0x8800, 0x8800, 0x8800, 0x8800, 0xF800]
+        let glyph = Self.outside?(letter, height) ?? Glyph(width: 6, rows: Array(repeating: 0, count: max(ascent - box.count, 0)) + box)
         Self.known[key] = glyph
         return glyph
     }

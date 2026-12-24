@@ -358,10 +358,11 @@ extension Blueprint {
 
     static let nugget = Blueprint(width: 78, height: 37, depth: 18, input: .keys, firmware: .sansaPlain, isLCD: true) { skin, d in
         let w = 78.0, h = 37.0, tint = Tint(skin.body), x = 58.0, y = 18.4
-        // Keys along the top: volume, record; Hold along the bottom.
+        // Keys along the top: power and menu, then a long rocker for the volume. Hold is along the bottom.
         for (left, width) in [(7.8, 6.6), (20.4, 14)] { d.edgeKey(CGRect(left, left < 10 ? 1.6 : 1.2, width, 1.8), 0xD5D9DE) }
-        d.key(.rect(CGRect(6.6, -1.4, 9, 5)), .quieter, "Volume down", reach: 1, repeats: true, sinks: false)
-        d.key(.rect(CGRect(20.4, -1.8, 14, 5)), .louder, "Volume up", reach: 1, repeats: true, sinks: false)
+        d.key(.rect(CGRect(6.6, -1.4, 9, 5)), .home, "Main menu", reach: 1, sinks: false)
+        d.key(.rect(CGRect(20.4, -1.8, 7, 5)), .louder, "Volume up", reach: 1, repeats: true, sinks: false)
+        d.key(.rect(CGRect(27.4, -1.8, 7, 5)), .quieter, "Volume down", reach: 1, repeats: true, sinks: false)
         d.edgeKey(CGRect(20.5, h - 2.7, 9, 1.8), 0xD5D9DE)
         // A waist between the display and a flared end.
         let form = Form.path([.move(CGPoint(x: 1.6, y: 6)), .curve(CGPoint(x: 2.2, y: 2.6), CGPoint(x: 3.4, y: 2.2), CGPoint(x: 6, y: 2.2)), .line(CGPoint(x: 34, y: 2.4)), .curve(CGPoint(x: 41, y: 2.4), CGPoint(x: 42, y: 0.2), CGPoint(x: 49, y: 0.2)),

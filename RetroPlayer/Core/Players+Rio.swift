@@ -42,7 +42,7 @@ extension Blueprint {
         d.key(menu, .menu, "Menu", reach: 1.8)
         d.compass(sx, sy, inner: 3, outer: 9, [(.up, "Play or pause, or up"), (.right, "Next"), (.down, "Stop, or down"), (.left, "Previous, or back")], repeats: true)
         d.key(.circle(sx, sy, 3.4), .select, "Stick", reach: 0)
-        d.key(.rect(CGRect(38, -4, 9.6, 5.4)), .quieter, "Volume down", reach: 0.4, repeats: true, sinks: false)
+        d.key(.rect(CGRect(38, -4, 9.6, 6)), .quieter, "Volume down", reach: 0.4, repeats: true, sinks: false)
         d.key(.rect(CGRect(48, -4, 13, 6)), .louder, "Volume up", reach: 0.4, repeats: true, sinks: false)
         d.key(.rect(CGRect(5, 6, 12, 8)), .power, "Turn the display off", sinks: false)
         d.shine(glass, 0.3, at: 0.35)
