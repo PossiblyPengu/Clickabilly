@@ -277,8 +277,9 @@ extension Firmware {
             let art = CGRect(12, 3, 52, 52)
             for (dx, dy, tint) in [(1.5, 2, Tint.black(0.28)), (0, 0, dark.darker(0.25)), (-1.2, -1.2, .white(0.95))] { d.fill((row.icon ?? .music).forms(art.offsetBy(dx: dx, dy: dy)), tint) }
             for dot in 0..<now.rows.count { d.fill(.circle(80 + Double(dot) * 10, 15, dot == now.selection ? 3.4 : 1.8), .white(dot == now.selection ? 1 : 0.7)) }
-            for (dx, dy) in [(-1.0, 0.0), (1, 0), (0, -1), (0, 1), (1, 1), (-1, 1)] { d.text(row.title, CGRect(20 + dx, 40 + dy, 104, 22), Typeface(.helveticaBold, 18), dark.darker(0.5), .trailing) }
-            d.text(row.title, CGRect(20, 40, 104, 22), Typeface(.helveticaBold, 18), .white(), .trailing)
+            let type = Typeface(.helveticaBold, row.title.count > 8 ? 16 : 18)
+            for (dx, dy) in [(-1.0, 0.0), (1, 0), (0, -1), (0, 1), (1, 1), (-1, 1)] { d.text(row.title, CGRect(20 + dx, 40 + dy, 104, 22), type, dark.darker(0.5), .trailing) }
+            d.text(row.title, CGRect(20, 40, 104, 22), type, .white(), .trailing)
         } else if now.page == .playing, let track = now.track {
             stripes(0x5B6E86, 0x27323F)
             d.text(now.clock, CGRect(3, 0, 50, 13), Typeface(.roundBold, 10.5), .white())

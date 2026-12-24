@@ -866,9 +866,12 @@ final class PlayerModelTests: XCTestCase {
     func testHoldSwitchesCanBeSlid() {
         var count = 0
         for skin in Skin.all {
-            for part in skin.blueprint.device(skin).parts {
+            let device = skin.blueprint.device(skin)
+            for part in device.parts {
                 guard case .slide(let slider) = part.action else { continue }
                 count += 1
+                // It sits on the edge of the case, where what stands out past the outline is drawn.
+                XCTAssertTrue(device.outline.bounds.insetBy(dx: -2, dy: -2).contains(slider.frame), skin.id)
                 let start = slider.orbit == nil ? slider.frame.centre : CGPoint(x: slider.frame.midX, y: slider.frame.midY)
                 var far = slider.travel
                 if let orbit = slider.orbit {

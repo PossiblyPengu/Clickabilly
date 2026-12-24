@@ -855,6 +855,7 @@ final class PlayerModel {
     func tick() async {
         updateSleepTimer()
         updateBacklight()
+        if volumeLimit != .off { enforceVolumeLimit() }
         if Date().timeIntervalSince(lastRefresh) >= pollDelay() { await refresh() }
     }
 

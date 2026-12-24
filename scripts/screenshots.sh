@@ -18,8 +18,12 @@ for skin in $( (echo "${SKINS:-}" | tr -s ' ' '\n' | grep . || grep -oE 'Skin\(i
     surface=""; case $skin in *@*) surface="-surface ${skin#*@}";; esac
     xcrun simctl launch --terminate-running-process "$phone" com.example.RetroPlayer \
       -skin "${skin%@*}" $surface -screenshot "$screen" -size "$size" >/dev/null
-    sleep 2
-    xcrun simctl io "$phone" screenshot "$out/${skin/\//_}-$shot.png" >/dev/null 2>&1
+    # Until the app is up there is only its empty launch screen, which makes a small file.
+    for try in 1 2 3 4 5 6; do
+      sleep 2
+      xcrun simctl io "$phone" screenshot "$out/${skin/\//_}-$shot.png" >/dev/null 2>&1
+      [ "$(stat -f%z "$out/${skin/\//_}-$shot.png")" -gt 400000 ] && break
+    done
   done
 done
 sips --resampleWidth 500 "$out"/*.png >/dev/null

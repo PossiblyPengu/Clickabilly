@@ -14,6 +14,7 @@ extension Blueprint {
         d.body(wing, 0x1B1C1E, .matte, roll: 2.2)
         let shell = Form.path([.move(p(1, 336)), .curve(p(4, 176), p(130, 58), p(330, 23)), .curve(p(424, 6), p(548, 30), p(580, 84)), .curve(p(604, 140), p(590, 182), p(556, 206)), .curve(p(526, 230), p(530, 268), p(533, 336)),
                                .curve(p(532, 498), p(424, 628), p(265, 628)), .curve(p(106, 628), p(2, 500), p(1, 336)), .close])
+        d.outline = shell
         d.art.group(blur: 0.8) { $0.fill(shell.moved(0.3, 0.6), .black(0.6)) }
         d.art.fill(shell, .slant(shell.bounds, white.lighter(0.7), white, white.darker(0.2)))
         d.art.stroke(shell, .slant(shell.bounds, .white(0.9), .black(0.35)), 0.3)

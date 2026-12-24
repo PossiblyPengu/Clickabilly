@@ -12,8 +12,10 @@ final class KeyClickPlayer {
     /// Prepares the click players and an ambient session, which mixes with the music.
     func prepare() {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.ambient)
-        try? session.setActive(true)
+        do {
+            try session.setCategory(.ambient)
+            try session.setActive(true)
+        } catch {} // Never activate the default kind, which would stop the music.
 
         if pools.isEmpty {
             for voice in PlayerModel.KeyClickVoice.allCases {

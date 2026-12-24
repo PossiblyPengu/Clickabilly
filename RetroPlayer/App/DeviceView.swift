@@ -26,7 +26,10 @@ struct DeviceView: View {
                 .accessibilityAddTraits(.isButton)
                 .ignoresSafeArea()
         }
-        .background { HiddenVolumeSlider().frame(width: 1, height: 1) }
+        .background {
+            // Elsewhere the player has no way to show the volume, so iOS does. A limit always needs the slider.
+            if model.screen.kind == .nowPlaying || skin.firmware.showsVolume || model.volumeLimit != .off { HiddenVolumeSlider().frame(width: 1, height: 1) }
+        }
         .animation(.easeInOut(duration: 0.25), value: skin.key)
         .animation(.easeInOut(duration: 0.25), value: fills)
         .animation(.easeInOut(duration: 0.25), value: model.size)
