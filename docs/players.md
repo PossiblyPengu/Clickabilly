@@ -37,10 +37,37 @@ photo that was cropped to the player's edges. They are good to about half a perc
 | Sansa Connect | 52 × 91 × 16 | 240 × 320, 2.2" | Rockbox | Manual |
 | Sansa Fuze+ | 50 × 88 × 9.7 | 240 × 320, 2.4" | Rockbox | Manual |
 | Sansa Express | 77 × 25 × 16 | 128 × 64 OLED, 1.1" | Manual | Manual |
-| Sansa m200 | 78 × 37 × 18 | 128 × 64, 1.2" | Rockbox | Manual |
+| Sansa m200 | 78 × 37 × 18 | 128 × 64, 1.2" | Rockbox, maker's brochure | Maker's brochure |
 | Sansa Shaker | 38 × 69 × 38 | none | Manual | none |
+| Zune 30 | 61.3 × 112.2 × 14.7 | 240 × 320, 3" | Manual | Manual |
+| Zune 4 | 41.4 × 91.5 × 8.5 | 240 × 320, 1.8" | Manual | Manual |
+| Zune HD | 52.7 × 102.1 × 8.9 | 272 × 480 OLED, 3.3" | Manual | Manual |
+| Zen Micro | 51 × 84 × 19 | 160 × 104, one colour | Manual | Manual |
+| MuVo TX | 74 × 36.7 × 16 | 96 × 32, one colour | Manual | Manual |
+| iriver H10 (5 GB) | 54 × 95.5 × 16 | 128 × 128, 1.5" | Rockbox, Manual | Manual |
+| iriver iFP-100 | 80 × 32 × 25 | 128 × 64, one colour | Manual | Manual |
+| iriver T10 | 85.8 × 40.8 × 29.4 | 128 × 64 OLED | Manual | Manual |
+| Rio Cali | 65 × 63.8 × 20 | 100 × 68, one colour | Manual, shop photos | Manual |
+| Rio PMP300 | 63.5 × 89 × 16 | segments, one colour | radiomuseum.org | The same photos |
+| Archos Jukebox 6000 | 82.6 × 115 × 34 | 2 lines of 11 letters | Manual | Manual, Rockbox |
+| Archos 605 WiFi | 122 × 82 × 15 | 800 × 480, 4.3" | Manual | Manual |
+| Cowon D2 | 78 × 55.4 × 16.6 | 320 × 240, 2.5" | Manual | Manual |
+| Palm Zire 71 | 73.7 × 114.3 × 17 | 320 × 320, 2.5" | Manual | Manual; the player as in the Zire 72's, which ran the same one |
+| BeoSound 2 | 73 × 73 × 23 | none | Manual, beocentral.com | none |
+| Philips eXpanium EXP3360 | 130 × 130 × 28 | segments, one colour | Manual | Manual |
+| Walkman Bean | 68.2 × 28.8 × 26 | one line, OLED | Manual | Manual |
+| Rolly | 65 × 104 × 62 | lights | Manual, sony.jp | Manual |
+| MobiBLU DAH-1500i | 24 × 24 × 24 | 1", OLED | Reviews | Reviews |
+| Casio WMP-1 | 62 × 60 × 19 | segments, one colour | Casio's own pages | Casio's own pages |
+
+Least certain, because the sources disagree or only show them at an angle: the outline of the T10, the Rolly's and the
+eXpanium's curves, the angle the Bean is seen from, and the dial colours of the blue and orange cubes.
+
+The cube has keys on three sides, so those are laid out flat, one above the other.
 
 ## Measured layouts
+
+These are the first measurements. The drawings in `RetroPlayer/Core/Players+*.swift` are in millimetres and newer.
 
 ```
 pearl/marathon  corner .10  bezel x.075-.925 y.045-.435  screen x.09-.91 y.055-.425  wheel (.5,.70) d.605  button d.223

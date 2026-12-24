@@ -64,7 +64,7 @@ struct Drawer: View {
                         }
                     }
                 }
-                Section { NavigationLink("How It Works") { Help(input: model.skin.input) } }
+                Section { NavigationLink("How It Works") { Help(blueprint: model.skin.blueprint) } }
             }
             .navigationTitle("Clickabilly")
             .navigationBarTitleDisplayMode(.inline)
@@ -228,7 +228,8 @@ private struct Library: View {
 }
 
 private struct Help: View {
-    let input: Device.Input
+    let blueprint: Blueprint
+    private var input: Device.Input { blueprint.input }
 
     var body: some View {
         List {
@@ -247,10 +248,19 @@ private struct Help: View {
                 }
             }
             Section("Shortcuts") {
-                item("Hold Menu or Back", "Goes to the main menu.")
-                item("Hold Play", "Goes to Now Playing.")
+                if blueprint.hasMenus {
+                    item("Hold Menu or Back", "Goes to the main menu.")
+                    item("Hold Play", "Goes to Now Playing.")
+                    item(input == .touch ? "Hold a song" : "Hold the middle on a song", "Adds it to the queue, after the current song.")
+                } else if blueprint.shake == .shuffle {
+                    item("Hold Play", "Turns shuffle on or off.")
+                }
                 item("Hold Next or Previous", "Winds through the song.")
-                item(input == .touch ? "Hold a song" : "Hold the middle on a song", "Adds it to the queue, after the current song.")
+                switch blueprint.shake {
+                case .another: item("Shake it", "Shuffles, and plays something else.")
+                case .shuffle: item("Press Play twice, then shake it", "Turns shuffle on or off, and plays something else.")
+                case nil: EmptyView()
+                }
             }
             Section("Here") {
                 item("Tap the table", "Opens these settings. In Full Screen, look for Clickabilly in the player's own menu.")
