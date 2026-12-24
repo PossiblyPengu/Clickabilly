@@ -30,15 +30,15 @@ extension Firmware {
 
     /// Pictures of under a megapixel at the back, and fewer still at the front.
     static let touchLens = Lens(
-        rear: .init(sizes: [.init(720, 960)], detail: 0.78, grain: 0.34, colour: 1.08, contrast: 1.08, warmth: 0.06, shading: 0.16, rate: 30, quality: 0.72),
-        front: .init(sizes: [.init(480, 640)], detail: 0.7, grain: 0.5, colour: 0.94, contrast: 1.02, warmth: 0.1, shading: 0.1, rate: 30, quality: 0.66),
+        rear: .init(sizes: [.init(720, 960)], detail: 0.66, grain: 0.5, colour: 1.1, contrast: 1.2, warmth: 0.08, shading: 0.2, rate: 30, quality: 0.72),
+        front: .init(sizes: [.init(480, 640)], detail: 0.6, grain: 0.8, colour: 0.9, contrast: 1.14, warmth: 0.14, shading: 0.14, rate: 30, quality: 0.66),
         finder: CGRect(0, 0, 320, 427)
     ) { touchCamera($0, height: 480) }
 
     /// Five megapixels and a flash, with a longer display to look at.
     static let tallTouchLens = Lens(
-        rear: .init(sizes: [.init(1936, 2592)], detail: 0.9, grain: 0.14, colour: 1.05, contrast: 1.04, warmth: 0.02, shading: 0.08, rate: 30, quality: 0.86),
-        front: .init(sizes: [.init(960, 1280)], detail: 0.8, grain: 0.26, colour: 1, contrast: 1.02, warmth: 0.05, shading: 0.08, rate: 30, quality: 0.8),
+        rear: .init(sizes: [.init(1936, 2592)], detail: 0.82, grain: 0.24, colour: 1.08, contrast: 1.08, warmth: 0.03, shading: 0.1, rate: 30, quality: 0.86),
+        front: .init(sizes: [.init(960, 1280)], detail: 0.74, grain: 0.42, colour: 1, contrast: 1.08, warmth: 0.06, shading: 0.1, rate: 30, quality: 0.8),
         hasFlash: true, finder: CGRect(0, 0, 320, 472), shootsWithVolume: true
     ) { touchCamera($0, height: 568) }
 
@@ -206,7 +206,7 @@ extension Firmware {
 
     /// A third of a megapixel, soft and rather pale, seen on a display with few colours.
     static let palmLens = Lens(
-        rear: .init(sizes: [.init(640, 480), .init(320, 240), .init(160, 120)], detail: 0.6, grain: 0.55, colour: 0.8, contrast: 1.12, warmth: -0.12, shading: 0.34, rate: 9, quality: 0.45, shades: 32),
+        rear: .init(sizes: [.init(640, 480), .init(320, 240), .init(160, 120)], detail: 0.52, grain: 0.9, colour: 0.72, contrast: 1.26, warmth: -0.16, shading: 0.42, rate: 9, quality: 0.45, shades: 32),
         finder: CGRect(0, 0, 320, 240), dots: 1, memory: 14_690_000, hasSheet: true
     ) { now in
         var inner = Drawing(), picture = Picture()

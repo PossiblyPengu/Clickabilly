@@ -348,7 +348,7 @@ final class Darkroom: @unchecked Sendable {
         }
         if eye.grain > 0, let noise {
             // Dots that differ from one picture to the next, around a middle grey that changes nothing.
-            let grain = CIFilter.colorMatrix(), much = eye.grain * 0.3, rest = 0.5 - much / 2
+            let grain = CIFilter.colorMatrix(), much = eye.grain * 0.42, rest = 0.5 - much / 2
             grain.inputImage = noise.transformed(by: .init(translationX: -Double(Int.random(in: 0..<2000)), y: -Double(Int.random(in: 0..<2000)))).cropped(to: small).settingAlphaOne(in: small)
             grain.rVector = CIVector(x: much * 0.7, y: much * 0.15, z: much * 0.15, w: 0)
             grain.gVector = CIVector(x: much * 0.15, y: much * 0.7, z: much * 0.15, w: 0)

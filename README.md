@@ -64,6 +64,15 @@ Players with an FM tuner have a radio, each with its own display and keys:
 - DJ needs Premium, and isn't in every country and language. If Spotify won't start it from here, its page opens in
   Spotify: start it there and come back. Its mood can only be changed there too.
 
+The iPod touches of 2010 and 2012 and the Palm Zire 71 had a camera, and theirs works too:
+
+- Open it with the Camera icon, or on the Palm by pushing the front up. The live picture shows on the player's own
+  display. Close it with Home, or by pushing the front down.
+- Photos have the size and quality of the real one's: 960 × 720 and 2592 × 1936 for the touches, 640 × 480 for the Palm.
+- They go to the Photos app when you close the camera, so throw away the bad ones before that. Without a phone's
+  permission to add photos, they wait in the app until it has it.
+- Music goes on playing. The phone makes its own shutter sound. They can't film.
+
 Things the real players never had:
 
 - Hold the middle on a song, or hold the song on a touchscreen, to add it to the queue.
@@ -80,9 +89,11 @@ Keys for something Spotify can't do, such as recording or bass boost, shuffle or
   - `Device.swift` describes a player: its case, display and keys in millimetres, and its software's menus and keys.
   - `Players+*.swift` draw the cases, `Firmware+*.swift` the screens, both as lists of steps from `Drawing.swift`.
   - `Radio.swift` is the dial and what each tuner can do.
+  - `Lens.swift` is what each camera could do, and `Firmware+Camera.swift` its screens.
   - `Skin.swift` lists the players, with their colours and tables.
 - `RetroPlayer/App`: draws those steps, passes touches on, and does sign-in, haptics and the keychain.
   `PlayerView` is the case and its keys, `GlassView` the display, `Drawer` the settings.
+  `PhoneCamera` stands in for the players' cameras: its `Darkroom` makes pictures look like theirs, and `Album` keeps them.
 - `scripts/preview` draws players without a Mac, as SVG:
   `swift run Preview <folder> pearl:home sorbet/green:playing`.
 - `scripts/screenshots.sh` photographs players in the Simulator. The **Screenshots** workflow runs it, for every player or

@@ -1559,8 +1559,8 @@ final class PlayerModelTests: XCTestCase {
                 return Int((luck >> 33) % UInt64(count))
             }
             let m = model(DemoService(), skin.id)
-            var hasListed = false, hasPlayed = false, hasLeft = false, hasTuned = skin.firmware.tuner == nil, presses = 0
-            while presses < 3000, !(hasListed && hasPlayed && hasLeft && hasTuned && presses > 250) {
+            var hasListed = false, hasPlayed = false, hasLeft = false, hasTuned = skin.firmware.tuner == nil, hasLooked = skin.firmware.lens == nil, presses = 0
+            while presses < 3000, !(hasListed && hasPlayed && hasLeft && hasTuned && hasLooked && presses > 250) {
                 presses += 1
                 let all = moves(m)
                 guard !all.isEmpty else { return XCTFail("\(skin.id) has nothing to press") }
@@ -1570,17 +1570,19 @@ final class PlayerModelTests: XCTestCase {
                 m.showsDrawer = false
                 for _ in 0..<100 where m.screen.isLoading { try? await Task.sleep(for: .milliseconds(2)) }
                 let show = m.showing()
-                XCTAssertTrue(show.page == .playing || show.radio != nil || !show.rows.isEmpty || show.message != nil, skin.id)
+                XCTAssertTrue(show.page == .playing || show.radio != nil || show.camera != nil || !show.rows.isEmpty || show.message != nil, skin.id)
                 _ = skin.firmware.picture(show)
                 if show.page == .list, show.rows.count > 2 { hasListed = true }
                 if show.page == .playing, show.isPlaying { hasPlayed = true }
                 if hasPlayed, show.page == .home { hasLeft = true }
                 if show.page == .radio { hasTuned = true }
+                if show.page == .camera { hasLooked = true }
             }
             XCTAssertTrue(hasListed, "\(skin.id) never showed a list")
             XCTAssertTrue(hasPlayed, "\(skin.id) never played")
             XCTAssertTrue(hasLeft, "\(skin.id) never came home")
             XCTAssertTrue(hasTuned, "\(skin.id) never found its radio")
+            XCTAssertTrue(hasLooked, "\(skin.id) never opened its camera")
         }
     }
 

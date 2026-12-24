@@ -141,4 +141,8 @@ trail           round porthole d.80 on a round body, joystick (.80,.21) d.13 top
 - **Tuners** follow pictures in the manuals of the Cowon D2, Zen Micro, MuVo TX FM, Rio Cali, iriver H10, iFP and T10, and
   the nanos of 2010 and 2012. Those of the Sansas, the Zunes, the Bean and the cube follow written descriptions, so their
   layout is a guess in the style of the rest of their software. Stations are 0.4 MHz apart at least, from 88.1 up.
+- **Cameras** follow the manuals: page 73 of the iPod touch's for iOS 4, and pages 128 to 134 of the Zire 71's. The 2012
+  touch's longer screen, with its flash, Options and Grid, follows descriptions of iOS 6. Sizes of the pictures are the
+  makers' own; grain, softness and colours are set by eye. The touches have their front camera's lens above the display.
+  The Zire's lens is on its back, where the slide bares it, so it can't be seen from above.
 - **Archos Jukebox**: two lines of dot-matrix text with battery, play sign and volume beneath.
