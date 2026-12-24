@@ -215,6 +215,9 @@ struct Skin: Equatable, Identifiable, Sendable {
     var colour: String?
     var paints: [Paint] = []
 
+    /// Its measured design. Nil for players that haven't been measured yet.
+    var blueprint: Blueprint? { Blueprint.all[id] }
+
     /// Every colour it comes in, or just itself.
     var colours: [Skin] {
         guard let first = Skin.all.first(where: { $0.id == id }) else { return [self] }
@@ -258,36 +261,36 @@ struct Skin: Equatable, Identifiable, Sendable {
     static let all: [Skin] = [
         // Scroll wheels
         Skin(id: "pearl", name: "Pearl", basis: "iPod, 5th generation (2005)", style: .classic, shape: .classic, finish: .gloss, body: 0xF6F5F1, bodyShade: 0xD6D4CC,
-             control: 0xE4E3DD, controlText: 0x6F6D67, display: .day,
+             control: 0xC9CCD0, controlText: 0xFFFFFF, display: .day,
              backdrop: .init(pattern: .plain, top: 0x8FB8C9, bottom: 0x4B7488), edge: 0xC4C9D0,
              colour: "White", paints: [
                  Paint("Black", 0x232427, control: 0x36383D, text: 0xE0E2E6),
              ]),
-        Skin(id: "marathon", name: "Marathon", basis: "iPod classic (2007)", style: .classic, shape: .classic, finish: .metal, body: 0x3A3D45, bodyShade: 0x1B1D22,
-             control: 0x121317, controlText: 0xC9CCD4, display: .night,
+        Skin(id: "marathon", name: "Marathon", basis: "iPod classic (2007)", style: .classic, shape: .classic, finish: .metal, body: 0x4B4B4D, bodyShade: 0x252527,
+             control: 0x1B1B1C, controlText: 0xC9CCD4, display: .night,
              backdrop: .init(pattern: .wood, top: 0x8A5A35, bottom: 0x54331C), edge: 0xC4C9D0,
              colour: "Black", paints: [
-                 Paint("Silver", 0xCDD0D4, control: 0xF5F6F7, text: 0x62666C),
+                 Paint("Silver", 0xCFD1D3, control: 0xF6F7F7, text: 0x9A9DA1),
              ]),
         Skin(id: "encore", name: "Encore", basis: "iPod U2 Special Edition", style: .classic, shape: .classic, finish: .gloss, body: 0x1D1D20, bodyShade: 0x0B0B0D,
              control: 0xB3212B, controlText: 0xFFE9E6, display: .day,
              backdrop: .init(pattern: .rays, top: 0xD9A441, bottom: 0xB5762A), edge: 0xC4C9D0),
         Skin(id: "ember", name: "Ember", basis: "iPod, 3rd generation (2003)", style: .classic, shape: .keys, finish: .gloss, body: 0xF3F2EE, bodyShade: 0xD2D0C9,
-             control: 0xDEDCD5, controlText: 0xB8391B, display: .paper,
+             control: 0xF3F2EE, controlText: 0xE0402A, display: .paper,
              backdrop: .init(pattern: .stripes, top: 0x51606B, bottom: 0x35414A), edge: 0xC4C9D0),
         // Small metal wheels
         Skin(id: "sorbet", name: "Sorbet", basis: "iPod mini (2004)", style: .mini, shape: .mini, finish: .metal, body: 0xE79BB4, bodyShade: 0xC26D8A,
-             control: 0xF4F1F0, controlText: 0xA84468, display: .paper,
+             control: 0xF5F5F4, controlText: 0xA6A9AC, display: .paper,
              backdrop: .init(pattern: .dots, top: 0xF7DDE4, bottom: 0xE9BCCB),
              colour: "Pink", paints: [
-                 Paint("Green", 0xB5CF6B, control: 0xF3F4EC, text: 0x55702A, on: .init(pattern: .grid, top: 0x2F5D50, bottom: 0x1D3F37)),
-                 Paint("Blue", 0x7FB6D9, control: 0xF0F4F6, text: 0x2F6688, on: .init(pattern: .stripes, top: 0xF1D9A7, bottom: 0xE0BC78)),
-                 Paint("Gold", 0xD9B567, control: 0xF6F2E8, text: 0x7F6020, on: .init(pattern: .wood, top: 0x5B3A29, bottom: 0x352016)),
-                 Paint("Silver", 0xD0D3D7, control: 0xF4F4F5, text: 0x5F646B, on: .init(pattern: .plain, top: 0x35507A, bottom: 0x1C2C49)),
+                 Paint("Green", 0xB5CF6B, control: 0xF3F4EC, text: 0xA6A9AC, on: .init(pattern: .grid, top: 0x2F5D50, bottom: 0x1D3F37)),
+                 Paint("Blue", 0x7FB6D9, control: 0xF0F4F6, text: 0xA6A9AC, on: .init(pattern: .stripes, top: 0xF1D9A7, bottom: 0xE0BC78)),
+                 Paint("Gold", 0xD9B567, control: 0xF6F2E8, text: 0xA6A9AC, on: .init(pattern: .wood, top: 0x5B3A29, bottom: 0x352016)),
+                 Paint("Silver", 0xD0D3D7, control: 0xF4F4F5, text: 0xA6A9AC, on: .init(pattern: .plain, top: 0x35507A, bottom: 0x1C2C49)),
              ]),
         // Tall and thin
         Skin(id: "sliver", name: "Sliver", basis: "iPod nano, 1st generation (2005)", style: .mini, shape: .slim, finish: .gloss, body: 0xFBFBFA, bodyShade: 0xDEDFE0,
-             control: 0xE6E7E8, controlText: 0x696C70, display: .day,
+             control: 0xD3D6DA, controlText: 0xFFFFFF, display: .day,
              backdrop: .init(pattern: .dots, top: 0xE58C6A, bottom: 0xCB6A48), edge: 0xC4C9D0,
              colour: "White", paints: [
                  Paint("Black", 0x232427, control: 0x36383D, text: 0xE0E2E6, on: .init(pattern: .plain, top: 0xB9BEC6, bottom: 0x7C838E)),
@@ -296,7 +299,7 @@ struct Skin: Equatable, Identifiable, Sendable {
              control: 0xF4F4F5, controlText: 0x6A6D73, display: .night,
              backdrop: .init(pattern: .rays, top: 0xF2C6D8, bottom: 0xDFA3BE),
              colour: "Purple", paints: [
-                 Paint("Silver", 0xD0D3D7, on: .init(pattern: .plain, top: 0x35507A, bottom: 0x1C2C49)),
+                 Paint("Silver", 0xD0D3D7, control: 0x1D1E20, text: 0xF2F3F4, on: .init(pattern: .plain, top: 0x35507A, bottom: 0x1C2C49)),
                  Paint("Black", 0x2C2D31, control: 0x141518, text: 0xE6E8EC),
                  Paint("Blue", 0x3C8FCB),
                  Paint("Green", 0x7DB843),
@@ -370,10 +373,10 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Teal", 0x2A9C9C),
              ]),
         Skin(id: "lapel", name: "Lapel", basis: "iPod shuffle, 4th generation (2010)", style: .keys, shape: .badge, finish: .metal, body: 0xE57FA6, bodyShade: 0xBC4F7B,
-             control: 0xF6F6F5, controlText: 0x5B5E63, display: .ice,
+             control: 0xF6F6F5, controlText: 0x7B7F84, display: .ice,
              backdrop: .init(pattern: .stripes, top: 0x5E7487, bottom: 0x3C4F60),
              colour: "Pink", paints: [
-                 Paint("Silver", 0xD0D3D7),
+                 Paint("Silver", 0xD0D3D7, control: 0x1C1D1F, text: 0xF2F3F4),
                  Paint("Blue", 0x4B9BD0, on: .init(pattern: .plain, top: 0xE8D9BE, bottom: 0xC6B08A)),
                  Paint("Green", 0x8CC152),
                  Paint("Orange", 0xF08A3C),

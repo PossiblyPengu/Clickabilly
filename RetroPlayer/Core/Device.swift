@@ -1,0 +1,226 @@
+import Foundation
+
+/// A real player, measured in millimetres and seen from straight above. docs/players.md lists where the numbers came from.
+struct Device {
+    /// What a finger does to scroll, which decides what "more" means.
+    enum Input: Sendable { case wheel, pad, keys, touch }
+
+    enum Key: String, Sendable {
+        case menu, home, play, next, previous, up, down, left, right, select, louder, quieter, power, options, shuffle, speak
+    }
+
+    enum Action: Equatable, Sendable {
+        case key(Key)
+        /// A ring to circle. Pressing its edges works the four keys, clockwise from the top; a nil edge does nothing.
+        case ring([Key?])
+        /// A surface to slide up and down on. Tapping presses the middle, or the edges as on a ring.
+        case pad([Key?], middle: Key?)
+    }
+
+    struct Part: Equatable, Sendable {
+        var form: Form
+        var action: Action
+        var label: String
+        /// Extra room for the finger all round, for keys smaller than a fingertip.
+        var reach = 0.0
+        /// Keeps going while held down.
+        var repeats = false
+        /// Darkens when pressed. Off for things that don't move, such as touch pads.
+        var sinks = true
+    }
+
+    /// A display. Everything on it is drawn in its own pixels.
+    struct Glass: Equatable, Sendable {
+        var frame: CGRect
+        var pixels: CGSize
+        var corner = 0.0
+    }
+
+    var size: CGSize
+    /// How far it stands off the table.
+    var depth: Double
+    /// Its edge, for the shadow it casts.
+    var outline: Form
+    /// Whether it is held sideways.
+    var sideways = false
+    var input = Input.wheel
+    /// Straps, plugs and other things that stick out further than the case.
+    var behind = Drawing()
+    var art = Drawing()
+    /// Reflections, drawn over the display.
+    var gloss = Drawing()
+    var glass: Glass?
+    var parts: [Part] = []
+
+    /// Extra height when it fills a phone that is taller than itself.
+    var extra = 0.0
+    var fills: Bool { extra > 0 }
+
+    mutating func key(_ form: Form, _ key: Key, _ label: String, reach: Double = 0, repeats: Bool = false, sinks: Bool = true) {
+        parts.append(Part(form: form, action: .key(key), label: label, reach: reach, repeats: repeats, sinks: sinks))
+    }
+}
+
+/// How to build a player from its colours.
+struct Blueprint {
+    /// Millimetres.
+    var width: Double
+    var height: Double
+    var depth: Double
+    var input = Device.Input.wheel
+    /// Whether it can stretch over a whole phone without looking wrong.
+    var fills = false
+    var firmware: Firmware
+    var draw: (Skin, inout Device) -> Void
+
+    var sideways: Bool { width > height * 1.15 }
+
+    /// `extra` is how much taller to make it, to fill a phone.
+    func device(_ skin: Skin, extra: Double = 0) -> Device {
+        let size = CGSize(width: width, height: height + extra)
+        var device = Device(size: size, depth: depth, outline: .rect(CGRect(origin: .zero, size: size)), sideways: sideways, input: input)
+        device.extra = extra
+        draw(skin, &device)
+        return device
+    }
+}
+
+/// What the display has to show, whichever player it is on.
+struct Showing: Equatable, Sendable {
+    enum Page: Sendable { case home, menu, list, playing }
+    struct Row: Equatable, Sendable {
+        var title: String
+        var detail = ""
+        /// A setting's value, shown at the far end.
+        var value = ""
+        var opens = false
+        /// The song that is playing.
+        var isCurrent = false
+        var icon: Icon?
+        var art: URL?
+    }
+
+    var page = Page.home
+    var title = ""
+    /// The first entry of the main menu is called this.
+    var rows: [Row] = []
+    var selection = 0
+    /// The first row in view.
+    var top = 0
+    var message: String?
+
+    var track: Track?
+    var elapsed: TimeInterval = 0
+    /// Where the song is in the list it plays from.
+    var place: Int?
+    var count: Int?
+    var isPlaying = false
+    var shuffle = false
+    /// Set for a moment after the volume changes.
+    var volume: Double?
+    /// The volume all the time.
+    var level = 0.6
+    var isScrubbing = false
+    var notice: String?
+    /// The chosen tab, on players that have them.
+    var tab: Int?
+    /// The row number to show while racing through a long list.
+    var racing: Int?
+    var canGoBack = false
+
+    var clock = "9:41"
+    var battery = 1.0
+    var isCharging = false
+    /// Seconds the current screen has looked as it does, for names that slide.
+    var age: TimeInterval = 0
+
+    var duration: TimeInterval { track?.duration ?? 0 }
+    var fraction: Double { duration > 0 ? min(max(elapsed / duration, 0), 1) : 0 }
+
+    static func time(_ seconds: TimeInterval, digits: Int = 1) -> String {
+        let whole = max(0, Int(seconds))
+        return String(format: "%0\(digits)d:%02d", whole / 60, whole % 60)
+    }
+    var played: String { Self.time(elapsed) }
+    var left: String { "-" + Self.time(duration - elapsed) }
+    var total: String { Self.time(duration) }
+
+    /// The rows in view, with their numbers.
+    func window(_ count: Int) -> [(index: Int, row: Row, isSelected: Bool)] {
+        (top..<min(top + count, max(rows.count, top))).map { ($0, rows[$0], $0 == selection) }
+    }
+}
+
+/// The menus and looks of a player's own software.
+struct Firmware {
+    struct Entry {
+        enum Kind {
+            case playlists, albums, songs, artists, nowPlaying, shuffleSongs
+            case menu([Entry])
+            /// Something this app has nothing to put in, with what the player would say.
+            case empty(String)
+            /// Settings that work.
+            case shuffle, clicker, backlight
+            /// This app's own settings, which no player had.
+            case app
+        }
+        var title: String
+        var kind: Kind
+        var icon: Icon?
+
+        init(_ title: String, _ kind: Kind, _ icon: Icon? = nil) {
+            self.title = title
+            self.kind = kind
+            self.icon = icon
+        }
+    }
+
+    /// Touch areas on a touchscreen, in pixels.
+    struct Target: Equatable, Sendable {
+        enum Action: Equatable, Sendable {
+            case key(Device.Key), row(Int), tab(Int), nowPlaying
+            /// Bars to drag along.
+            case scrub, volume
+        }
+        var area: CGRect
+        var action: Action
+        var label: String
+    }
+
+    /// Rows of a touchscreen that a finger can fling. Each is drawn from its own top left corner.
+    struct Scroller {
+        var area: CGRect
+        var rowHeight: Double
+        var draw: (Int) -> Drawing
+        /// Space above the first row that scrolls along.
+        var header = 0.0
+    }
+
+    struct Picture {
+        var drawing = Drawing()
+        var targets: [Target] = []
+        var scroller: Scroller?
+        /// Something is sliding, so it has to be drawn again soon.
+        var isMoving = false
+    }
+
+    /// Title of the main menu.
+    var title: String
+    /// How many rows fit.
+    var visible: Int
+    var home: [Entry]
+    var screen: (Showing) -> Picture
+    /// How many rows fit on the main menu, where that differs.
+    var visibleHome: Int?
+    /// Name of the playing screen.
+    var playing = "Now Playing"
+    /// Along the bottom of a touchscreen's lists.
+    var tabs: [Entry] = []
+}
+
+extension Blueprint {
+    nonisolated(unsafe) static let all: [String: Blueprint] = [
+        "pearl": pearl, "marathon": marathon, "encore": encore, "ember": ember, "sorbet": sorbet, "sliver": sliver, "locket": locket, "ribbon": ribbon, "lapel": lapel,
+        "slate": slate, "summit": summit, "reef": reef, "ripple": ripple, "stamp": stamp,
+    ]
+}

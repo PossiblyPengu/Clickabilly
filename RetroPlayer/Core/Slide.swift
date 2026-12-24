@@ -9,8 +9,12 @@ enum Slide {
 
     /// How far left the name has moved, from 0 to its width plus the gap.
     static func offset(after seconds: TimeInterval, width: Double) -> Double {
-        let distance = width + gap
-        let time = max(seconds, 0).truncatingRemainder(dividingBy: rest + distance / pointsPerSecond)
-        return max(time - rest, 0) * pointsPerSecond
+        offset(after: seconds, width: width + gap, speed: pointsPerSecond)
+    }
+
+    /// The same for any distance and speed.
+    static func offset(after seconds: TimeInterval, width distance: Double, speed: Double) -> Double {
+        let time = max(seconds, 0).truncatingRemainder(dividingBy: rest + distance / speed)
+        return max(time - rest, 0) * speed
     }
 }
