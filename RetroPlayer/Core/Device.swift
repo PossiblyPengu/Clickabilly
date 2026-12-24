@@ -14,6 +14,14 @@ struct Device {
 
     enum Key: String, Sendable {
         case menu, home, play, next, previous, up, down, left, right, select, louder, quieter, power, options, shuffle, speak
+        /// Stops the song and leaves it. In menus it goes back.
+        case stop
+        /// Changes what the display tells about the song.
+        case info
+        /// Steps to another playlist or album.
+        case nextList, previousList
+        /// Makes the next few presses of left, right and play mean quieter, louder and back.
+        case on
     }
 
     enum Action: Equatable, Sendable {
@@ -53,6 +61,8 @@ struct Device {
     var input = Input.wheel
     /// Straps, plugs and other things that stick out further than the case.
     var behind = Drawing()
+    /// How far those stick out.
+    var overhang = 0.0
     var art = Drawing()
     /// Reflections, drawn over the display.
     var gloss = Drawing()
@@ -124,6 +134,9 @@ struct Showing: Equatable, Sendable {
 
     var track: Track?
     var elapsed: TimeInterval = 0
+    /// The songs on either side of it, if that is known.
+    var before: Track?
+    var after: Track?
     /// Where the song is in the list it plays from.
     var place: Int?
     var count: Int?
@@ -134,6 +147,8 @@ struct Showing: Equatable, Sendable {
     /// The volume all the time.
     var level = 0.6
     var isScrubbing = false
+    /// Counts presses of a Display key, on players that show one thing at a time.
+    var info = 0
     var notice: String?
     /// The chosen tab, on players that have them.
     var tab: Int?
@@ -153,6 +168,11 @@ struct Showing: Equatable, Sendable {
     static func time(_ seconds: TimeInterval, digits: Int = 1) -> String {
         let whole = max(0, Int(seconds))
         return String(format: "%0\(digits)d:%02d", whole / 60, whole % 60)
+    }
+    /// With hours, such as 00:03:24.
+    static func long(_ seconds: TimeInterval) -> String {
+        let whole = max(0, Int(seconds))
+        return String(format: "%02d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60)
     }
     var played: String { Self.time(elapsed) }
     var left: String { "-" + Self.time(duration - elapsed) }
@@ -233,6 +253,10 @@ struct Firmware {
     var playing = "Now Playing"
     /// Along the bottom of a touchscreen's lists.
     var tabs: [Entry] = []
+    /// What the keys that step to another list look for.
+    var steps = Collection.Kind.playlist
+    /// Whether left and right move between those tabs, on players with keys.
+    var twists = false
     /// How many icons are on each page of the home screen, if it has pages.
     var pageSize: Int?
     /// Keys that do something else in Now Playing, or in menus.
@@ -240,6 +264,8 @@ struct Firmware {
     var menuKeys: [Device.Key: Device.Key] = [:]
     /// And on the main menu, such as where that lies on its side.
     var homeKeys: [Device.Key: Device.Key] = [:]
+    /// How many icons stand side by side there, so that up and down move by a whole row.
+    var homeColumns = 1
     /// Whether the main menu goes round and round.
     var wrapsHome = false
     /// Leaves Now Playing out of the main menu while there is nothing to show.
@@ -262,5 +288,8 @@ extension Blueprint {
         "slate": slate, "summit": summit, "reef": reef, "ripple": ripple, "stamp": stamp,
         "halo": halo, "beacon": beacon, "snippet": snippet, "dash": dash, "zipper": zipper, "sprint": sprint, "vista": vista, "relay": relay, "glide": glide,
         "shuttle": shuttle, "nugget": nugget, "maraca": maraca,
+        "campfire": campfire, "duet": duet, "facet": facet,
+        "marshmallow": marshmallow, "flint": flint, "groove": groove, "prism": prism, "fizz": fizz,
+        "trail": trail, "origin": origin, "brick": brick, "cinema": cinema, "pebble": pebble,
     ]
 }

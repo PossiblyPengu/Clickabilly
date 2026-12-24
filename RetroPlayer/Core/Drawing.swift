@@ -238,6 +238,7 @@ struct Drawing: Equatable, Sendable {
     mutating func fill(_ rect: CGRect, _ tint: Tint) { steps.append(.fill(.rect(rect), .flat(tint))) }
     mutating func fill(_ rect: CGRect, _ ink: Ink) { steps.append(.fill(.rect(rect), ink)) }
     mutating func fill(_ forms: [Form], _ tint: Tint) { forms.forEach { fill($0, tint) } }
+    mutating func fill(_ forms: [Form], _ ink: Ink) { forms.forEach { fill($0, ink) } }
     mutating func stroke(_ form: Form, _ ink: Ink, _ width: Double) { steps.append(.stroke(form, ink, width)) }
     mutating func stroke(_ form: Form, _ tint: Tint, _ width: Double) { steps.append(.stroke(form, .flat(tint), width)) }
     mutating func text(_ words: String, _ rect: CGRect, _ type: Typeface, _ tint: Tint, _ side: Side = .leading, _ overflow: Overflow = .cut) {

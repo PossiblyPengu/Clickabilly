@@ -51,7 +51,8 @@ struct CaseArt: View, Equatable {
     static func == (a: CaseArt, b: CaseArt) -> Bool { a.key == b.key && a.scale == b.scale && a.device.size == b.device.size }
 
     var body: some View {
-        let margin = hasShadow && !device.fills ? 60.0 : 0
+        // Room for the shadow, which reaches further under a thicker player.
+        let margin = hasShadow && !device.fills ? max(40 + device.depth * scale * 0.8, device.overhang * scale) : 0
         Canvas(rendersAsynchronously: false) { context, _ in
             var context = context
             context.translateBy(x: margin, y: margin)

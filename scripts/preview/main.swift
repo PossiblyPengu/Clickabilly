@@ -125,6 +125,8 @@ func showing(_ screen: String, _ firmware: Firmware) -> Showing {
     now.place = 6
     now.count = 14
     now.shuffle = screen == "long"
+    now.before = Track(uri: "b", title: "Copper Tide", artist: "Drift Signal", album: "Low Water", duration: 201)
+    now.after = Track(uri: "c", title: "Static Hollow", artist: "Maple Neon", album: "Night Bus", duration: 233)
     let kind = screen
     switch kind {
     case "home":
@@ -140,13 +142,13 @@ func showing(_ screen: String, _ firmware: Firmware) -> Showing {
         now.selection = firmware.home.count > 1 ? 1 : 0
     case "list":
         now.page = .list
-        now.canGoBack = true
+        now.canGoBack = firmware.tabs.isEmpty
         now.title = "Songs"
         now.rows = ["Copper Tide", "Drift Signal", "Harbour Static", "Hollow Lantern", "Lantern Orbit", "Maple Neon", "Neon Copper", "Orbit Velvet", "Signal Drift", "Static Hollow", "Tide Maple", "Velvet Harbour"]
             .map { Showing.Row(title: $0, detail: "The Placeholders") }
         now.selection = 2
         now.rows[0].isCurrent = true
-        now.tab = firmware.tabs.isEmpty ? nil : 2
+        now.tab = firmware.tabs.firstIndex { if case .songs = $0.kind { true } else { false } }
     case "settings":
         now.page = .menu
         now.canGoBack = true

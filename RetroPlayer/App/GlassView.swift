@@ -110,6 +110,8 @@ struct GlassView: View {
             }
             .scrollIndicators(.hidden)
             .onAppear { if first > 3 { reader.scrollTo(first, anchor: .center) } }
+            // Some have keys as well, which move the chosen row.
+            .onChange(of: first) { _, row in withAnimation(.easeOut(duration: 0.12)) { reader.scrollTo(row) } }
         }
     }
 }
@@ -157,8 +159,10 @@ private struct TargetView: View {
         case .scrub, .volume:
             Color.clear.contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { touch in
-                    let inset = target.inset * zoom
-                    model.drag(target.action, to: min(max((touch.location.x - inset) / (target.area.width * zoom - inset * 2), 0), 1))
+                    let inset = target.inset * zoom, isUpright = target.area.height > target.area.width
+                    let length = (isUpright ? target.area.height : target.area.width) * zoom
+                    let share = ((isUpright ? length - touch.location.y : touch.location.x) - inset) / (length - inset * 2)
+                    model.drag(target.action, to: min(max(share, 0), 1))
                 })
                 .accessibilityElement()
                 .accessibilityLabel(target.label)

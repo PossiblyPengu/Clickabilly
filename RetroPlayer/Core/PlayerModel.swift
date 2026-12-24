@@ -118,6 +118,14 @@ final class PlayerModel {
     private(set) var surface: Surface?
     /// The volume to show, for a moment after it changes.
     private(set) var shownVolume: Double?
+    /// Playlists and albums to step through, and the one chosen last.
+    private var shelf: [Collection] = []
+    private var listURI: String?
+    /// How often a Display key was pressed.
+    private(set) var info = 0
+    /// Set for a moment after pressing the On key of players that have one.
+    private var isOnUntil: Date?
+    private var hasMenus: Bool { skin.blueprint?.hasMenus != false }
     /// In Now Playing, whether scrolling moves through the song and not the volume.
     private(set) var isScrubbing = false
     /// The row number to show while racing through a long list.
@@ -189,6 +197,14 @@ final class PlayerModel {
 
     /// What a key does on the current screen.
     private func meaning(of key: Device.Key) -> Device.Key {
+        if let isOnUntil, isOnUntil > Date() {
+            switch key {
+            case .left: return .quieter
+            case .right: return .louder
+            case .play: return .menu
+            default: break
+            }
+        }
         if screen.kind == .nowPlaying {
             if let other = firmware.playingKeys[key] { return other }
             return key == .left ? .previous : key == .right ? .next : key
@@ -200,9 +216,28 @@ final class PlayerModel {
 
     func press(_ key: Device.Key) {
         guard !wake() else { return }
-        switch meaning(of: key) {
+        if firmware.twists, key == .left || key == .right, stack.count == 2, let tab {
+            return openTab((tab + (key == .left ? -1 : 1) + firmware.tabs.count) % firmware.tabs.count)
+        }
+        if firmware.homeColumns > 1, stack.count == 1, key == .up || key == .down {
+            return scroll(key == .up ? -firmware.homeColumns : firmware.homeColumns)
+        }
+        let key = meaning(of: key)
+        // Turning the volume up a step at a time keeps the On key working.
+        isOnUntil = key == .on || isOnUntil != nil && (key == .louder || key == .quieter) ? Date().addingTimeInterval(4) : nil
+        switch key {
         case .menu: back()
         case .home: goHome()
+        case .on: changeVolume(0)
+        case .info: info += 1
+        case .nextList: stepList(1)
+        case .previousList: stepList(-1)
+        case .stop:
+            if screen.kind == .nowPlaying || !hasMenus, playback?.track != nil {
+                if playback?.isPlaying == true { playPause() }
+                seek(to: 0)
+            }
+            if hasMenus { back() }
         case .play:
             // With nothing loaded, Play starts the song that is pointed at.
             if playback?.track == nil, screen.rows.indices.contains(screen.selection), case .play = screen.rows[screen.selection].action { select() } else { playPause() }
@@ -309,6 +344,12 @@ final class PlayerModel {
     func open(_ title: String, _ source: Source) {
         if let index = firmware.tabs.firstIndex(where: { row($0, 0).action == .open(title, source) }) { return openTab(index) }
         perform(.open(title, source))
+    }
+
+    /// The tab in view, or the one that led to what is in view.
+    private var tab: Int? {
+        guard !firmware.tabs.isEmpty, stack.count > 1, case .list(let source) = stack[1].kind else { return nil }
+        return firmware.tabs.firstIndex { row($0, 0).action == .open($0.title, source) }
     }
 
     func openTab(_ index: Int) {
@@ -888,9 +929,27 @@ final class PlayerModel {
         return try await playlists + albums
     }
 
+    /// Plays the playlist or album after the one that is playing, on players with keys for that.
+    private func stepList(_ step: Int) {
+        guard service != nil else { return }
+        let account = account, kind = firmware.steps
+        Task {
+            do {
+                if shelf.isEmpty { shelf = try await library() }
+                let lists = shelf.filter { $0.kind == kind }
+                guard account == self.account, !lists.isEmpty else { return }
+                let place = lists.firstIndex { $0.uri == listURI }
+                let next = lists[((place ?? (step > 0 ? -1 : 0)) + step + lists.count) % lists.count]
+                notice = next.title
+                play(next)
+            } catch { report(error) }
+        }
+    }
+
     func play(_ collection: Collection) {
         guard let service else { return }
         let account = account
+        listURI = collection.uri
         Task {
             do {
                 let page = try await service.tracks(in: collection, offset: 0)
@@ -1076,6 +1135,8 @@ final class PlayerModel {
 
     /// Starts afresh, so nothing from one account shows up in another.
     private func changeAccount(to new: MusicService?) {
+        shelf = []
+        listURI = nil
         account += 1
         service = new
         playback = nil
@@ -1202,17 +1263,20 @@ final class PlayerModel {
             if queueIsWhole, let index = queue.firstIndex(where: { $0.isSame(as: track) }) {
                 show.place = index + 1
                 show.count = queue.count
+                if !playback.shuffle {
+                    show.before = index > 0 ? queue[index - 1] : nil
+                    show.after = index + 1 < queue.count ? queue[index + 1] : nil
+                }
             }
         }
         show.volume = shownVolume
         show.level = if case .remote(let level)? = playback?.volume { level } else { shownVolume ?? host.phoneVolume() }
         show.isScrubbing = isScrubbing
+        show.info = info
         show.notice = notice
         show.racing = shownPlace
         show.canGoBack = stack.count > (firmware.tabs.isEmpty ? 1 : 2)
-        if !firmware.tabs.isEmpty, stack.count > 1, case .list(let source) = stack[1].kind {
-            show.tab = firmware.tabs.firstIndex { row($0, 0).action == .open($0.title, source) }
-        }
+        show.tab = tab
         return show
     }
 }
