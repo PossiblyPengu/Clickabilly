@@ -79,47 +79,7 @@ struct RetroPlayerApp: App {
                 .onChange(of: model.skin.shape.controls, initial: true) { _, controls in Haptics.shared.controls = controls }
                 .task {
                     guard Self.isScreenshot else { return }
-                    if UserDefaults.standard.string(forKey: "screenshot") == "styles" {
-                        model.scroll(8) // Home > Settings > Skins.
-                        model.select()
-                        return model.select()
-                    }
-                    if UserDefaults.standard.string(forKey: "screenshot") == "colours" {
-                        model.scroll(8) // Home > Settings > Colour.
-                        model.select()
-                        model.scroll(1)
-                        return model.select()
-                    }
-                    if UserDefaults.standard.string(forKey: "screenshot") == "surfaces" {
-                        model.scroll(8) // Home > Settings > Surface.
-                        model.select()
-                        model.scroll(model.skin.colour == nil ? 1 : 2)
-                        return model.select()
-                    }
-                    if UserDefaults.standard.string(forKey: "screenshot") == "fast" {
-                        model.scroll(3) // Home > Liked Songs, racing through it.
-                        model.select()
-                        try? await Task.sleep(for: .milliseconds(250))
-                        while !Task.isCancelled {
-                            for _ in 0..<12 { model.scroll(1) }
-                            model.scroll(-12)
-                            try? await Task.sleep(for: .milliseconds(500))
-                        }
-                    }
-                    let shot = UserDefaults.standard.string(forKey: "screenshot")
-                    // Home > Playlists > first playlist > first song.
-                    let presses = shot == "list" ? 2 : 3
-                    for _ in 0..<presses {
-                        model.select()
-                        try? await Task.sleep(for: .milliseconds(250))
-                    }
-                    if shot == "scrub" { model.select() }
-                    // Keep nudging, because the volume bar hides itself.
-                    while shot == "volume" || shot == "scrub", !Task.isCancelled {
-                        model.scroll(1)
-                        model.scroll(shot == "scrub" ? 1 : -1)
-                        try? await Task.sleep(for: .seconds(1))
-                    }
+                    await Self.simulateScreenshot(model)
                 }
                 .onChange(of: model.skin.shape.sideways) { _, sideways in AppDelegate.turn(sideways: sideways) }
                 .task(id: scenePhase) {
@@ -137,5 +97,100 @@ struct RetroPlayerApp: App {
                     }
                 }
         }
+    }
+
+    /// Drives the player through the named screen or state for a screenshot.
+    @MainActor
+    private static func simulateScreenshot(_ model: PlayerModel) async {
+        guard let shot = UserDefaults.standard.string(forKey: "screenshot") else { return }
+        switch shot {
+        case "home":
+            return
+        case "list":
+            choose({ $0.action == .open("Playlists", .playlists) }, in: model)
+            try? await Task.sleep(for: .milliseconds(300))
+            choose(isCollection, in: model)
+            try? await Task.sleep(for: .milliseconds(300))
+        case "covers":
+            choose({ $0.action == .covers }, in: model)
+            try? await Task.sleep(for: .milliseconds(300))
+        case "clock":
+            choose({ $0.action == .clock }, in: model)
+        case "settings":
+            choose({ $0.action == .settings }, in: model)
+        case "hold":
+            model.setHold(true)
+        case "dim":
+            choose({ $0.action == .settings }, in: model)
+            var attempts = 0
+            while model.backlight == .off, attempts < 3 {
+                choose({ $0.action == .backlight }, in: model)
+                attempts += 1
+            }
+            model.goHome()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                model.updateBacklight(now: Date().addingTimeInterval(60))
+            }
+        case "timer":
+            choose({ $0.action == .settings }, in: model)
+            choose({ $0.action == .sleepTimer }, in: model)
+            model.goHome()
+            await startFirstSong(in: model)
+        case "styles":
+            choose({ $0.action == .settings }, in: model)
+            choose({ $0.action == .skins }, in: model)
+        case "colours":
+            choose({ $0.action == .settings }, in: model)
+            choose({ $0.action == .colours }, in: model)
+        case "surfaces":
+            choose({ $0.action == .settings }, in: model)
+            choose({ $0.action == .surfaces }, in: model)
+        case "fast":
+            choose({ $0.action == .open("Liked Songs", .liked) }, in: model)
+            try? await Task.sleep(for: .milliseconds(300))
+            while !Task.isCancelled {
+                for _ in 0..<12 { model.scroll(1) }
+                model.scroll(-12)
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        case "volume", "scrub":
+            await startFirstSong(in: model)
+            if shot == "scrub" { model.select() }
+            while !Task.isCancelled {
+                model.scroll(1)
+                model.scroll(shot == "scrub" ? 1 : -1)
+                try? await Task.sleep(for: .seconds(1))
+            }
+        default: // playing and full
+            await startFirstSong(in: model)
+        }
+    }
+
+    @MainActor
+    private static func startFirstSong(in model: PlayerModel) async {
+        choose({ $0.action == .open("Playlists", .playlists) }, in: model)
+        try? await Task.sleep(for: .milliseconds(300))
+        choose(isCollection, in: model)
+        try? await Task.sleep(for: .milliseconds(300))
+        choose(isSong, in: model)
+        try? await Task.sleep(for: .milliseconds(400))
+    }
+
+    private static func isCollection(_ row: PlayerModel.Row) -> Bool {
+        if case .open(_, .collection(_)) = row.action { return true }
+        return false
+    }
+
+    private static func isSong(_ row: PlayerModel.Row) -> Bool {
+        if case .play(_) = row.action { return true }
+        return false
+    }
+
+    @MainActor
+    private static func choose(_ match: (PlayerModel.Row) -> Bool, in model: PlayerModel) {
+        guard let row = model.screen.rows.firstIndex(where: match) else { return }
+        model.scroll(row - model.screen.selection)
+        model.select()
     }
 }

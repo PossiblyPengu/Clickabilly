@@ -69,7 +69,7 @@ Each kind of control has its own haptics, set in `App/Haptics.swift`. **Settings
 - New skin: add an entry in `Core/Skin.swift`. It lists the shapes, finishes, displays and backdrops to pick from.
 - New colour: add a `Paint` to a skin. Only add colours the real player was sold in.
 - New kind of control: add it to `App/Controls.swift` and `App/DeviceView.swift`.
-- `scripts/screenshots.sh` photographs every skin in the Simulator. The **Screenshots** workflow runs it,
+- `scripts/screenshots.sh` photographs every skin in the Simulator across its screens and states. The **Screenshots** workflow runs it,
   for every skin or only the ones you name.
 - New streaming service: implement `MusicService`.
 

@@ -5,8 +5,8 @@ on:
       skins:
         description: Skin ids separated by spaces (empty for all)
       shots:
-        description: Any of list, playing, full, styles, volume, scrub, colours, fast and surfaces
-        default: list playing full
+        description: "Any of home, list, playing, covers, clock, settings, hold, dim, timer, full, styles, volume, scrub, colours, fast and surfaces"
+        default: "home list playing covers clock settings hold dim timer full"
 concurrency:
   group: screenshots-${{ github.ref }}
   cancel-in-progress: true
@@ -15,7 +15,7 @@ permissions:
 jobs:
   screenshots:
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       matrix:
         part: [0, 1, 2, 3]
