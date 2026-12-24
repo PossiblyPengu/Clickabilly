@@ -20,6 +20,12 @@ struct Device {
         case info
         /// Steps to another playlist or album.
         case nextList, previousList
+        /// A screenful at a time.
+        case pageUp, pageDown
+        /// Goes to the song that is playing, and from there back to where you were.
+        case playing
+        /// Each opens something of its own from anywhere.
+        case first, second, third, fourth
         /// Makes the next few presses of left, right and play mean quieter, louder and back.
         case on
     }
@@ -264,6 +270,8 @@ struct Firmware {
     var menuKeys: [Device.Key: Device.Key] = [:]
     /// And on the main menu, such as where that lies on its side.
     var homeKeys: [Device.Key: Device.Key] = [:]
+    /// Keys that open something from anywhere.
+    var launches: [Device.Key: Entry] = [:]
     /// How many icons stand side by side there, so that up and down move by a whole row.
     var homeColumns = 1
     /// Whether the main menu goes round and round.
@@ -291,5 +299,6 @@ extension Blueprint {
         "campfire": campfire, "duet": duet, "facet": facet,
         "marshmallow": marshmallow, "flint": flint, "groove": groove, "prism": prism, "fizz": fizz,
         "trail": trail, "origin": origin, "brick": brick, "cinema": cinema, "pebble": pebble,
+        "plectrum": plectrum, "memo": memo,
     ]
 }

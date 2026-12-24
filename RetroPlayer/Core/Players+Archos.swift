@@ -114,7 +114,7 @@ extension Blueprint {
         key(2, face + half, half, .right, "Right")
         key(3, face + 0.5, half - 0.5, .previous, "Down fast, or previous")
         key(3, face + half, half, .down, "Down", repeats: true)
-        key(4, face + 0.5, half - 0.5, .home, "Home")
+        key(4, face + 0.5, half - 0.5, .playing, "Tab: library or playing screen")
         key(4, face + half, half, .options, "Menu")
         key(5, face + 0.5, half - 0.5, .quieter, "Volume down", repeats: true)
         key(5, face + half, half, .louder, "Volume up", repeats: true)

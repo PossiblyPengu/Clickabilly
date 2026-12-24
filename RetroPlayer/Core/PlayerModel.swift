@@ -219,6 +219,10 @@ final class PlayerModel {
         if firmware.twists, key == .left || key == .right, stack.count == 2, let tab {
             return openTab((tab + (key == .left ? -1 : 1) + firmware.tabs.count) % firmware.tabs.count)
         }
+        if let entry = firmware.launches[key] {
+            stack.removeSubrange(1...)
+            return perform(row(entry, 0).action, in: [entry])
+        }
         if firmware.homeColumns > 1, stack.count == 1, key == .up || key == .down {
             return scroll(key == .up ? -firmware.homeColumns : firmware.homeColumns)
         }
@@ -229,7 +233,11 @@ final class PlayerModel {
         case .menu: back()
         case .home: goHome()
         case .on: changeVolume(0)
+        case .first, .second, .third, .fourth: break
         case .info: info += 1
+        case .pageUp: scroll(-firmware.visible)
+        case .pageDown: scroll(firmware.visible)
+        case .playing: screen.kind == .nowPlaying ? back() : showNowPlaying()
         case .nextList: stepList(1)
         case .previousList: stepList(-1)
         case .stop:

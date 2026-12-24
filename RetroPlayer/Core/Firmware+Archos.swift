@@ -301,7 +301,7 @@ extension Firmware {
         return picture
     }).with {
         $0.playingKeys = [.select: .play, .up: .louder, .down: .quieter]
-        $0.menuKeys = [.next: .up, .previous: .down]
+        $0.menuKeys = [.next: .pageUp, .previous: .pageDown]
         $0.homeKeys = [.left: .up, .right: .down]
         $0.homeColumns = 4
     }
