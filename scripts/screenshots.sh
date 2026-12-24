@@ -24,6 +24,8 @@ for skin in $( (echo "${SKINS:-}" | tr -s ' ' '\n' | grep . || grep -oE 'Skin\(i
       xcrun simctl io "$phone" screenshot "$out/${skin/\//_}-$shot.png" >/dev/null 2>&1
       [ "$(stat -f%z "$out/${skin/\//_}-$shot.png")" -gt 400000 ] && break
     done
+    # Wide players turn the phone first.
+    [ $try = 1 ] || { sleep 2; xcrun simctl io "$phone" screenshot "$out/${skin/\//_}-$shot.png" >/dev/null 2>&1; }
   done
 done
 sips --resampleWidth 500 "$out"/*.png >/dev/null

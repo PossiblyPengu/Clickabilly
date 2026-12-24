@@ -95,7 +95,7 @@ struct Drawer: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(RetroPlayerApp.isScreenshot ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
     }
 
