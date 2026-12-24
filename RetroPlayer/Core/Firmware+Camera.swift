@@ -206,7 +206,7 @@ extension Firmware {
 
     /// A third of a megapixel, soft and rather pale, seen on a display with few colours.
     static let palmLens = Lens(
-        rear: .init(sizes: [.init(640, 480), .init(320, 240), .init(160, 120)], detail: 0.52, grain: 0.9, colour: 0.72, contrast: 1.26, warmth: -0.16, shading: 0.42, rate: 9, quality: 0.45, shades: 32),
+        rear: .init(sizes: [.init(640, 480), .init(320, 240), .init(160, 120)], detail: 0.52, grain: 0.75, colour: 0.72, contrast: 1.26, warmth: -0.16, shading: 0.42, rate: 9, quality: 0.45, shades: 32),
         finder: CGRect(0, 0, 320, 240), dots: 1, memory: 14_690_000, hasSheet: true
     ) { now in
         var inner = Drawing(), picture = Picture()

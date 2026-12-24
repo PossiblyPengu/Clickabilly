@@ -18,6 +18,8 @@ for skin in $( (echo "${SKINS:-}" | tr -s ' ' '\n' | grep . || grep -oE 'Skin\(i
     surface=""; case $skin in *@*) surface="-surface ${skin#*@}";; esac
     xcrun simctl launch --terminate-running-process "$phone" com.example.RetroPlayer \
       -skin "${skin%@*}" $surface -screenshot "$screen" -size "$size" >/dev/null
+    # Taking photos to show takes a while.
+    case $shot in photo|sheet) sleep 8;; esac
     # Until the app is up there is only its empty launch screen, which makes a small file.
     for try in 1 2 3 4 5 6; do
       sleep 2

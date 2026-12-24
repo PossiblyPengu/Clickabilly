@@ -157,7 +157,8 @@ struct RetroPlayerApp: App {
             if shot != "camera" {
                 for _ in 0..<3 {
                     model.use(.shutter)
-                    try? await Task.sleep(for: .milliseconds(900))
+                    while model.camera.isBusy, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+                    try? await Task.sleep(for: .milliseconds(400))
                 }
                 model.use(shot == "sheet" ? .sheet : .photo(1))
             }

@@ -23,7 +23,10 @@ struct PlayerView: View {
                     .allowsHitTesting(isOpen)
                     .accessibilityHidden(!isOpen)
             }
-            front(blueprint, device, scale: scale).offset(y: -way)
+            front(blueprint, device, scale: scale)
+                // The live picture only turns up now, and has to slide along.
+                .geometryGroup()
+                .offset(y: -way)
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.12), value: isOpen)
         // Touch areas can reach past the case, which mustn't move it.
