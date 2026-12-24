@@ -4,6 +4,10 @@ Research gathered to make Clickabilly's skins match the real players as closely 
 
 Sources: official manuals and spec pages (or their archived copies), Wikipedia/EveryMac/RadioMuseum, teardowns and contemporary reviews, Wikimedia Commons photographs, and the Rockbox source tree and wiki. Confidence is marked where it matters; where sources disagree, both figures are given. The "App today" notes describe the skins before the first fidelity pass that followed this research.
 
+> **Since then** every player was rebuilt from measurements, following this research. The sizes and sources now in use are in
+> [`Players.md`](../Players.md), and the "App today" notes below are history. Two calls went the other way: the m200
+> lies on its side, as in SanDisk's own brochure, and the Shaker keeps its 38 × 69 mm.
+
 ## Files
 
 | File | Covers |

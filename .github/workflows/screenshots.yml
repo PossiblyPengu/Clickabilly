@@ -5,8 +5,8 @@ on:
       skins:
         description: Skin ids separated by spaces (empty for all)
       shots:
-        description: "Any of home, list, playing, covers, clock, settings, hold, dim, timer, full, styles, volume, scrub, colours, fast and surfaces"
-        default: "home list playing covers clock settings hold dim timer full"
+        description: Any of home, menu, list, playing, covers, clock, hold, dim, volume, scrub, fast, drawer, actual, full and fullhome
+        default: list playing full
 concurrency:
   group: screenshots-${{ github.ref }}
   cancel-in-progress: true

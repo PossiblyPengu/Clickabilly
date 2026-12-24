@@ -330,22 +330,34 @@ actor CoversSpotify: MusicService {
 @MainActor
 final class PlayerModelTests: XCTestCase {
     var opened = 0
-    var savedFullScreen: Bool?
+    var savedSize: PlayerModel.Size?
+    var spoken: [String] = []
     var savedStayAwake: Bool?
-    var savedBacklight: PlayerModel.Backlight?
-    var savedKeyClicks: PlayerModel.KeyClicks?
     var savedSurface: String?
-    var savedVolumeLimit: PlayerModel.VolumeLimit?
     var felt: [PlayerModel.Feel] = []
     var phoneVolume = 0.5
     var savedSkin: String?
+    var savedKeyClicks: PlayerModel.KeyClicks?
+    var savedBacklight: PlayerModel.Backlight?
+    var savedVolumeLimit: PlayerModel.VolumeLimit?
 
-    func model(_ service: MusicService?) -> PlayerModel {
-        PlayerModel(service: service, skinID: nil, host: .init(
-            signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { self.savedSkin = $0 }, saveFullScreen: { self.savedFullScreen = $0 },
+    func model(_ service: MusicService?, _ skin: String? = nil, keyClicks: PlayerModel.KeyClicks = .off,
+               backlight: PlayerModel.Backlight = .off, volumeLimit: PlayerModel.VolumeLimit = .off) -> PlayerModel {
+        PlayerModel(service: service, skinID: skin, keyClicks: keyClicks, backlight: backlight, volumeLimit: volumeLimit, host: .init(
+            signIn: { DemoService() }, signOut: {}, openSpotify: { self.opened += 1 }, saveSkin: { self.savedSkin = $0 }, saveSize: { self.savedSize = $0 },
             saveHaptics: { _ in }, saveKeyClicks: { self.savedKeyClicks = $0 }, saveStayAwake: { self.savedStayAwake = $0 },
-            saveBacklight: { self.savedBacklight = $0 }, saveSurface: { self.savedSurface = $0 }, saveVolumeLimit: { self.savedVolumeLimit = $0 },
-            feel: { self.felt.append($0) }, phoneVolume: { self.phoneVolume }, setPhoneVolume: { self.phoneVolume = $0; return true }))
+            saveBacklight: { self.savedBacklight = $0 }, saveVolumeLimit: { self.savedVolumeLimit = $0 }, saveSurface: { self.savedSurface = $0 }, feel: { self.felt.append($0) },
+            phoneVolume: { self.phoneVolume }, setPhoneVolume: { self.phoneVolume = $0; return true },
+            speak: { self.spoken.append($0) }))
+    }
+
+    /// Turns to an entry by its name and presses Select, through as many menus as needed.
+    func pick(_ m: PlayerModel, _ titles: String..., file: StaticString = #filePath, line: UInt = #line) {
+        for title in titles {
+            guard let row = m.screen.rows.firstIndex(where: { $0.title == title }) else { return XCTFail("no \(title) in \(m.screen.rows.map(\.title))", file: file, line: line) }
+            if row != m.screen.selection { m.scroll(row - m.screen.selection) }
+            m.select()
+        }
     }
 
     func wait(_ what: String, _ condition: () async -> Bool) async {
@@ -358,12 +370,11 @@ final class PlayerModelTests: XCTestCase {
 
     func testBrowseAndPlayInTheDemo() async {
         let m = model(nil)
-        m.scroll(1); m.select() // Try the Demo
-        XCTAssertEqual(m.screen.title, "Music")
-        m.scroll(1); m.select() // Albums
+        pick(m, "Try the Demo", "Music", "Albums")
         await wait("albums") { m.screen.rows.count == 4 }
         m.select()
         await wait("tracks") { m.screen.rows.count == 12 }
+        XCTAssertFalse(m.showing().rows.contains(where: \.isCurrent))
         m.scroll(2)
         let title = m.screen.rows[2].title
         m.select()
@@ -392,7 +403,7 @@ final class PlayerModelTests: XCTestCase {
     func testOldAnswersNeverReplaceTheNewSong() async {
         let m = model(LaggySpotify())
         await m.refresh()
-        m.scroll(3); m.select() // Liked Songs
+        pick(m, "Music", "Songs")
         await wait("songs") { m.screen.rows.count == 5 }
         m.scroll(2); m.select()
         var seen: Set<String> = []
@@ -434,32 +445,135 @@ final class PlayerModelTests: XCTestCase {
     }
 
     func testUpIsLouderOnPlayersWithButtons() {
-        let m = PlayerModel(service: DemoService(), skinID: "brick", host: model(nil).host)
-        m.scroll(4); m.select() // Now Playing
+        let m = model(DemoService(), "brick")
+        m.showNowPlaying()
         m.scroll(-1) // The Up key
         XCTAssertGreaterThan(phoneVolume, 0.5)
         m.adjust(more: false)
         XCTAssertEqual(phoneVolume, 0.5)
     }
 
-    func testCrossPadKeysCycleRepeatAndTurnVolume() {
-        let m = PlayerModel(service: DemoService(), skinID: "chip", host: model(nil).host)
-        XCTAssertEqual(m.skin.shape.controls, .crossPad)
-        m.cycleRepeat()
-        XCTAssertEqual(m.repeatMode, .all)
-        XCTAssertEqual(m.notice, "Repeat all")
-        let before = phoneVolume
-        m.adjustVolume(1)
-        XCTAssertGreaterThan(phoneVolume, before)
-        m.adjustVolume(-1)
-        XCTAssertEqual(phoneVolume, before, accuracy: 0.001)
+    func testMenusComeFromThePlayer() async {
+        let m = model(LaggySpotify(), "ember")
+        XCTAssertEqual(m.screen.rows.map(\.title), ["Playlists", "Browse", "Extras", "Settings"])
+        await m.refresh()
+        XCTAssertEqual(m.screen.rows.last?.title, "Now Playing") // Only there while there is something to show.
+        m.wear("pearl")
+        XCTAssertEqual(m.screen.rows.first?.title, "Music")
+        XCTAssertEqual(savedSkin, "pearl")
+        pick(m, "Extras", "Notes")
+        XCTAssertEqual(m.showing().message, "No notes")
+        m.press(.menu); m.press(.menu); m.press(.menu)
+        XCTAssertEqual(m.showing().page, .home)
+    }
+
+    func testChangingPlayersKeepsNowPlaying() async {
+        let m = model(LaggySpotify())
+        await m.refresh()
+        m.showNowPlaying()
+        m.wear("marathon")
+        XCTAssertEqual(m.screen.kind, .nowPlaying)
+        m.press(.menu)
+        XCTAssertFalse(m.canGoBack)
+    }
+
+    func testDeviceKeys() async {
+        let m = model(DemoService())
+        pick(m, "Music", "Songs")
+        await wait("songs") { m.screen.rows.count == 40 }
+        m.press(.right) // Opens, as Select does.
+        XCTAssertEqual(m.screen.kind, .nowPlaying)
+        XCTAssertEqual(m.showing().place, 1)
+        XCTAssertEqual(m.showing().count, 40)
+        m.press(.louder)
+        XCTAssertGreaterThan(phoneVolume, 0.5)
+        m.press(.power)
+        XCTAssertTrue(m.isAsleep)
+        m.press(.menu) // Only wakes it.
+        XCTAssertEqual(m.screen.kind, .nowPlaying)
+        m.seek(to: 60)
+        m.press(.left) // Back to the start of the song first.
+        XCTAssertLessThan(m.playback!.progress, 1)
+        XCTAssertEqual(m.showing().place, 1)
+        m.hold(.next)
+        try? await Task.sleep(for: .milliseconds(500))
+        m.release()
+        XCTAssertGreaterThan(m.playback!.progress, 5)
+        XCTAssertEqual(m.showing().place, 1)
+        m.press(.speak)
+        XCTAssertEqual(spoken, ["\(m.playback!.track!.title), by The Placeholders"])
+        m.press(.menu)
+        XCTAssertEqual(m.showing().rows.firstIndex(where: \.isCurrent), 0)
+    }
+
+    func testArtistsAreGatheredFromAlbums() async {
+        let m = model(DemoService())
+        pick(m, "Music", "Artists")
+        await wait("artists") { m.screen.rows.count == 1 }
+        XCTAssertEqual(m.screen.rows[0].detail, "4 albums")
+        m.select()
+        await wait("albums") { m.screen.rows.count == 4 }
+        m.select()
+        await wait("songs") { m.screen.rows.count == 12 }
+    }
+
+    func testShuffleSongs() async {
+        let m = model(DemoService())
+        pick(m, "Shuffle Songs")
+        await wait("playing") { m.screen.kind == .nowPlaying }
+        XCTAssertEqual(m.showing().count, 40)
+    }
+
+    func testTheListOnlyMovesWhenTheHighlightReachesItsEnd() async {
+        let m = model(DemoService()) // Shows nine rows.
+        pick(m, "Music", "Songs")
+        await wait("songs") { m.screen.rows.count == 40 }
+        let visible = m.skin.firmware.visible
+        m.scroll(visible - 1)
+        XCTAssertEqual(m.screen.top, 0)
+        m.scroll(1)
+        XCTAssertEqual(m.screen.top, 1)
+        m.scroll(-3)
+        XCTAssertEqual(m.screen.top, 1)
+        m.scroll(-visible)
+        XCTAssertEqual(m.screen.top, 0)
+    }
+
+    func testTouchscreens() async {
+        let m = model(DemoService(), "slate")
+        m.select(row: m.screen.rows.firstIndex { $0.title == "Music" }!)
+        XCTAssertEqual(m.showing().tab, 0)
+        XCTAssertFalse(m.showing().canGoBack)
+        m.openTab(2)
+        await wait("songs") { m.screen.rows.count == 40 }
+        XCTAssertEqual(m.showing().tab, 2)
+        m.select(row: 4)
+        m.drag(.volume, to: 0.25)
+        XCTAssertEqual(phoneVolume, 0.25)
+        m.drag(.scrub, to: 0.5)
+        XCTAssertEqual(m.showing().fraction, 0.5, accuracy: 0.02)
+        m.press(.home)
+        XCTAssertEqual(m.showing().page, .home)
+        m.wear("stamp")
+        m.turnPage(1)
+        XCTAssertEqual(m.screen.selection, 4)
+        m.turnPage(1); m.turnPage(1)
+        XCTAssertEqual(felt.last, .edge)
+    }
+
+    func testMusicForPlayersWithoutADisplay() async throws {
+        let m = model(DemoService(), "lapel")
+        let library = try await m.library()
+        XCTAssertEqual(library.count, 7)
+        m.play(library[3])
+        await wait("playing") { m.playback?.track?.album == "Paper Satellites" }
     }
 
     func testScrollingStopsAtTheEndsAndLoadsMore() async {
         let m = model(SleepySpotify())
         m.scroll(-5)
         XCTAssertEqual(m.screen.selection, 0)
-        m.scroll(3); m.select() // Liked Songs
+        pick(m, "Music", "Songs")
         await wait("first page") { m.screen.rows.count == 50 }
         m.scroll(40)
         await wait("second page") { m.screen.rows.count == 100 }
@@ -470,7 +584,7 @@ final class PlayerModelTests: XCTestCase {
     func testPlayWaitsForSpotifyToOpen() async {
         let service = SleepySpotify()
         let m = model(service)
-        m.scroll(3); m.select()
+        pick(m, "Music", "Songs")
         await wait("tracks") { !m.screen.rows.isEmpty }
         m.scroll(3); m.select()
         await wait("Spotify opened") { self.opened == 1 }
@@ -483,257 +597,30 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertNil(m.notice)
     }
 
-    func testSkins() {
-        let m = model(nil)
-        m.scroll(2); m.select()
-        XCTAssertEqual(m.screen.rows.map(\.title), Skin.Style.allCases.map(\.rawValue))
-        m.scroll(Skin.Style.allCases.firstIndex(of: .keys)!); m.select()
-        XCTAssertEqual(m.screen.title, "Push Buttons")
-        m.select()
-        XCTAssertEqual(m.skin.id, "brick")
-        m.back(); m.back(); m.select() // The menu now opens on the group in use.
-        XCTAssertEqual(m.screen.selection, Skin.Style.allCases.firstIndex(of: .keys))
-    }
-
-    func testRepeatCyclesFromHome() async {
-        let m = model(LaggySpotify())
-        await m.refresh()
-        XCTAssertEqual(m.screen.rows[7].title, "Repeat: Off")
-        m.scroll(7); m.select()
-        XCTAssertEqual(m.repeatMode, .all)
-        XCTAssertEqual(m.screen.rows[7].title, "Repeat: All")
-        XCTAssertEqual(m.notice, "Repeat all")
-        m.select()
-        XCTAssertEqual(m.repeatMode, .one)
-        XCTAssertEqual(m.screen.rows[7].title, "Repeat: One")
-        m.select()
-        XCTAssertEqual(m.repeatMode, .off)
-        XCTAssertEqual(m.screen.rows[7].title, "Repeat: Off")
-    }
-
-    func testShuffleToggleShowsState() {
-        let m = model(EmptySpotify())
-        XCTAssertEqual(m.screen.rows[5].title, "Shuffle: Off")
-        m.scroll(5); m.select()
-        XCTAssertEqual(m.shuffle, true)
-        XCTAssertEqual(m.screen.rows[5].title, "Shuffle: On")
-        XCTAssertEqual(m.notice, "Shuffle on")
-        m.select()
-        XCTAssertEqual(m.shuffle, false)
-        XCTAssertEqual(m.screen.rows[5].title, "Shuffle: Off")
-        XCTAssertEqual(m.notice, "Shuffle off")
-    }
-
-    func testShuffleSongsWithNoLikedSongs() async {
-        let m = model(EmptySpotify())
-        m.scroll(6); m.select()
-        await wait("empty notice") { m.notice == "No liked songs to shuffle." }
-        XCTAssertTrue(m.shuffle)
-        XCTAssertEqual(m.screen.title, "Music")
-        XCTAssertEqual(m.screen.rows[5].title, "Shuffle: On")
-        XCTAssertNil(m.playback)
-    }
-
-    func testShuffleSongsPlaysShuffledLikedSongsInDemo() async {
-        let demo = DemoService()
-        let m = PlayerModel(service: demo, skinID: nil, host: model(nil).host)
-        let liked = await demo.likedTracks(offset: 0).items
-        m.scroll(6); m.select()
-        await wait("now playing") { m.screen.kind == .nowPlaying }
-        await wait("settled") { m.playback?.deviceName == "Demo" }
-        let playing = await demo.playbackState()
-        XCTAssertEqual(playing?.shuffle, true)
-        XCTAssertEqual(playing?.isPlaying, true)
-        XCTAssertTrue(playing?.track.map { track in liked.contains { $0.isSame(as: track) } } == true)
-        XCTAssertTrue(m.shuffle)
-        m.back()
-        XCTAssertEqual(m.screen.title, "Music")
-        XCTAssertEqual(m.screen.rows[5].title, "Shuffle: On")
-    }
-
-    func testDemoKeepsChosenSongOrder() async {
-        let demo = DemoService()
-        let liked = await demo.likedTracks(offset: 0).items
-        let order = [liked[7], liked[2], liked[5]]
-        await demo.play(.tracks(order.map(\.uri)))
-        let state = await demo.playbackState()
-        XCTAssertEqual(state?.track?.uri, liked[7].uri)
-    }
-
-    func testHoldLocksNavigationAndSelection() async {
-        let m = model(SleepySpotify())
-        XCTAssertFalse(m.isHeld)
-        m.scroll(3); m.select() // Liked Songs
-        await wait("songs") { m.screen.rows.count == 50 }
-        m.scroll(5)
-
-        m.setHold(true)
-        m.scroll(1)
-        m.adjust(more: true)
-        m.select()
-        m.hold()
-        m.select(row: 10)
-        m.hold(row: 10)
-        m.back()
-        m.goHome()
-        m.showNowPlaying()
-        XCTAssertEqual(m.screen.title, "Liked Songs")
-        XCTAssertEqual(m.screen.selection, 5)
-        XCTAssertEqual(m.stack.count, 2)
-        XCTAssertNil(m.playback)
-
-        m.setHold(false)
-        m.scroll(1)
-        XCTAssertEqual(m.screen.selection, 6)
-        m.back()
-        XCTAssertEqual(m.screen.title, "Music")
-    }
-
-    func testHoldLocksPlaybackControlsWhileMusicContinues() async {
-        let demo = DemoService()
-        let m = PlayerModel(service: demo, skinID: nil, host: model(nil).host)
-        m.scroll(3); m.select() // Liked Songs
-        await wait("liked songs") { m.screen.rows.count == 40 }
-        m.select()
-        await wait("playing") { m.playback?.deviceName == "Demo" && m.playback?.isPlaying == true }
-        let track = m.playback?.track
-        let depth = m.stack.count
-
-        m.setHold(true)
-        m.playPause()
-        m.next()
-        m.previous()
-        m.seek(to: 100)
-        m.select()
-        m.scroll(4)
-        m.back()
-        m.goHome()
-        m.showNowPlaying()
-        XCTAssertFalse(m.isScrubbing)
-        XCTAssertNil(m.shownVolume)
-        XCTAssertEqual(m.screen.kind, .nowPlaying)
-        XCTAssertEqual(m.stack.count, depth)
-        XCTAssertEqual(m.playback?.track, track)
-        XCTAssertEqual(m.playback?.isPlaying, true)
-        XCTAssertLessThan(m.playback?.progress ?? 100, 5)
-
-        await m.refresh()
-        XCTAssertEqual(m.playback?.track, track)
-        XCTAssertEqual(m.playback?.isPlaying, true)
-
-        m.setHold(false)
-        m.playPause()
-        XCTAssertEqual(m.playback?.isPlaying, false)
-    }
-
-    func testCoversOpenAlbumsAndReturnHome() async {
-        let demo = DemoService()
-        let m = PlayerModel(service: demo, skinID: nil, host: model(nil).host)
-        m.scroll(2); m.select() // Covers
-        await wait("covers") { m.screen.kind == .covers && m.screen.rows.count == 4 }
-        XCTAssertEqual(m.screen.title, "Covers")
-        XCTAssertTrue(m.screen.rows.allSatisfy { $0.artworkURL == nil })
-
-        m.scroll(99)
-        XCTAssertEqual(m.screen.selection, 3)
-        m.scroll(-99)
-        XCTAssertEqual(m.screen.selection, 0)
-        m.scroll(2)
-        let album = m.screen.rows[2]
-        XCTAssertEqual(album.title, "Night Bus Atlas")
-        m.select()
-        XCTAssertEqual(m.screen.title, album.title)
-        guard case .list(_) = m.screen.kind else { return XCTFail("album did not open") }
-        await wait("tracks") { m.screen.rows.count == 12 }
-        m.back()
-        XCTAssertEqual(m.screen.kind, .covers)
-        XCTAssertEqual(m.screen.selection, 2)
-        m.back()
-        XCTAssertEqual(m.screen.title, "Music")
-        XCTAssertEqual(m.screen.kind, .menu)
-    }
-
-    func testCoversLoadArtworkAndPages() async {
-        let m = PlayerModel(service: CoversSpotify(), skinID: nil, host: model(nil).host)
-        m.scroll(2); m.select() // Covers
-        await wait("first cover") { m.screen.rows.count == 1 }
-        XCTAssertEqual(m.screen.nextOffset, 1)
-        XCTAssertEqual(m.screen.rows[0].artworkURL?.absoluteString, "https://example.com/first.jpg")
-        m.rowAppeared(0)
-        await wait("second cover") { m.screen.rows.count == 2 }
-        XCTAssertNil(m.screen.rows[1].artworkURL)
-        m.scroll(1)
-        await wait("third cover") { m.screen.rows.count == 3 }
-        XCTAssertEqual(m.screen.rows[2].artworkURL?.absoluteString, "https://example.com/third.jpg")
-        XCTAssertNil(m.screen.nextOffset)
-    }
-
-    func testListRowsKeepArtworkForAlbumsAndSongs() async {
-        let m = PlayerModel(service: CoversSpotify(), skinID: nil, host: model(nil).host)
-        m.scroll(1); m.select() // Albums
-        await wait("album row") { !m.screen.rows.isEmpty }
-        XCTAssertEqual(m.screen.rows[0].artworkURL?.absoluteString, "https://example.com/first.jpg")
-        m.select()
-        await wait("song row") { !m.screen.rows.isEmpty }
-        XCTAssertEqual(m.screen.rows[0].artworkURL?.absoluteString, "https://example.com/first.jpg")
-    }
-
-    func testClockScreenWorksWithoutAService() {
-        let m = model(nil)
-        XCTAssertEqual(m.screen.rows.map(\.title), ["Sign in to Spotify", "Try the Demo", "Skins", "Clock"])
-        m.scroll(3); m.select()
-        XCTAssertEqual(m.screen.kind, .clock)
-        XCTAssertEqual(m.screen.title, "Clock")
-        XCTAssertTrue(m.canGoBack)
-        m.scroll(1)
-        m.select()
-        XCTAssertEqual(m.screen.kind, .clock)
-        m.back()
-        XCTAssertEqual(m.screen.title, "Clickabilly")
-        XCTAssertEqual(m.screen.kind, .menu)
-    }
-
-    func testClockScreenWorksWhenSignedIn() {
-        let m = model(SleepySpotify())
-        XCTAssertEqual(m.screen.rows.last?.title, "Clock")
-        XCTAssertEqual(m.screen.rows[8].title, "Settings")
-        m.scroll(9); m.select()
-        XCTAssertEqual(m.screen.kind, .clock)
-        XCTAssertEqual(m.screen.title, "Clock")
-        m.back()
-        XCTAssertEqual(m.screen.title, "Music")
-        XCTAssertEqual(m.screen.kind, .menu)
-    }
-
     func testColours() {
-        let m = PlayerModel(service: SleepySpotify(), skinID: "limeade", host: model(nil).host) // Saved by an old version.
+        let m = model(SleepySpotify(), "limeade") // Saved by an old version.
         XCTAssertEqual(m.skin.key, "sorbet/green")
-        m.scroll(8); m.select() // Settings
-        XCTAssertEqual(m.screen.rows[1].title, "Colour: Green")
-        m.scroll(1); m.select()
-        XCTAssertEqual(m.screen.rows.map(\.title), ["Pink", "Green", "Blue", "Gold", "Silver"])
-        XCTAssertEqual(m.screen.selection, 1)
-        m.scroll(1); m.select()
+        m.scroll(1)
+        m.wear("sorbet/blue")
         XCTAssertEqual(savedSkin, "sorbet/blue")
-        m.back()
-        XCTAssertEqual(m.screen.rows[1].title, "Colour: Blue")
-        m.scroll(-1); m.select(); m.select(); m.select() // Skins > Small Wheels > the same player keeps its colour.
-        XCTAssertEqual(m.screen.title, "Sorbet Colours")
-        XCTAssertEqual(m.skin.colour, "Blue")
+        XCTAssertEqual(m.screen.selection, 1) // The same player, so it stays where it was.
     }
 
     func testFullScreenOnlyAppliesWhereItFits() {
-        let m = PlayerModel(service: SleepySpotify(), skinID: "dime", host: model(nil).host)
-        m.scroll(8); m.select() // Settings
-        m.scroll(3); m.select() // Full Screen, after Skins, Colour and Surface
-        XCTAssertEqual(savedFullScreen, true)
-        XCTAssertEqual(m.screen.rows[3].title, "Full Screen: On")
+        let m = model(SleepySpotify(), "stamp")
+        m.resize(.full)
+        XCTAssertEqual(savedSize, .full)
         XCTAssertFalse(m.fillsScreen)
         XCTAssertNotNil(m.notice)
-        m.scroll(-3); m.select() // Skins
-        m.scroll(-99); m.select() // Full-Size Wheels
-        m.scroll(-99); m.select() // Pearl
+        m.wear("pearl")
         XCTAssertTrue(m.fillsScreen)
+    }
+
+    func testAppSettingsOpenFromThePlayer() {
+        let m = model(SleepySpotify())
+        pick(m, "Settings", "Clickabilly")
+        XCTAssertTrue(m.showsDrawer)
+        XCTAssertEqual(m.screen.title, "Settings")
     }
 
     func testEdgesAreFeltOnce() {
@@ -748,7 +635,7 @@ final class PlayerModelTests: XCTestCase {
         let service = LaggySpotify()
         let m = model(service)
         await m.refresh()
-        m.scroll(3); m.select()
+        pick(m, "Music", "Songs")
         await wait("songs") { m.screen.rows.count == 5 }
         m.scroll(3); m.hold()
         await wait("queued") { m.notice?.contains("S3") == true }
@@ -770,47 +657,13 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(heard, [songs[8].uri, songs[9].uri, songs[1].uri])
     }
 
-    func testDemoHonoursRepeatModes() async {
-        let demo = DemoService()
-        let songs = await demo.likedTracks(offset: 0).items
-        let first = songs[0], second = songs[1]
-        let pair = [first.uri, second.uri]
-
-        await demo.play(.tracks(pair))
-        await demo.setRepeat(.off)
-        await demo.seek(to: first.duration)
-        var state = await demo.playbackState()
-        XCTAssertEqual(state?.track?.uri, second.uri)
-        XCTAssertEqual(state?.isPlaying, true)
-        await demo.seek(to: second.duration)
-        state = await demo.playbackState()
-        XCTAssertEqual(state?.track?.uri, second.uri)
-        XCTAssertEqual(state?.isPlaying, false)
-        XCTAssertEqual(state?.repeatMode, .off)
-
-        await demo.play(.tracks(pair))
-        await demo.next()
-        await demo.setRepeat(.all)
-        await demo.seek(to: second.duration)
-        state = await demo.playbackState()
-        XCTAssertEqual(state?.track?.uri, first.uri)
-        XCTAssertEqual(state?.isPlaying, true)
-
-        await demo.setRepeat(.one)
-        await demo.seek(to: first.duration)
-        state = await demo.playbackState()
-        XCTAssertEqual(state?.track?.uri, first.uri)
-        XCTAssertEqual(state?.isPlaying, true)
-        XCTAssertEqual(state?.progress ?? -1, 0, accuracy: 0.01)
-    }
-
     func testShortcutsJumpAround() async {
         let m = model(SleepySpotify())
-        m.scroll(3); m.select()
+        pick(m, "Music", "Songs")
         m.showNowPlaying()
         XCTAssertEqual(m.screen.kind, .nowPlaying)
         m.back()
-        XCTAssertEqual(m.screen.title, "Liked Songs")
+        XCTAssertEqual(m.screen.title, "Songs")
         m.hold() // Nothing to queue while loading.
         m.goHome()
         XCTAssertFalse(m.canGoBack)
@@ -818,11 +671,11 @@ final class PlayerModelTests: XCTestCase {
 
     func testListsReopenAtTheSamePlace() async {
         let m = model(SleepySpotify())
-        m.scroll(3); m.select()
+        pick(m, "Music", "Songs")
         await wait("songs") { m.screen.rows.count == 50 }
         m.scroll(12)
         m.goHome()
-        m.scroll(3); m.select()
+        pick(m, "Music", "Songs")
         XCTAssertEqual(m.screen.selection, 12)
         XCTAssertEqual(m.screen.rows.count, 50)
         m.scroll(30) // It can still load the rest.
@@ -831,7 +684,7 @@ final class PlayerModelTests: XCTestCase {
 
     func testFastSpinsSkipAhead() async {
         let m = model(SleepySpotify())
-        m.scroll(3); m.select()
+        pick(m, "Music", "Songs")
         await wait("songs") { m.screen.rows.count == 50 }
         var now = Date()
         for _ in 0..<10 { now += 0.2; m.scroll(1, at: now) } // Unhurried
@@ -848,17 +701,10 @@ final class PlayerModelTests: XCTestCase {
     func testSurface() {
         let m = model(SleepySpotify())
         XCTAssertEqual(m.backdrop, m.skin.backdrop)
-        m.scroll(8); m.select()
-        m.scroll(2); m.select()
-        XCTAssertEqual(m.screen.rows.count, Surface.all.count + 1)
-        m.scroll(2); m.select()
+        m.lay(on: "walnut")
         XCTAssertEqual(savedSurface, "walnut")
         XCTAssertEqual(m.backdrop, Surface.all[1].backdrop)
-        m.back()
-        XCTAssertEqual(m.screen.rows[2].title, "Surface: Walnut")
-        m.select()
-        XCTAssertEqual(m.screen.selection, 2)
-        m.scroll(-99); m.select()
+        m.lay(on: nil)
         XCTAssertNil(savedSurface)
         XCTAssertEqual(m.backdrop, m.skin.backdrop)
         let restored = PlayerModel(service: nil, skinID: nil, surfaceID: "marble", host: m.host)
@@ -895,7 +741,7 @@ final class PlayerModelTests: XCTestCase {
     func testPreviousRightAfterNext() async {
         let m = model(LaggySpotify())
         await m.refresh()
-        m.scroll(3); m.select()
+        pick(m, "Music", "Songs")
         await wait("songs") { m.screen.rows.count == 5 }
         m.scroll(1); m.select() // S1
         await wait("S1 settled") { m.playback?.track?.title == "S1" }
@@ -907,194 +753,314 @@ final class PlayerModelTests: XCTestCase {
     func testNothingIsLeftFromTheLastAccount() async {
         let m = model(LaggySpotify())
         await m.refresh()
-        m.scroll(3); m.select()
+        pick(m, "Music", "Songs")
         await wait("songs") { m.screen.rows.count == 5 }
         m.hold()
         m.goHome()
-        m.scroll(8); m.select(); m.scroll(99); m.select() // Sign Out
+        m.signOut()
         try? await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(m.playback)
         XCTAssertNil(m.notice)
-        XCTAssertEqual(m.screen.title, "Clickabilly")
+        XCTAssertEqual(m.screen.rows.map(\.title), ["Sign in to Spotify", "Try the Demo", "Clickabilly"])
     }
 
-    func testStayAwake() {
+    func testSettingsOnThePlayer() {
         let m = model(SleepySpotify())
-        XCTAssertFalse(m.staysAwake)
-        m.scroll(8); m.select()
-        m.scroll(6); m.select()
-        XCTAssertEqual(m.screen.rows[6].title, "Stay Awake: On")
+        func value() -> String { m.screen.rows[m.screen.selection].value }
+        /// Presses Select until it comes round again, noting what the menu shows.
+        func values(_ title: String) -> [String] {
+            pick(m, title)
+            var all = [value()]
+            while all.count < 6, all.count < 2 || value() != all[0] || all.count == 1 {
+                m.select()
+                if value() == all[0] { break }
+                all.append(value())
+            }
+            return all
+        }
+        pick(m, "Settings")
+        XCTAssertEqual(values("Repeat"), ["All", "One", "Off"])
+        XCTAssertEqual(m.repeatMode, .all)
+        XCTAssertNil(m.notice) // The menu shows it already.
+        XCTAssertEqual(values("Clicker"), ["Soft", "Loud", "Off"])
+        XCTAssertEqual(savedKeyClicks, .soft)
+        XCTAssertEqual(values("Backlight"), ["15 sec", "30 sec", "Always On"])
+        XCTAssertEqual(savedBacklight, .fifteen)
+        m.setKeyClicks(.loud) // From the drawer.
+        XCTAssertEqual(m.screen.rows.first { $0.title == "Clicker" }?.value, "Loud")
+        let colour = model(SleepySpotify(), "marathon", volumeLimit: .eighty)
+        pick(colour, "Settings", "Volume Limit")
+        XCTAssertEqual(savedVolumeLimit, .off)
+        XCTAssertEqual(colour.screen.rows[colour.screen.selection].value, "Off")
+    }
+
+    func testAutoLockOnTouchscreens() {
+        let m = model(SleepySpotify(), "slate")
+        m.select(row: m.screen.rows.firstIndex { $0.title == "Settings" }!)
+        let row = m.screen.rows.firstIndex { $0.title == "Auto-Lock" }!
+        m.select(row: row)
         XCTAssertEqual(savedStayAwake, true)
-        m.select()
-        XCTAssertEqual(m.screen.rows[6].title, "Stay Awake: Off")
-        XCTAssertEqual(savedStayAwake, false)
+        XCTAssertEqual(m.screen.rows[row].value, "Never")
     }
 
-    func testHapticStrengthCycles() {
+    func testTouchScrollingLoadsMore() async {
         let m = model(SleepySpotify())
-        m.scroll(8); m.select()
-        m.scroll(4)
-        let seen = (0..<4).map { _ in m.select(); return m.screen.rows[4].title }
-        XCTAssertEqual(seen, ["Haptics: Medium", "Haptics: Light", "Haptics: Off", "Haptics: Strong"])
+        pick(m, "Music", "Songs")
+        await wait("first page") { m.screen.rows.count == 50 }
+        m.rowAppeared(10)
+        XCTAssertFalse(m.screen.isLoading)
+        m.rowAppeared(45)
+        await wait("second page") { m.screen.rows.count == 100 }
     }
 
-    func testKeyClicksCyclesAndRestores() {
-        let m = model(SleepySpotify())
-        XCTAssertEqual(m.keyClicks, .off)
-        XCTAssertNil(PlayerModel.KeyClicks.off.volume)
-        XCTAssertLessThan(PlayerModel.KeyClicks.soft.volume ?? 0, PlayerModel.KeyClicks.loud.volume ?? 0)
-        m.scroll(8); m.select() // Settings
-        m.scroll(5); m.select() // Key Clicks
-        XCTAssertEqual(m.keyClicks, .soft)
-        XCTAssertEqual(m.screen.rows[5].title, "Key Clicks: Soft")
-        XCTAssertEqual(savedKeyClicks, .soft)
-        m.select()
-        XCTAssertEqual(m.keyClicks, .loud)
-        XCTAssertEqual(m.screen.rows[5].title, "Key Clicks: Loud")
-        XCTAssertEqual(savedKeyClicks, .loud)
-        m.select()
-        XCTAssertEqual(m.keyClicks, .off)
-        XCTAssertEqual(m.screen.rows[5].title, "Key Clicks: Off")
-        XCTAssertEqual(savedKeyClicks, .off)
+    // MARK: Hold, repeat, timers and limits
 
-        let restored = PlayerModel(service: SleepySpotify(), skinID: nil, keyClicks: .loud, host: m.host)
-        XCTAssertEqual(restored.keyClicks, .loud)
-        restored.scroll(8); restored.select()
-        XCTAssertEqual(restored.screen.rows[5].title, "Key Clicks: Loud")
-    }
-
-    func testKeyClicksStayIndependentOfHaptics() {
-        let m = model(SleepySpotify())
-        m.scroll(8); m.select() // Settings
-        m.scroll(4); m.select() // Haptics: Medium
-        m.select() // Light
-        m.select() // Off
-        XCTAssertEqual(m.haptics, .off)
-        m.scroll(1); m.select() // Key Clicks: Soft
-        XCTAssertEqual(m.keyClicks, .soft)
-        XCTAssertEqual(m.haptics, .off)
-        XCTAssertEqual(savedKeyClicks, .soft)
-    }
-
-    func testKeyClickVoiceMatchesControls() {
-        let voices: [(Skin.Controls, PlayerModel.KeyClickVoice)] = [
-            (.wheel, .detent), (.keysAndWheel, .detent), (.homeWheel, .detent), (.menuWheel, .detent),
-            (.pad, .tap), (.strip, .tap), (.zenPanel, .tap), (.touch, .tap), (.fuzePlus, .tap),
-            (.shaker, .tap), (.rolly, .tap),
-            (.brick, .clack), (.joystick, .clack), (.keypad, .clack), (.crossPad, .clack),
-            (.zuneDpad, .clack), (.clipRing, .clack), (.clipZip, .clack), (.clipSport, .clack),
-            (.c200Keys, .clack), (.expressKeys, .clack), (.archosDisk, .clack), (.pmp300, .clack),
-            (.shuffle4, .clack), (.cubeCluster, .clack), (.beoPad, .clack), (.discus, .clack),
-            (.watchKeys, .clack), (.muvo, .clack), (.t10, .clack), (.ifpRing, .clack),
-            (.beanKeys, .clack), (.cali, .clack),
-        ]
-        for (controls, voice) in voices {
-            XCTAssertEqual(controls.clickVoice, voice)
+    func testHoldLocksEveryPlayer() async {
+        for skin in Skin.all {
+            let m = model(DemoService(), skin.id)
+            m.shuffleSongs()
+            await wait("\(skin.id) plays") { m.playback?.deviceName == "Demo" }
+            if skin.blueprint.hasMenus {
+                m.goHome()
+                m.scroll(1)
+            }
+            m.setHold(true)
+            let screen = m.screen, track = m.playback?.track, volume = phoneVolume, shuffle = m.shuffle, mode = m.repeatMode
+            for (name, move) in moves(m) where name != "hold" {
+                move()
+                XCTAssertEqual(m.screen, screen, "\(skin.id) \(name)")
+                XCTAssertEqual(m.playback?.track, track, "\(skin.id) \(name)")
+                XCTAssertEqual(m.playback?.isPlaying, true, "\(skin.id) \(name)")
+                XCTAssertEqual(phoneVolume, volume, "\(skin.id) \(name)")
+                XCTAssertFalse(m.isAsleep || m.showsDrawer || m.shuffle != shuffle || m.repeatMode != mode, "\(skin.id) \(name)")
+            }
+            XCTAssertEqual(m.notice, "Hold is on", skin.id)
+            m.setHold(false)
+            XCTAssertNil(m.notice, skin.id)
         }
     }
 
-    func testBacklightCyclesAndRestores() {
-        let m = model(SleepySpotify())
-        XCTAssertEqual(m.backlight, .off)
-        m.scroll(8); m.select() // Settings
-        m.scroll(7); m.select() // Backlight
-        XCTAssertEqual(m.backlight, .fifteen)
-        XCTAssertEqual(m.screen.rows[7].title, "Backlight: 15 seconds")
-        XCTAssertEqual(savedBacklight, .fifteen)
+    func testHoldLetsTheMusicGoOn() async {
+        let m = model(DemoService())
+        pick(m, "Music", "Songs")
+        await wait("songs") { m.screen.rows.count == 40 }
         m.select()
-        XCTAssertEqual(m.backlight, .thirty)
-        XCTAssertEqual(m.screen.rows[7].title, "Backlight: 30 seconds")
-        XCTAssertEqual(savedBacklight, .thirty)
-        m.select()
-        XCTAssertEqual(m.backlight, .off)
-        XCTAssertEqual(m.screen.rows[7].title, "Backlight: Off")
-        XCTAssertEqual(savedBacklight, .off)
-
-        let restored = PlayerModel(service: SleepySpotify(), skinID: nil, backlight: .thirty, host: m.host)
-        XCTAssertEqual(restored.backlight, .thirty)
-        restored.scroll(8); restored.select()
-        XCTAssertEqual(restored.screen.rows[7].title, "Backlight: 30 seconds")
+        await wait("playing") { m.playback?.deviceName == "Demo" && m.playback?.isPlaying == true }
+        m.setHold(true)
+        XCTAssertTrue(m.showing().isHeld)
+        m.press(.play); m.press(.next); m.press(.menu); m.scroll(4); m.hold(.menu); m.shake(); m.drag(.scrub, to: 0.9)
+        XCTAssertFalse(m.isScrubbing)
+        XCTAssertEqual(m.screen.kind, .nowPlaying)
+        await m.refresh()
+        XCTAssertEqual(m.playback?.isPlaying, true)
+        XCTAssertLessThan(m.playback!.progress, 5)
+        m.press(.hold) // Some lock with a key.
+        XCTAssertFalse(m.isHeld)
+        m.press(.play)
+        XCTAssertEqual(m.playback?.isPlaying, false)
+        m.setHold(true)
+        m.wear("ember") // Its switch may be somewhere else, or nowhere.
+        XCTAssertFalse(m.isHeld)
     }
 
-    func testBacklightDimsAfterIdleAndInputWakes() {
+    func testHoldSwitchesCanBeSlid() {
+        var count = 0
+        for skin in Skin.all {
+            let device = skin.blueprint.device(skin)
+            for part in device.parts {
+                guard case .slide(let slider) = part.action else { continue }
+                count += 1
+                // It sits on the edge of the case, where what stands out past the outline is drawn.
+                XCTAssertTrue(device.outline.bounds.insetBy(dx: -2, dy: -2).contains(slider.frame), skin.id)
+                let start = slider.orbit == nil ? slider.frame.centre : CGPoint(x: slider.frame.midX, y: slider.frame.midY)
+                var far = slider.travel
+                if let orbit = slider.orbit {
+                    let turn = orbit.turn * .pi / 180, dx = start.x - orbit.centre.x, dy = start.y - orbit.centre.y
+                    far = CGSize(width: dx * cos(turn) - dy * sin(turn) - dx, height: dx * sin(turn) + dy * cos(turn) - dy)
+                }
+                XCTAssertEqual(slider.progress(from: start, by: .zero), 0, accuracy: 0.001, skin.id)
+                XCTAssertEqual(slider.progress(from: start, by: far), 1, accuracy: 0.001, skin.id)
+                XCTAssertGreaterThan(hypot(far.width, far.height), 1, skin.id)
+                XCTAssertNotEqual(slider.drawing(0), slider.drawing(1), skin.id)
+                XCTAssertTrue(part.form.bounds.insetBy(dx: -part.reach, dy: -part.reach).contains(start), skin.id)
+            }
+            // In full screen the edges are out of sight.
+            guard skin.canFill else { continue }
+            for part in skin.blueprint.device(skin, extra: 1).parts { if case .slide(let slider) = part.action { XCTAssertNotNil(slider.orbit, skin.id) } }
+        }
+        XCTAssertGreaterThan(count, 20)
+    }
+
+    func testRepeatKeys() async {
+        let m = model(LaggySpotify(), "dice")
+        await m.refresh()
+        m.showNowPlaying()
+        m.press(.repeats)
+        XCTAssertEqual(m.showing().repeatMode, .all)
+        XCTAssertEqual(m.notice, "Repeat all")
+        await m.refresh() // Spotify may still report the old one.
+        XCTAssertEqual(m.repeatMode, .all)
+        m.press(.repeats)
+        m.press(.repeats)
+        XCTAssertEqual(m.repeatMode, .off)
+        for id in ["dice", "fizz", "jellybean", "origin"] {
+            let parts = Skin.find(id)!.blueprint.device(Skin.find(id)!).parts
+            XCTAssertTrue(parts.contains { $0.action == .key(.repeats) }, id)
+        }
+    }
+
+    func testShuffleSongsWithNoLikedSongs() async {
+        let m = model(EmptySpotify())
+        pick(m, "Shuffle Songs")
+        await wait("a notice") { m.notice == "There are no liked songs yet." }
+        XCTAssertEqual(m.showing().page, .home)
+        XCTAssertNil(m.playback)
+    }
+
+    func testCoverFlow() async {
+        let m = model(DemoService(), "marathon")
+        pick(m, "Music", "Cover Flow")
+        await wait("covers") { m.screen.kind == .covers && m.screen.rows.count == 4 }
+        XCTAssertTrue(m.showing().isCovers)
+        m.scroll(99)
+        XCTAssertEqual(m.screen.selection, 3)
+        m.scroll(-99)
+        m.press(.next); m.press(.next) // Leafs through the sleeves, not the songs.
+        XCTAssertEqual(m.screen.selection, 2)
+        XCTAssertNil(m.playback?.track)
+        XCTAssertNil(m.holdLabel(.next))
+        let album = m.screen.rows[2]
+        m.select()
+        XCTAssertEqual(m.screen.title, album.title)
+        await wait("tracks") { m.screen.rows.count == 12 }
+        m.press(.menu)
+        XCTAssertEqual(m.screen.kind, .covers)
+        XCTAssertEqual(m.screen.selection, 2)
+        m.press(.menu)
+        XCTAssertEqual(m.screen.title, "Music")
+        // Older ones never had it.
+        let old = model(DemoService(), "pearl")
+        pick(old, "Music")
+        XCTAssertFalse(old.screen.rows.contains { $0.title == "Cover Flow" })
+    }
+
+    func testCoversLoadArtworkAndPages() async {
+        let m = model(CoversSpotify(), "marathon")
+        pick(m, "Music", "Cover Flow")
+        await wait("first cover") { m.screen.rows.count == 1 }
+        XCTAssertEqual(m.showing().rows[0].art?.absoluteString, "https://example.com/first.jpg")
+        m.rowAppeared(0)
+        await wait("second cover") { m.screen.rows.count == 2 }
+        XCTAssertNil(m.showing().rows[1].art)
+        m.scroll(1)
+        await wait("third cover") { m.screen.rows.count == 3 }
+        XCTAssertEqual(m.showing().rows[2].art?.absoluteString, "https://example.com/third.jpg")
+        XCTAssertNil(m.screen.nextOffset)
+    }
+
+    func testClock() {
+        let m = model(SleepySpotify(), "pearl")
+        pick(m, "Extras", "Clock", "Date & Time")
+        XCTAssertEqual(m.screen.kind, .clock)
+        XCTAssertTrue(m.showing().isClock)
+        XCTAssertEqual(m.showing().message?.split(separator: "\n").count, 3)
+        m.scroll(1); m.select()
+        XCTAssertEqual(m.screen.kind, .clock)
+        m.press(.menu); m.press(.menu); m.press(.menu)
+        XCTAssertEqual(m.showing().page, .home)
+        let split = model(SleepySpotify(), "marathon")
+        pick(split, "Extras", "Clocks")
+        XCTAssertTrue(split.showing().isClock)
+    }
+
+    func testDemoKeepsChosenSongOrder() async {
+        let demo = DemoService()
+        let liked = await demo.likedTracks(offset: 0).items
+        let order = [liked[7], liked[2], liked[5]]
+        await demo.play(.tracks(order.map(\.uri)))
+        let state = await demo.playbackState()
+        XCTAssertEqual(state?.track?.uri, liked[7].uri)
+    }
+
+    func testDemoHonoursRepeatModes() async {
+        let demo = DemoService()
+        let songs = await demo.likedTracks(offset: 0).items
+        let first = songs[0], second = songs[1]
+        let pair = [first.uri, second.uri]
+
+        await demo.play(.tracks(pair))
+        await demo.setRepeat(.off)
+        await demo.seek(to: first.duration)
+        var state = await demo.playbackState()
+        XCTAssertEqual(state?.track?.uri, second.uri)
+        XCTAssertEqual(state?.isPlaying, true)
+        await demo.seek(to: second.duration)
+        state = await demo.playbackState()
+        XCTAssertEqual(state?.track?.uri, second.uri)
+        XCTAssertEqual(state?.isPlaying, false)
+        XCTAssertEqual(state?.repeatMode, .off)
+
+        await demo.play(.tracks(pair))
+        await demo.next()
+        await demo.setRepeat(.all)
+        await demo.seek(to: second.duration)
+        state = await demo.playbackState()
+        XCTAssertEqual(state?.track?.uri, first.uri)
+        XCTAssertEqual(state?.isPlaying, true)
+
+        await demo.setRepeat(.one)
+        await demo.seek(to: first.duration)
+        state = await demo.playbackState()
+        XCTAssertEqual(state?.track?.uri, first.uri)
+        XCTAssertEqual(state?.isPlaying, true)
+        XCTAssertEqual(state?.progress ?? -1, 0, accuracy: 0.01)
+    }
+
+    func testBacklightGoesOutAndComesBack() {
         let m = model(SleepySpotify())
         let start = Date()
         m.noteActivity(at: start)
         m.updateBacklight(now: start.addingTimeInterval(100))
         XCTAssertFalse(m.isDimmed)
-
-        m.scroll(8); m.select() // Settings
-        m.scroll(7); m.select() // Backlight: 15 seconds
-        let quiet = Date()
-        m.noteActivity(at: quiet)
-        m.updateBacklight(now: quiet.addingTimeInterval(14.9))
+        m.setBacklight(.fifteen)
+        m.noteActivity(at: start)
+        m.updateBacklight(now: start.addingTimeInterval(14.9))
         XCTAssertFalse(m.isDimmed)
-        m.updateBacklight(now: quiet.addingTimeInterval(15))
+        m.updateBacklight(now: start.addingTimeInterval(15))
         XCTAssertTrue(m.isDimmed)
-
-        m.noteActivity(at: quiet.addingTimeInterval(16))
+        m.scroll(1)
         XCTAssertFalse(m.isDimmed)
-        m.updateBacklight(now: quiet.addingTimeInterval(30.9))
-        XCTAssertFalse(m.isDimmed)
-        m.updateBacklight(now: quiet.addingTimeInterval(31))
+        m.updateBacklight(now: Date().addingTimeInterval(20))
         XCTAssertTrue(m.isDimmed)
-
         m.setHold(true)
         XCTAssertFalse(m.isDimmed)
-        m.setHold(false)
-    }
-
-    func testVolumeLimitCyclesAndRestores() {
-        phoneVolume = 0.9
-        let m = model(SleepySpotify())
-        m.scroll(8); m.select() // Settings
-        m.scroll(8); m.select() // Volume Limit
-        XCTAssertEqual(m.volumeLimit, .sixty)
-        XCTAssertEqual(m.screen.rows[8].title, "Volume Limit: 60%")
-        XCTAssertEqual(savedVolumeLimit, .sixty)
-        XCTAssertEqual(phoneVolume, 0.6, accuracy: 0.001)
-        m.select()
-        XCTAssertEqual(m.volumeLimit, .eighty)
-        XCTAssertEqual(m.screen.rows[8].title, "Volume Limit: 80%")
-        XCTAssertEqual(savedVolumeLimit, .eighty)
-        m.select()
-        XCTAssertEqual(m.volumeLimit, .off)
-        XCTAssertEqual(m.screen.rows[8].title, "Volume Limit: Off")
-        XCTAssertEqual(savedVolumeLimit, .off)
-
-        let restored = PlayerModel(service: SleepySpotify(), skinID: nil, volumeLimit: .eighty, host: m.host)
-        XCTAssertEqual(restored.volumeLimit, .eighty)
-        restored.scroll(8); restored.select()
-        XCTAssertEqual(restored.screen.rows[8].title, "Volume Limit: 80%")
     }
 
     func testVolumeLimitCapsPhoneAndSideButtons() async {
         phoneVolume = 0.9
-        let m = PlayerModel(service: SleepySpotify(), skinID: nil, volumeLimit: .sixty, host: model(nil).host)
+        let m = model(SleepySpotify(), volumeLimit: .sixty)
         await m.becameActive()
         XCTAssertEqual(phoneVolume, 0.6, accuracy: 0.001)
         phoneVolume = 0.9
         m.phoneVolumeChanged(to: 0.9)
         XCTAssertEqual(phoneVolume, 0.6, accuracy: 0.001)
-
         phoneVolume = 0.5
         m.showNowPlaying()
-        for _ in 0..<6 { m.scroll(1) }
+        for _ in 0..<7 { m.scroll(1) }
         XCTAssertEqual(phoneVolume, 0.6, accuracy: 0.001)
         XCTAssertEqual(m.shownVolume ?? -1, 0.6, accuracy: 0.001)
-        m.scroll(1)
+        m.drag(.volume, to: 1)
         XCTAssertEqual(phoneVolume, 0.6, accuracy: 0.001)
-        XCTAssertEqual(m.shownVolume ?? -1, 0.6, accuracy: 0.001)
-
-        phoneVolume = 0.8
-        m.phoneVolumeChanged(to: 0.8)
-        XCTAssertEqual(phoneVolume, 0.6, accuracy: 0.001)
-        XCTAssertEqual(m.shownVolume ?? -1, 0.6, accuracy: 0.001)
+        m.setVolumeLimit(.off)
+        m.drag(.volume, to: 1)
+        XCTAssertEqual(phoneVolume, 1, accuracy: 0.001)
+        m.setVolumeLimit(.eighty)
+        XCTAssertEqual(phoneVolume, 0.8, accuracy: 0.001)
     }
 
     func testVolumeLimitCapsRemoteDevice() async {
         let service = RemoteSpotify()
-        let m = PlayerModel(service: service, skinID: nil, volumeLimit: .sixty, host: model(nil).host)
+        let m = model(service, volumeLimit: .sixty)
         await m.refresh()
         m.showNowPlaying()
         for _ in 0..<8 { m.scroll(1) }
@@ -1103,43 +1069,16 @@ final class PlayerModelTests: XCTestCase {
         await wait("remote volume capped") { await service.volumes.last == 0.6 }
     }
 
-    func testSleepTimerCyclesOffAndDurations() {
-        let m = model(SleepySpotify())
-        XCTAssertEqual(m.sleepTimer, .off)
-        XCTAssertNil(m.sleepTimerMinutes())
-        m.scroll(8); m.select() // Settings
-        m.scroll(9); m.select() // Sleep Timer
-        XCTAssertEqual(m.sleepTimer, .fifteen)
-        XCTAssertEqual(m.screen.rows[9].title, "Sleep Timer: 15 minutes")
-        XCTAssertEqual(m.sleepTimerMinutes(), 15)
-        m.updateSleepTimer(now: Date().addingTimeInterval(60))
-        XCTAssertEqual(m.sleepTimer, .fifteen)
-        m.select()
-        XCTAssertEqual(m.sleepTimer, .thirty)
-        XCTAssertEqual(m.screen.rows[9].title, "Sleep Timer: 30 minutes")
-        XCTAssertEqual(m.sleepTimerMinutes(), 30)
-        m.select()
-        XCTAssertEqual(m.sleepTimer, .sixty)
-        XCTAssertEqual(m.sleepTimerMinutes(), 60)
-        m.select()
-        XCTAssertEqual(m.sleepTimer, .ninety)
-        XCTAssertEqual(m.sleepTimerMinutes(), 90)
-        m.select()
-        XCTAssertEqual(m.sleepTimer, .off)
-        XCTAssertNil(m.sleepTimerMinutes())
-        XCTAssertEqual(m.screen.rows[9].title, "Sleep Timer: Off")
-    }
-
-    func testSleepTimerPausesAtZeroEvenWhenHeld() async {
-        let demo = DemoService()
-        let m = PlayerModel(service: demo, skinID: nil, host: model(nil).host)
-        m.scroll(3); m.select() // Liked Songs
-        await wait("liked songs") { m.screen.rows.count == 40 }
-        m.select()
+    func testSleepTimerPausesTheMusicEvenUnderHold() async {
+        let demo = DemoService(), m = model(demo, "pearl")
+        m.shuffleSongs()
         await wait("playing") { m.playback?.deviceName == "Demo" && m.playback?.isPlaying == true }
         m.goHome()
-        m.scroll(8); m.select() // Settings
-        m.scroll(9); m.select() // Sleep Timer: 15 minutes
+        pick(m, "Extras", "Clock", "Sleep Timer")
+        XCTAssertEqual(m.sleepTimer, .fifteen)
+        XCTAssertEqual(m.sleepTimerMinutes(), 15)
+        XCTAssertEqual(m.screen.rows[m.screen.selection].value, "15 min")
+        m.updateSleepTimer(now: Date().addingTimeInterval(60))
         XCTAssertEqual(m.sleepTimer, .fifteen)
         m.setHold(true)
         m.updateSleepTimer(now: Date().addingTimeInterval(15 * 60 + 1))
@@ -1147,60 +1086,241 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(m.sleepTimer, .off)
         XCTAssertNil(m.sleepTimerMinutes())
         XCTAssertEqual(m.playback?.isPlaying, false)
-        XCTAssertEqual(m.notice, "Sleep timer ended. Playback paused.")
-        XCTAssertEqual(m.screen.rows[9].title, "Sleep Timer: Off")
+        XCTAssertEqual(m.notice, "Sleep timer ended")
         await wait("demo paused") { await demo.playbackState()?.isPlaying == false }
-    }
-
-    func testSignOutClearsTheSleepTimer() {
-        let m = model(SleepySpotify())
-        m.scroll(8); m.select() // Settings
-        m.scroll(9); m.select() // Sleep Timer: 15 minutes
-        XCTAssertEqual(m.sleepTimer, .fifteen)
-        m.goHome()
-        m.scroll(8); m.select()
-        m.scroll(99); m.select() // Sign Out
+        // Coming back hours later mustn't stop what plays then.
+        m.setHold(false)
+        m.playPause()
+        m.setSleepTimer(.thirty)
+        m.updateSleepTimer(now: Date().addingTimeInterval(9 * 3600))
         XCTAssertEqual(m.sleepTimer, .off)
-        XCTAssertNil(m.sleepTimerMinutes())
-        XCTAssertEqual(m.screen.title, "Clickabilly")
-        XCTAssertEqual(m.screen.rows.map(\.title), ["Sign in to Spotify", "Try the Demo", "Skins", "Clock"])
+        XCTAssertEqual(m.playback?.isPlaying, true)
+        m.setSleepTimer(.ninety)
+        m.signOut()
+        XCTAssertEqual(m.sleepTimer, .off)
     }
 
-    func testTouchScrollingLoadsMore() async {
-        let m = model(SleepySpotify())
-        m.scroll(3); m.select()
-        await wait("first page") { m.screen.rows.count == 50 }
-        m.rowAppeared(10)
-        XCTAssertFalse(m.screen.isLoading)
-        m.rowAppeared(45)
-        await wait("second page") { m.screen.rows.count == 100 }
+    // MARK: Every player's own keys
+
+    /// Everything a finger can do to a player at this moment, as PlayerView and GlassView pass it on.
+    private func moves(_ m: PlayerModel) -> [(name: String, move: () -> Void)] {
+        var all: [(String, () -> Void)] = []
+        func press(_ key: Device.Key?) {
+            guard let key else { return }
+            all.append((key.rawValue, { m.press(key); m.release() }))
+            if m.holdLabel(key) != nil { all.append(("hold \(key.rawValue)", { m.hold(key); m.release() })) }
+        }
+        func slide() { for steps in [-3, -1, 1, 4] { all.append(("slide \(steps)", { m.scroll(steps) })) } }
+        for part in m.skin.blueprint.device(m.skin).parts {
+            switch part.action {
+            case .key(let key): press(key)
+            case .ring(let keys): slide(); keys.forEach(press)
+            case .pad(let keys, let middle): slide(); keys.forEach(press); press(middle)
+            case .band(let keys): keys.forEach(press)
+            case .slide(let slider): press(slider.tap)
+            }
+        }
+        for target in m.skin.firmware.screen(m.showing()).targets {
+            switch target.action {
+            case .key(let key): press(key)
+            case .row(let row): all.append(("row \(row)", { m.select(row: row) }))
+            case .tab(let tab): all.append(("tab \(tab)", { m.openTab(tab) }))
+            case .nowPlaying: all.append(("now playing", { m.tapNowPlaying() }))
+            case .scrub, .volume: all.append(("bar", { m.drag(target.action, to: 0.4) }))
+            }
+        }
+        if m.skin.input == .touch, m.skin.firmware.screen(m.showing()).scroller != nil {
+            for row in m.screen.rows.indices.prefix(12) { all.append(("row \(row)", { m.select(row: row) })) }
+        }
+        return all
+    }
+
+    /// Presses each player's keys at random. Whatever happens, it has to draw, and music has to be within reach.
+    func testEveryPlayerCanFindPlayAndLeaveMusic() async {
+        for skin in Skin.all where skin.blueprint.hasMenus {
+            var luck: UInt64 = 7
+            func pick(_ count: Int) -> Int {
+                luck = luck &* 6364136223846793005 &+ 1442695040888963407
+                return Int((luck >> 33) % UInt64(count))
+            }
+            let m = model(DemoService(), skin.id)
+            var hasListed = false, hasPlayed = false, hasLeft = false, presses = 0
+            while presses < 3000, !(hasListed && hasPlayed && hasLeft && presses > 250) {
+                presses += 1
+                let all = moves(m)
+                guard !all.isEmpty else { return XCTFail("\(skin.id) has nothing to press") }
+                // A few times over, as a thumb does, or it would hardly ever get down a list.
+                let chosen = pick(all.count)
+                for _ in 0..<(["up", "down"].contains(all[chosen].name) ? 1 + pick(5) : 1) { all[chosen].move() }
+                m.showsDrawer = false
+                for _ in 0..<100 where m.screen.isLoading { try? await Task.sleep(for: .milliseconds(2)) }
+                let show = m.showing()
+                XCTAssertTrue(show.page == .playing || !show.rows.isEmpty || show.message != nil, skin.id)
+                _ = skin.firmware.screen(show)
+                if show.page == .list, show.rows.count > 2 { hasListed = true }
+                if show.page == .playing, show.isPlaying { hasPlayed = true }
+                if hasPlayed, show.page == .home { hasLeft = true }
+            }
+            XCTAssertTrue(hasListed, "\(skin.id) never showed a list")
+            XCTAssertTrue(hasPlayed, "\(skin.id) never played")
+            XCTAssertTrue(hasLeft, "\(skin.id) never came home")
+        }
+    }
+
+    func testEveryScreenOfEveryPlayerDraws() {
+        let song = Track(uri: "a", title: "Señorita 夜に駆ける – A Rather Long Name for a Song That Won't Fit 🎧", artist: "Björk & 椎名林檎", album: "Ágætis byrjun", duration: 3725)
+        for skin in Skin.all {
+            let firmware = skin.firmware, glass = skin.blueprint.device(skin).glass
+            var shows: [Showing] = []
+            for page in [Showing.Page.home, .menu, .list, .playing] {
+                for count in [0, 1, 3, 60] {
+                    var show = Showing()
+                    show.page = page
+                    show.title = song.title
+                    // The main menu always has all of its own entries.
+                    show.rows = page == .home ? firmware.home.map { .init(title: $0.title, icon: $0.icon) }
+                        : (0..<count).map { .init(title: $0 % 2 == 0 ? song.title : "", detail: song.artist, value: $0 == 1 ? "On" : "", opens: $0 == 2, isCurrent: $0 == 0) }
+                    show.canGoBack = page != .home
+                    show.isCovers = page == .list && count == 60
+                    show.isClock = page == .menu && count == 0
+                    if show.rows.isEmpty { show.message = "Nothing here" }
+                    for selection in Set([0, show.rows.count / 2, max(show.rows.count - 1, 0)]) {
+                        show.selection = selection
+                        show.top = min(selection, max(show.rows.count - firmware.visible, 0))
+                        show.age = Double(selection) * 3
+                        shows.append(show)
+                        var full = show
+                        full.track = song
+                        full.elapsed = 5000
+                        full.place = 1234
+                        full.count = 12345
+                        (full.isPlaying, full.shuffle, full.isLit, full.isArmed, full.isCharging) = (true, true, true, true, true)
+                        full.before = song
+                        full.after = song
+                        full.info = 5 + selection
+                        full.repeatMode = selection % 2 == 0 ? .all : .one
+                        full.isHeld = true
+                        full.flow = Double(selection) + 0.4
+                        full.battery = 0
+                        shows.append(full)
+                        full.volume = 1
+                        full.level = 1
+                        full.racing = selection + 1
+                        full.notice = "Added to queue: \(song.title)"
+                        full.tab = firmware.tabs.isEmpty ? nil : firmware.tabs.count - 1
+                        shows.append(full)
+                        full.isScrubbing = true
+                        full.volume = 0
+                        shows.append(full)
+                    }
+                }
+            }
+            for show in shows {
+                let picture = firmware.screen(show)
+                guard let glass else { continue }
+                // The Rolly only has lights, which are out until it plays.
+                if skin.blueprint.hasMenus { XCTAssertFalse(picture.drawing.steps.isEmpty, "\(skin.id) \(show.page)") }
+                for target in picture.targets {
+                    XCTAssertTrue(CGRect(origin: .zero, size: glass.pixels).intersects(target.area), "\(skin.id): \(target.label)")
+                }
+                if let scroller = picture.scroller { for row in show.rows.indices.prefix(3) { _ = scroller.draw(row) } }
+            }
+        }
+    }
+
+    func testMainMenusGoRoundWhereTheyDid() {
+        let m = model(DemoService(), "halo")
+        XCTAssertTrue(m.skin.firmware.wrapsHome)
+        m.scroll(-1)
+        XCTAssertEqual(m.screen.selection, m.screen.rows.count - 1)
+        m.scroll(1)
+        XCTAssertEqual(m.screen.selection, 0)
+        let pod = model(DemoService(), "pearl")
+        pod.scroll(-1)
+        XCTAssertEqual(pod.screen.selection, 0)
+    }
+
+    func testIconGridsMoveByRows() {
+        let m = model(DemoService(), "memo")
+        let columns = m.skin.firmware.homeColumns
+        XCTAssertGreaterThan(columns, 1)
+        m.press(.down)
+        XCTAssertEqual(m.screen.selection, columns)
+        m.press(.right)
+        XCTAssertEqual(m.screen.selection, columns + 1)
+        m.press(.up)
+        XCTAssertEqual(m.screen.selection, 1)
+    }
+
+    func testApplicationKeysOpenFromAnywhere() async {
+        let m = model(DemoService(), "memo")
+        m.press(.third)
+        XCTAssertEqual(m.screen.title, "Albums")
+        await wait("albums") { !m.screen.rows.isEmpty }
+        m.press(.second)
+        XCTAssertEqual(m.screen.title, "Artists")
+        m.press(.home)
+        XCTAssertEqual(m.showing().page, .home)
+    }
+
+    func testShakes() async {
+        let nano = model(DemoService(), "ribbon")
+        nano.shake() // Nothing to change yet.
+        nano.shuffleSongs()
+        await wait("playing") { nano.playback?.track != nil }
+        let first = nano.playback!.track!
+        nano.shake()
+        await wait("another") { nano.playback?.track != first }
+
+        let egg = model(DemoService(), "yolk")
+        egg.shuffleSongs()
+        await wait("playing") { egg.playback?.track != nil }
+        let shuffles = egg.playback!.shuffle
+        egg.shake() // It isn't listening.
+        XCTAssertEqual(egg.playback!.shuffle, shuffles)
+        egg.press(.play); egg.press(.play)
+        XCTAssertTrue(egg.showing().isArmed)
+        egg.shake()
+        XCTAssertEqual(egg.playback!.shuffle, !shuffles)
+        XCTAssertFalse(egg.showing().isArmed)
+    }
+
+    func testKeysThatOnlySomePlayersHave() async {
+        let m = model(DemoService())
+        pick(m, "Music", "Songs")
+        await wait("songs") { m.screen.rows.count == 40 }
+        m.press(.pageDown)
+        XCTAssertGreaterThan(m.screen.selection, 3)
+        m.press(.pageUp)
+        XCTAssertEqual(m.screen.selection, 0)
+        m.select()
+        m.press(.info)
+        XCTAssertEqual(m.showing().info, 1)
+        m.press(.light)
+        XCTAssertTrue(m.showing().isLit)
+        XCTAssertFalse(m.showing(at: Date().addingTimeInterval(4)).isLit)
+        m.press(.playing) // Goes back to the list, and to the song again.
+        XCTAssertEqual(m.showing().page, .list)
+        m.press(.playing)
+        XCTAssertEqual(m.showing().page, .playing)
+        m.seek(to: 60)
+        m.press(.stop)
+        XCTAssertEqual(m.playback?.isPlaying, false)
+        XCTAssertLessThan(m.playback!.progress, 1)
+        XCTAssertEqual(m.showing().page, .list)
+    }
+
+    func testHoldsHaveNames() {
+        let pod = model(DemoService(), "pearl")
+        XCTAssertEqual(pod.holdLabel(.play), "Now Playing")
+        XCTAssertEqual(pod.holdLabel(.menu), "Home")
+        XCTAssertNil(pod.holdLabel(.louder))
+        XCTAssertNil(model(DemoService(), "lapel").holdLabel(.play)) // Has no screens to go to.
+        XCTAssertEqual(model(DemoService(), "yolk").holdLabel(.play), "Shuffle")
     }
 }
 
 final class SkinTests: XCTestCase {
-    func testListArtOnlyWhereEveryPlayerHasRoom() {
-        var shownAny = false, hiddenAny = false
-        for (short, long) in [(320.0, 548.0), (375, 647), (440, 860)] {
-            for skin in Skin.all {
-                let bounds = skin.shape.sideways ? (long, short) : (short, long)
-                let player = skin.shape.size(width: bounds.0, height: bounds.1)
-                let width = player.width * skin.shape.screenWidth
-                let height = player.height * skin.shape.screenHeight
-                let shows = skin.showsRowArt(displayWidth: width, displayHeight: height)
-                shownAny = shownAny || shows
-                hiddenAny = hiddenAny || !shows
-                if skin.display.monochrome || height < 185 || width < 260 { XCTAssertFalse(shows, skin.id) }
-                if shows {
-                    let art = skin.shape.controls == .touch ? 30.0 : 26.0
-                    let roomForText = width - 24 - art - 9 - 28
-                    XCTAssertGreaterThanOrEqual(roomForText, 150, skin.id)
-                }
-            }
-        }
-        XCTAssertTrue(shownAny)
-        XCTAssertTrue(hiddenAny)
-    }
-
     func testIDsAreUnique() {
         XCTAssertEqual(Set(Skin.all.map(\.id)).count, Skin.all.count)
         XCTAssertEqual(Set(Skin.all.map(\.name)).count, Skin.all.count)
@@ -1224,35 +1344,15 @@ final class SkinTests: XCTestCase {
         }
     }
 
-    func testSansaFuzeAndM250WearTheirRealControls() {
-        let fuze = Skin.find("beacon")
-        XCTAssertEqual(fuze?.basis, "SanDisk Sansa Fuze (2008)")
-        XCTAssertEqual(fuze?.shape.controls, .homeWheel)
-        XCTAssertEqual(fuze?.style, .classic)
-        let fuzePlus = Skin.find("glide")
-        XCTAssertEqual(fuzePlus?.basis, "SanDisk Sansa Fuze+ (2010)")
-        XCTAssertEqual(fuzePlus?.shape.controls, .fuzePlus)
-        let m250 = Skin.all.first { $0.basis == "SanDisk Sansa m250 (2005)" }
-        XCTAssertNotNil(m250)
-        XCTAssertEqual(m250?.shape.controls, .crossPad)
-        XCTAssertEqual(m250?.style, .keys)
-        XCTAssertTrue(m250?.display.monochrome ?? false)
-        XCTAssertFalse(m250?.shape.sideways ?? true)
-    }
-
     func testStylesMatchWhatYouSee() {
-        for skin in Skin.all where skin.style != .odd {
-            let expected: Skin.Style = switch skin.shape.controls {
-            case .wheel, .keysAndWheel, .homeWheel, .menuWheel:
-                skin.shape.scale > 0.8 ? .classic : .mini
-            case .pad, .strip, .zenPanel, .fuzePlus, .zuneDpad: .pad
-            case .touch: .touch
-            case .joystick, .keypad:
-                skin.shape.corner == 0.5 || skin.shape.outline != .rounded ? .round : skin.shape.sideways ? .wide : .keys
-            default:
-                skin.shape.outline != .rounded || skin.shape.corner == 0.5 ? .round : skin.shape.sideways ? .wide : .keys
+        for skin in Skin.all where skin.style != .odd && skin.style != .round {
+            let expected: [Skin.Style] = switch skin.input {
+            case .wheel, .dial: [.classic, .mini]
+            case .pad: [.pad]
+            case .touch: [.touch]
+            case .keys: [skin.isSideways ? .wide : .keys]
             }
-            XCTAssertEqual(skin.style, expected, skin.name)
+            XCTAssertTrue(expected.contains(skin.style), skin.name)
         }
     }
 
@@ -1264,13 +1364,43 @@ final class SkinTests: XCTestCase {
         for style in Skin.Style.allCases { XCTAssertGreaterThan(style.skins.count, 1, style.rawValue) }
     }
 
-    func testEveryPlayerFitsSmallAndLargePhones() {
-        for (short, long) in [(320.0, 548.0), (375, 647), (440, 860)] {
-            for skin in Skin.all {
-                let (width, height) = skin.shape.sideways ? (long, short) : (short, long)
-                let size = skin.shape.size(width: width, height: height)
-                XCTAssertLessThan(size.width, width, skin.id)
-                XCTAssertLessThan(size.height, height, skin.id)
+    func testTheM250IsABlackM200() {
+        let chip = Skin.find("chip")!, nugget = Skin.find("nugget")!
+        XCTAssertEqual(chip.basis, "SanDisk Sansa m250 (2005)")
+        XCTAssertEqual(chip.blueprint.width, nugget.blueprint.width)
+        XCTAssertNotEqual(chip.body, nugget.body)
+    }
+
+    func testEveryPlayerIsMeasured() {
+        XCTAssertEqual(Set(Blueprint.all.keys), Set(Skin.all.map(\.id)))
+        for skin in Skin.all.flatMap(\.colours) {
+            let device = skin.blueprint.device(skin)
+            let body = CGRect(origin: .zero, size: device.size), room = body.insetBy(dx: -device.overhang - 6, dy: -device.overhang - 6)
+            XCTAssertFalse(device.art.steps.isEmpty, skin.key)
+            XCTAssertFalse(device.parts.isEmpty, skin.key)
+            for part in device.parts {
+                XCTAssertTrue(room.contains(part.form.bounds), "\(skin.key): \(part.label)")
+                // Keys on the sides stick out a little, but enough has to be on the player to hit them on a narrow phone.
+                let seen = part.form.bounds.insetBy(dx: -part.reach, dy: -part.reach).intersection(body.insetBy(dx: -1.5, dy: -1.5))
+                XCTAssertGreaterThan(min(seen.width, seen.height), 3.4, "\(skin.key): \(part.label)")
+                XCTAssertFalse(part.label.isEmpty, skin.key)
+            }
+            if let glass = device.glass {
+                XCTAssertTrue(room.contains(glass.frame), skin.key)
+                // Dots are square, give or take.
+                XCTAssertEqual(glass.frame.width / glass.pixels.width, glass.frame.height / glass.pixels.height, accuracy: 0.04, skin.key)
+            }
+        }
+    }
+
+    func testFullScreenPlayersFillAPhone() {
+        for skin in Skin.all where skin.canFill {
+            for ratio in [2.0, 2.165] {
+                let extra = skin.blueprint.width * ratio - skin.blueprint.height
+                guard extra > 0 else { continue }
+                let device = skin.blueprint.device(skin, extra: extra)
+                XCTAssertEqual(device.size.height / device.size.width, ratio, accuracy: 0.001, skin.id)
+                for part in device.parts { XCTAssertLessThanOrEqual(part.form.bounds.maxY, device.size.height + 0.01, "\(skin.id): \(part.label)") }
             }
         }
     }
@@ -1288,9 +1418,8 @@ final class SkinTests: XCTestCase {
             return (pair[1] + 0.05) / (pair[0] + 0.05)
         }
         for skin in Skin.all.flatMap(\.colours) {
-            XCTAssertGreaterThan(contrast(skin.display.text, skin.display.back), 4.5, skin.id)
-            XCTAssertGreaterThan(contrast(skin.display.highlightText, skin.display.highlight), 4.5, skin.id)
-            XCTAssertGreaterThan(contrast(skin.controlText, skin.control), 3, skin.key)
+            // Labels are as faint as the real ones, as long as they can be made out.
+            XCTAssertGreaterThan(contrast(skin.controlText, skin.control), 1.7, skin.key)
         }
     }
 

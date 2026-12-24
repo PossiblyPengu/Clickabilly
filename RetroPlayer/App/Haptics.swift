@@ -5,8 +5,9 @@ import CoreHaptics
 final class Haptics {
     static let shared = Haptics()
 
-    var controls = Skin.Controls.wheel
+    var input = Device.Input.wheel
     var strength = PlayerModel.HapticStrength.strong
+    /// The sound the player itself makes when used.
     var keyClicks = PlayerModel.KeyClicks.off
 
     /// One tap of the motor. Low sharpness feels dull and heavy, high feels crisp.
@@ -25,19 +26,17 @@ final class Haptics {
     }
 
     private var feel: Feel {
-        switch controls {
-        case .wheel, .homeWheel, .menuWheel: // Crisp detents, and a click as the ring tilts.
+        switch input {
+        case .wheel: // Crisp detents, and a click as the ring tilts.
             Feel(step: Tap(intensity: 0.8, sharpness: 0.7, body: 0.012), press: Tap(intensity: 1, sharpness: 0.5, body: 0.03), release: Tap(intensity: 0.75, sharpness: 0.7, body: 0.015))
-        case .keysAndWheel: // A ring that really turns.
+        case .dial: // A ring that really turns.
             Feel(step: Tap(intensity: 0.9, sharpness: 0.9, body: 0.012), press: Tap(intensity: 1, sharpness: 0.55, body: 0.03), release: Tap(intensity: 0.7, sharpness: 0.75, body: 0.015))
-        case .pad, .strip, .zenPanel, .fuzePlus: // Smooth plastic over a soft switch.
+        case .pad: // Smooth plastic over a soft switch.
             Feel(step: Tap(intensity: 0.7, sharpness: 0.4, body: 0.015), press: Tap(intensity: 1, sharpness: 0.3, body: 0.035), release: Tap(intensity: 0.7, sharpness: 0.4, body: 0.02))
-        case .brick: // Deep rubber-domed keys.
-            Feel(step: Tap(intensity: 0.75, sharpness: 0.5, body: 0.015), press: Tap(intensity: 1, sharpness: 0.2, body: 0.05), release: Tap(intensity: 0.85, sharpness: 0.4, body: 0.025))
+        case .keys: // Small clicky switches.
+            Feel(step: Tap(intensity: 0.75, sharpness: 0.7, body: 0.012), press: Tap(intensity: 1, sharpness: 0.8, body: 0.025), release: Tap(intensity: 0.75, sharpness: 0.95, body: 0.012))
         case .touch: // Glass: lighter than real keys.
             Feel(step: Tap(intensity: 0.55, sharpness: 0.5, body: 0.01), press: Tap(intensity: 0.8, sharpness: 0.5, body: 0.02), release: Tap(intensity: 0.5, sharpness: 0.6, body: 0.01))
-        default: // Small clicky switches on button players.
-            Feel(step: Tap(intensity: 0.75, sharpness: 0.7, body: 0.012), press: Tap(intensity: 1, sharpness: 0.8, body: 0.025), release: Tap(intensity: 0.75, sharpness: 0.95, body: 0.012))
         }
     }
 
@@ -46,7 +45,7 @@ final class Haptics {
 
     /// Call whenever the app comes to the front, because the system stops the engine in the background.
     func start() {
-        KeyClickPlayer.shared.prepare()
+        if keyClicks != .off { KeyClickPlayer.shared.prepare() }
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
         if engine == nil {
             engine = try? CHHapticEngine()
@@ -75,8 +74,8 @@ final class Haptics {
     func play(_ event: PlayerModel.Feel) {
         switch event {
         case .step:
-            // Scroll keys already clicked when pressed; wheels and slides click per step.
-            if !controls.isKeyInput { clickSound() }
+            // Keys have clicked already, when they went down.
+            if input != .keys { clickSound() }
             // Spinning fast blurs the detents together, as it does on a real wheel.
             var step = feel.step
             let gap = Date().timeIntervalSince(lastStep)
@@ -93,7 +92,12 @@ final class Haptics {
 
     private func clickSound() {
         guard let volume = keyClicks.volume else { return }
-        KeyClickPlayer.shared.play(controls.clickVoice, volume: volume)
+        let voice: PlayerModel.KeyClickVoice = switch input {
+        case .wheel, .dial: .detent
+        case .pad, .touch: .tap
+        case .keys: .clack
+        }
+        KeyClickPlayer.shared.play(voice, volume: volume)
     }
 
     private func play(_ taps: [Tap]) {

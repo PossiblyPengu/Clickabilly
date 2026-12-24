@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// Holds the phone's orientation to whichever way round the player is.
@@ -35,22 +36,26 @@ struct RetroPlayerApp: App {
 
     init() {
         let login = SpotifyLogin()
+        let voice = AVSpeechSynthesizer()
+        let defaults = UserDefaults.standard
+        Typeface.registerFonts()
         _model = State(initialValue: PlayerModel(
             service: Self.isScreenshot ? DemoService() : login.savedService,
             skinID: UserDefaults.standard.string(forKey: "skin"),
-            fullScreen: UserDefaults.standard.bool(forKey: "fullScreen"),
+            // Older versions only knew full screen or not.
+            size: defaults.string(forKey: "size").flatMap(PlayerModel.Size.init) ?? (defaults.bool(forKey: "fullScreen") ? .full : .fitted),
             haptics: UserDefaults.standard.string(forKey: "haptics").flatMap(PlayerModel.HapticStrength.init) ?? .strong,
-            keyClicks: UserDefaults.standard.string(forKey: "keyClicks").flatMap(PlayerModel.KeyClicks.init) ?? .off,
+            keyClicks: defaults.string(forKey: "keyClicks").flatMap(PlayerModel.KeyClicks.init) ?? .off,
             stayAwake: UserDefaults.standard.bool(forKey: "stayAwake"),
+            backlight: defaults.string(forKey: "backlight").flatMap(PlayerModel.Backlight.init) ?? .off,
+            volumeLimit: defaults.string(forKey: "volumeLimit").flatMap(PlayerModel.VolumeLimit.init) ?? .off,
             surfaceID: UserDefaults.standard.string(forKey: "surface"),
-            backlight: UserDefaults.standard.string(forKey: "backlight").flatMap(PlayerModel.Backlight.init) ?? .off,
-            volumeLimit: UserDefaults.standard.string(forKey: "volumeLimit").flatMap(PlayerModel.VolumeLimit.init) ?? .off,
             host: .init(
                 signIn: { try await login.signIn() },
                 signOut: { await login.signOut() },
                 openSpotify: { UIApplication.shared.open(URL(string: "spotify:")!) },
                 saveSkin: { UserDefaults.standard.set($0, forKey: "skin") },
-                saveFullScreen: { UserDefaults.standard.set($0, forKey: "fullScreen") },
+                saveSize: { UserDefaults.standard.set($0.rawValue, forKey: "size") },
                 saveHaptics: {
                     UserDefaults.standard.set($0.rawValue, forKey: "haptics")
                     Haptics.shared.strength = $0
@@ -59,16 +64,17 @@ struct RetroPlayerApp: App {
                     UserDefaults.standard.set($0.rawValue, forKey: "keyClicks")
                     Haptics.shared.keyClicks = $0
                 },
-                saveStayAwake: {
-                    UserDefaults.standard.set($0, forKey: "stayAwake")
-                    UIApplication.shared.isIdleTimerDisabled = $0
-                },
+                saveStayAwake: { UserDefaults.standard.set($0, forKey: "stayAwake") },
                 saveBacklight: { UserDefaults.standard.set($0.rawValue, forKey: "backlight") },
-                saveSurface: { UserDefaults.standard.set($0, forKey: "surface") },
                 saveVolumeLimit: { UserDefaults.standard.set($0.rawValue, forKey: "volumeLimit") },
+                saveSurface: { UserDefaults.standard.set($0, forKey: "surface") },
                 feel: { Haptics.shared.play($0) },
                 phoneVolume: { Self.isScreenshot ? 0.6 : PhoneVolume.shared.level },
-                setPhoneVolume: { Self.isScreenshot || PhoneVolume.shared.set($0) }
+                setPhoneVolume: { Self.isScreenshot || PhoneVolume.shared.set($0) },
+                speak: {
+                    voice.stopSpeaking(at: .immediate)
+                    voice.speak(AVSpeechUtterance(string: $0))
+                }
             )
         ))
     }
@@ -76,20 +82,18 @@ struct RetroPlayerApp: App {
     var body: some Scene {
         WindowGroup {
             DeviceView(model: model)
-                .onChange(of: model.skin.shape.controls, initial: true) { _, controls in Haptics.shared.controls = controls }
-                .task {
-                    guard Self.isScreenshot else { return }
-                    await Self.simulateScreenshot(model)
-                }
-                .onChange(of: model.skin.shape.sideways) { _, sideways in AppDelegate.turn(sideways: sideways) }
+                .onChange(of: model.skin.input, initial: true) { _, input in Haptics.shared.input = input }
+                .task { if Self.isScreenshot { await pose(UserDefaults.standard.string(forKey: "screenshot") ?? "") } }
+                .onChange(of: keepsAwake) { _, awake in UIApplication.shared.isIdleTimerDisabled = awake }
+                .onChange(of: model.skin.isSideways) { _, sideways in AppDelegate.turn(sideways: sideways) }
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
-                    UIApplication.shared.isIdleTimerDisabled = model.staysAwake
+                    UIApplication.shared.isIdleTimerDisabled = keepsAwake
                     Haptics.shared.strength = model.haptics
                     Haptics.shared.keyClicks = model.keyClicks
                     Haptics.shared.start()
                     PhoneVolume.shared.start { model.phoneVolumeChanged(to: $0) }
-                    AppDelegate.turn(sideways: model.skin.shape.sideways)
+                    AppDelegate.turn(sideways: model.skin.isSideways)
                     await model.becameActive()
                     while !Task.isCancelled {
                         try? await Task.sleep(for: .seconds(1))
@@ -99,98 +103,60 @@ struct RetroPlayerApp: App {
         }
     }
 
-    /// Drives the player through the named screen or state for a screenshot.
-    @MainActor
-    private static func simulateScreenshot(_ model: PlayerModel) async {
-        guard let shot = UserDefaults.standard.string(forKey: "screenshot") else { return }
+    /// The sleep timer can only pause the music while the app runs, so the phone stays awake until then.
+    private var keepsAwake: Bool { model.staysAwake || model.sleepTimer != .off }
+
+    /// Presses through menus, choosing any of these at each step.
+    private func walk(_ titles: Set<String>) async {
+        while let row = model.screen.rows.firstIndex(where: { titles.contains($0.title) }) {
+            model.select(row: row)
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+    }
+
+    /// Brings up what a photograph should show.
+    private func pose(_ shot: String) async {
         switch shot {
-        case "home":
-            return
-        case "list":
-            choose({ $0.action == .open("Playlists", .playlists) }, in: model)
-            try? await Task.sleep(for: .milliseconds(300))
-            choose(isCollection, in: model)
-            try? await Task.sleep(for: .milliseconds(300))
+        case "home": return
+        case "drawer": model.showsDrawer = true
         case "covers":
-            choose({ $0.action == .covers }, in: model)
+            await walk(["Music", "Cover Flow"])
+            model.scroll(3)
+        case "clock": await walk(["Extras", "Clock", "Clocks", "Date & Time"])
+        case "menu", "settings":
+            guard let row = model.screen.rows.firstIndex(where: { $0.title == "Settings" }) else { return }
+            model.select(row: row)
+        case "list", "fast":
+            model.open("Songs", .liked)
             try? await Task.sleep(for: .milliseconds(300))
-        case "clock":
-            choose({ $0.action == .clock }, in: model)
-        case "settings":
-            choose({ $0.action == .settings }, in: model)
-        case "hold":
-            model.setHold(true)
-        case "dim":
-            choose({ $0.action == .settings }, in: model)
-            var attempts = 0
-            while model.backlight == .off, attempts < 3 {
-                choose({ $0.action == .backlight }, in: model)
-                attempts += 1
-            }
-            model.goHome()
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(500))
-                model.updateBacklight(now: Date().addingTimeInterval(60))
-            }
-        case "timer":
-            choose({ $0.action == .settings }, in: model)
-            choose({ $0.action == .sleepTimer }, in: model)
-            model.goHome()
-            await startFirstSong(in: model)
-        case "styles":
-            choose({ $0.action == .settings }, in: model)
-            choose({ $0.action == .skins }, in: model)
-        case "colours":
-            choose({ $0.action == .settings }, in: model)
-            choose({ $0.action == .colours }, in: model)
-        case "surfaces":
-            choose({ $0.action == .settings }, in: model)
-            choose({ $0.action == .surfaces }, in: model)
-        case "fast":
-            choose({ $0.action == .open("Liked Songs", .liked) }, in: model)
-            try? await Task.sleep(for: .milliseconds(300))
+            if shot == "list" { return model.scroll(2) }
             while !Task.isCancelled {
                 for _ in 0..<12 { model.scroll(1) }
                 model.scroll(-12)
                 try? await Task.sleep(for: .milliseconds(500))
             }
-        case "volume", "scrub":
-            await startFirstSong(in: model)
+        default:
+            model.open("Songs", .liked)
+            for _ in 0..<20 where model.screen.rows.count < 6 { try? await Task.sleep(for: .milliseconds(100)) }
+            model.select(row: 5)
+            try? await Task.sleep(for: .milliseconds(300))
+            model.showNowPlaying()
+            model.seek(to: 64)
+            if shot == "hold" { model.setHold(true) }
+            if shot == "dim" {
+                model.setBacklight(.fifteen)
+                while !Task.isCancelled {
+                    model.updateBacklight(now: Date().addingTimeInterval(60))
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+            }
             if shot == "scrub" { model.select() }
-            while !Task.isCancelled {
+            // Keep nudging, because the volume bar hides itself.
+            while shot == "volume" || shot == "scrub", !Task.isCancelled {
                 model.scroll(1)
                 model.scroll(shot == "scrub" ? 1 : -1)
                 try? await Task.sleep(for: .seconds(1))
             }
-        default: // playing and full
-            await startFirstSong(in: model)
         }
-    }
-
-    @MainActor
-    private static func startFirstSong(in model: PlayerModel) async {
-        choose({ $0.action == .open("Playlists", .playlists) }, in: model)
-        try? await Task.sleep(for: .milliseconds(300))
-        choose(isCollection, in: model)
-        try? await Task.sleep(for: .milliseconds(300))
-        choose(isSong, in: model)
-        try? await Task.sleep(for: .milliseconds(400))
-    }
-
-    private static func isCollection(_ row: PlayerModel.Row) -> Bool {
-        if case .open(_, .collection(_)) = row.action { return true }
-        return false
-    }
-
-    private static func isSong(_ row: PlayerModel.Row) -> Bool {
-        if case .play(_) = row.action { return true }
-        return false
-    }
-
-    @MainActor
-    private static func choose(_ match: (PlayerModel.Row) -> Bool, in model: PlayerModel) {
-        guard let row = model.screen.rows.firstIndex(where: match) else { return }
-        model.scroll(row - model.screen.selection)
-        model.select()
     }
 }

@@ -2,34 +2,35 @@ import Foundation
 import Observation
 
 /// The player's brain: a stack of menu screens plus playback, driven by hardware-style buttons.
-/// It knows nothing about how the device looks.
+/// Which menus there are and what some keys do comes from the player's Firmware. How it looks doesn't matter here.
 @MainActor
 @Observable
 final class PlayerModel {
-    enum Source: Equatable { case playlists, albums, liked, collection(Collection) }
+    enum Source: Equatable { case playlists, albums, artists, liked, collection(Collection), artist(String) }
 
     enum Action: Equatable {
         case open(String, Source)
-        case nowPlaying, settings, skins, fullScreen, haptics, keyClicks, stayAwake, backlight, shuffle, shuffleSongs, repeatMode, volumeLimit, sleepTimer, covers, clock, signIn, demo, signOut, openSpotify
-        case style(Skin.Style)
-        case skin(String)
-        /// Repaints the player in use.
-        case colour(String), colours
-        case shortcuts, nothing
-        /// What the player lies on. Nil goes with the player.
-        case surfaces, surface(String?)
-        case play(Track)
+        /// The entries of the menu it is in say what comes next.
+        case menu(Int)
+        case nowPlaying, shuffleSongs, drawer, signIn, demo
+        /// Album sleeves to leaf through.
+        case covers
+        case clock
+        /// Each press goes on to the next choice.
+        case shuffle, repeatMode, keyClicks, backlight, stayAwake, volumeLimit, sleepTimer
+        /// Something this app has nothing to put in.
+        case empty(String)
+        case play(Track), queue(Track)
     }
 
     struct Row: Equatable {
         var title: String
         var detail = ""
+        var value = ""
         var action: Action
         var opensScreen = false
-        /// A dot of colour, as 0xRRGGBB.
-        var swatch: UInt32?
-        /// Album sleeve, for the covers browser.
-        var artworkURL: URL?
+        var icon: Icon?
+        var art: URL?
     }
 
     struct Screen: Identifiable, Equatable {
@@ -39,9 +40,25 @@ final class PlayerModel {
         var kind = Kind.menu
         var rows: [Row] = []
         var selection = 0
+        /// The first row in view.
+        var top = 0
         var nextOffset: Int?
         var isLoading = false
         var error: String?
+        /// Shown when there are no rows.
+        var message: String?
+        /// Where the rows of a menu came from, to write them again when a setting changes.
+        var entries: [Firmware.Entry] = []
+
+        static func == (a: Screen, b: Screen) -> Bool {
+            a.id == b.id && a.title == b.title && a.rows == b.rows && a.selection == b.selection && a.top == b.top && a.nextOffset == b.nextOffset
+                && a.isLoading == b.isLoading && a.error == b.error && a.message == b.message
+        }
+    }
+
+    /// How large the player is on the phone.
+    enum Size: String, CaseIterable, Sendable {
+        case fitted = "Fitted", actual = "Actual Size", full = "Full Screen"
     }
 
     /// What the hand should notice.
@@ -57,93 +74,31 @@ final class PlayerModel {
         case strong = "Strong", medium = "Medium", light = "Light", off = "Off"
     }
 
+    /// The loudest the player will set the volume.
     enum VolumeLimit: String, CaseIterable, Sendable {
         case off = "Off", sixty = "60%", eighty = "80%"
-
-        var cap: Double? {
-            switch self {
-            case .off: nil
-            case .sixty: 0.6
-            case .eighty: 0.8
-            }
-        }
-
-        func next() -> VolumeLimit {
-            switch self {
-            case .off: .sixty
-            case .sixty: .eighty
-            case .eighty: .off
-            }
-        }
+        var cap: Double { self == .off ? 1 : self == .sixty ? 0.6 : 0.8 }
     }
 
+    /// How long the display stays lit without a press.
     enum Backlight: String, CaseIterable, Sendable {
         case off = "Off", fifteen = "15 seconds", thirty = "30 seconds"
-
-        var interval: TimeInterval? {
-            switch self {
-            case .off: nil
-            case .fifteen: 15
-            case .thirty: 30
-            }
-        }
-
-        func next() -> Backlight {
-            switch self {
-            case .off: .fifteen
-            case .fifteen: .thirty
-            case .thirty: .off
-            }
-        }
+        var interval: TimeInterval? { self == .off ? nil : self == .fifteen ? 15 : 30 }
+        /// As a player's own menu puts it.
+        var value: String { self == .off ? "Always On" : self == .fifteen ? "15 sec" : "30 sec" }
     }
 
     enum KeyClicks: String, CaseIterable, Sendable {
         case off = "Off", soft = "Soft", loud = "Loud"
-
-        var volume: Float? {
-            switch self {
-            case .off: nil
-            case .soft: 0.32
-            case .loud: 0.85
-            }
-        }
-
-        func next() -> KeyClicks {
-            switch self {
-            case .off: .soft
-            case .soft: .loud
-            case .loud: .off
-            }
-        }
+        var volume: Float? { self == .off ? nil : self == .soft ? 0.32 : 0.85 }
     }
 
-    /// The character of a control's mechanical click.
-    enum KeyClickVoice: Hashable, CaseIterable, Sendable {
-        case detent, tap, clack
-    }
+    /// The sound of a control.
+    enum KeyClickVoice: Hashable, CaseIterable, Sendable { case detent, tap, clack }
 
     enum SleepTimer: String, CaseIterable, Sendable {
         case off = "Off", fifteen = "15 minutes", thirty = "30 minutes", sixty = "60 minutes", ninety = "90 minutes"
-
-        var interval: TimeInterval? {
-            switch self {
-            case .off: nil
-            case .fifteen: 15 * 60
-            case .thirty: 30 * 60
-            case .sixty: 60 * 60
-            case .ninety: 90 * 60
-            }
-        }
-
-        func next() -> SleepTimer {
-            switch self {
-            case .off: .fifteen
-            case .fifteen: .thirty
-            case .thirty: .sixty
-            case .sixty: .ninety
-            case .ninety: .off
-            }
-        }
+        var minutes: Int { [0, 15, 30, 60, 90][Self.allCases.firstIndex(of: self)!] }
     }
 
     /// Things only the app can do, such as showing a sign-in sheet.
@@ -152,32 +107,40 @@ final class PlayerModel {
         var signOut: @MainActor () async -> Void
         var openSpotify: @MainActor () -> Void
         var saveSkin: @MainActor (String) -> Void
-        var saveFullScreen: @MainActor (Bool) -> Void
+        var saveSize: @MainActor (Size) -> Void
         var saveHaptics: @MainActor (HapticStrength) -> Void
         var saveKeyClicks: @MainActor (KeyClicks) -> Void
         var saveStayAwake: @MainActor (Bool) -> Void
         var saveBacklight: @MainActor (Backlight) -> Void
-        var saveSurface: @MainActor (String?) -> Void
         var saveVolumeLimit: @MainActor (VolumeLimit) -> Void
+        var saveSurface: @MainActor (String?) -> Void
         var feel: @MainActor (Feel) -> Void
         /// The phone's own volume, from 0 to 1.
         var phoneVolume: @MainActor () -> Double
         /// Returns false if the phone's volume can't be changed.
         var setPhoneVolume: @MainActor (Double) -> Bool
+        /// Reads something out, on players without a display.
+        var speak: @MainActor (String) -> Void
     }
 
     private(set) var stack: [Screen] = []
-    private(set) var playback: PlaybackState?
-    /// Locks the player's controls until the Hold switch is moved back.
-    private(set) var isHeld = false
-    /// True while the display is dimmed for inactivity.
-    private(set) var isDimmed = false
-    /// Kept even when nothing is playing, so the Home rows can change at once.
-    private(set) var shuffle = false
-    private(set) var repeatMode: RepeatMode = .off
+    private(set) var playback: PlaybackState? {
+        didSet { if (oldValue?.track == nil) != (playback?.track == nil) { rewriteMenus() } }
+    }
+    /// Kept while nothing is playing, so the menus can show what was chosen.
+    private(set) var shuffle = false { didSet { if oldValue != shuffle { rewriteMenus() } } }
+    private(set) var repeatMode = RepeatMode.off { didSet { if oldValue != repeatMode { rewriteMenus() } } }
     private(set) var skin: Skin
     /// What the user asked for. Some players keep their own shape: see `fillsScreen`.
-    private(set) var wantsFullScreen: Bool
+    private(set) var size: Size
+    /// Whether the app's own settings are open. No player had those, so they stay off its screen.
+    var showsDrawer = false
+    /// The display is off until the next press.
+    private(set) var isAsleep = false
+    /// The Hold switch is on, so nothing else on the player works.
+    private(set) var isHeld = false
+    /// The backlight has gone out by itself.
+    private(set) var isDimmed = false
     /// Goes away by itself, unless it is about losing touch with Spotify.
     private(set) var notice: String? {
         didSet {
@@ -191,20 +154,30 @@ final class PlayerModel {
     }
     @ObservationIgnored private var hideNoticeTask: Task<Void, Never>?
     private(set) var haptics: HapticStrength
-    /// How loud the wheel and button clicks are, or Off.
     private(set) var keyClicks: KeyClicks
+    private(set) var backlight: Backlight
+    private(set) var volumeLimit: VolumeLimit
+    /// Off at every start.
+    private(set) var sleepTimer = SleepTimer.off
+    private var sleepsAt: Date?
     /// Stops the phone from locking itself while the app is in front.
     private(set) var staysAwake: Bool
-    /// How long the display stays lit without input.
-    private(set) var backlight: Backlight
-    /// The loudest volume the player will set, wherever it controls playback.
-    private(set) var volumeLimit: VolumeLimit
-    /// The sleep timer's chosen duration. Off on every launch.
-    private(set) var sleepTimer = SleepTimer.off
     /// Nil lets each player choose its own.
     private(set) var surface: Surface?
     /// The volume to show, for a moment after it changes.
     private(set) var shownVolume: Double?
+    /// Playlists and albums to step through, and the one chosen last.
+    private var shelf: [Collection] = []
+    private var listURI: String?
+    /// How often a Display key was pressed.
+    private(set) var info = 0
+    /// Set for a moment after pressing the On key of players that have one.
+    private var isOnUntil: Date?
+    private var litUntil: Date?
+    /// Two quick presses of Play make some players listen for a shake.
+    private var playedAt: Date?
+    private var armedUntil: Date?
+    private var hasMenus: Bool { skin.blueprint.hasMenus }
     /// In Now Playing, whether scrolling moves through the song and not the volume.
     private(set) var isScrubbing = false
     /// The row number to show while racing through a long list.
@@ -227,21 +200,25 @@ final class PlayerModel {
     private enum Effect { case track, playing, position, volume, shuffle, repeatMode }
     @ObservationIgnored private var lastRefresh = Date.distantPast
     @ObservationIgnored private var lastActivity = Date()
+    /// The last touch of the player, for the backlight.
     @ObservationIgnored private var lastInput = Date()
-    @ObservationIgnored private var sleepTimerEndsAt: Date?
     @ObservationIgnored private var failures = 0
     /// The last song Spotify itself reported, which it may go on reporting after a skip.
     @ObservationIgnored private var reportedTrack: Track?
     /// The list that was played from, to show the next song without waiting.
     @ObservationIgnored private var queue: [Track] = []
+    /// Whether that is the whole list, so its length can be shown.
+    @ObservationIgnored private var queueIsWhole = false
+    @ObservationIgnored private var skimTask: Task<Void, Never>?
+    /// Saved albums, from which the artists are made.
+    @ObservationIgnored private var savedAlbums: (all: [Collection], fetched: Date)?
     @ObservationIgnored private var seekTask: Task<Void, Never>?
     @ObservationIgnored private var isSigningIn = false
-    @ObservationIgnored private var isShufflingSongs = false
     @ObservationIgnored private var volumeTask: Task<Void, Never>?
     @ObservationIgnored private var hideVolumeTask: Task<Void, Never>?
     @ObservationIgnored private var stopScrubbingTask: Task<Void, Never>?
-    @ObservationIgnored private var lastPhoneVolumeSet = Date.distantPast
-    @ObservationIgnored private var lastPhoneVolumeTarget: Double?
+    /// The last volume set here, which comes back as if someone else had set it.
+    @ObservationIgnored private var ownVolume: (level: Double, set: Date)?
     @ObservationIgnored private var accelerator = ScrollAccelerator()
     @ObservationIgnored private var hidePlaceTask: Task<Void, Never>?
     /// Songs added to the queue here that haven't played yet.
@@ -252,89 +229,273 @@ final class PlayerModel {
     @ObservationIgnored private var isAtEdge = false
 
     var screen: Screen { stack[stack.count - 1] }
-    var fillsScreen: Bool { wantsFullScreen && skin.shape.fitsFullScreen }
+    var fillsScreen: Bool { size == .full && skin.canFill }
     var backdrop: Skin.Backdrop { surface?.backdrop ?? skin.backdrop }
     var canGoBack: Bool { stack.count > 1 }
+    var isSignedIn: Bool { service != nil }
+    private var firmware: Firmware { skin.firmware }
 
-    init(service: MusicService?, skinID: String?, fullScreen: Bool = false,
+    init(service: MusicService?, skinID: String?, size: Size = .fitted,
          haptics: HapticStrength = .strong, keyClicks: KeyClicks = .off, stayAwake: Bool = false,
-         surfaceID: String? = nil, backlight: Backlight = .off, volumeLimit: VolumeLimit = .off, host: Host) {
+         backlight: Backlight = .off, volumeLimit: VolumeLimit = .off, surfaceID: String? = nil, host: Host) {
         self.service = service
         self.host = host
-        wantsFullScreen = fullScreen
+        self.size = size
         self.haptics = haptics
         self.keyClicks = keyClicks
         staysAwake = stayAwake
         self.backlight = backlight
         self.volumeLimit = volumeLimit
         surface = Surface.all.first { $0.id == surfaceID }
-        skin = skinID.flatMap(Skin.find) ?? Skin.all[0]
+        // A colour that is no longer offered still says which player it was.
+        skin = skinID.flatMap { id in Skin.find(id) ?? Skin.find(String(id.prefix { $0 != "/" })) } ?? Skin.all[0]
         stack = [home()]
     }
 
-    // MARK: Buttons
+    // MARK: Keys
 
+    /// What a key does on the current screen.
+    private func meaning(of key: Device.Key) -> Device.Key {
+        if let isOnUntil, isOnUntil > Date() {
+            switch key {
+            case .left: return .quieter
+            case .right: return .louder
+            case .play: return .menu
+            default: break
+            }
+        }
+        if screen.kind == .nowPlaying {
+            if let other = firmware.playingKeys[key] { return other }
+            return key == .left ? .previous : key == .right ? .next : key
+        }
+        if stack.count == 1, let other = firmware.homeKeys[key] { return other }
+        if let other = firmware.menuKeys[key] { return other }
+        return key == .left ? .menu : key == .right ? .select : key
+    }
+
+    func press(_ key: Device.Key) {
+        if key == .hold { return setHold(!isHeld) }
+        guard !wake() else { return }
+        // These leaf through the sleeves instead of the songs.
+        if screen.kind == .covers, key == .next || key == .previous { return scroll(key == .next ? 1 : -1) }
+        if firmware.twists, key == .left || key == .right, stack.count == 2, let tab {
+            return openTab((tab + (key == .left ? -1 : 1) + firmware.tabs.count) % firmware.tabs.count)
+        }
+        if let entry = firmware.launches[key] {
+            stack.removeSubrange(1...)
+            return perform(row(entry, 0).action, in: [entry])
+        }
+        if firmware.homeColumns > 1, stack.count == 1, key == .up || key == .down {
+            return scroll(key == .up ? -firmware.homeColumns : firmware.homeColumns)
+        }
+        let key = meaning(of: key)
+        // Turning the volume up a step at a time keeps the On key working.
+        isOnUntil = key == .on || isOnUntil != nil && (key == .louder || key == .quieter) ? Date().addingTimeInterval(4) : nil
+        switch key {
+        case .menu: back()
+        case .home: goHome()
+        case .on: changeVolume(0)
+        case .light: litUntil = Date().addingTimeInterval(3)
+        case .first, .second, .third, .fourth: break
+        case .info: info += 1
+        case .pageUp: scroll(-firmware.visible)
+        case .pageDown: scroll(firmware.visible)
+        case .playing: screen.kind == .nowPlaying ? back() : showNowPlaying()
+        case .nextList: stepList(1)
+        case .previousList: stepList(-1)
+        case .stop:
+            if screen.kind == .nowPlaying || !hasMenus, playback?.track != nil {
+                if playback?.isPlaying == true { playPause() }
+                seek(to: 0)
+            }
+            if hasMenus { back() }
+        case .play:
+            if skin.blueprint.shake == .shuffle {
+                if let playedAt, playedAt.timeIntervalSinceNow > -0.7 { armedUntil = Date().addingTimeInterval(6) }
+                playedAt = Date()
+            }
+            // With nothing loaded, Play starts the song that is pointed at.
+            if playback?.track == nil, screen.rows.indices.contains(screen.selection), case .play = screen.rows[screen.selection].action { select() } else { playPause() }
+        case .next, .right: next()
+        case .previous, .left:
+            // The first press goes back to the start of the song, as on nearly every player.
+            if let now = playback?.progress(at: Date()), now > 3 { seek(to: 0) } else { previous() }
+        case .up: scroll(-1)
+        case .down: scroll(1)
+        case .select: select()
+        case .louder: changeVolume(1)
+        case .quieter: changeVolume(-1)
+        case .power: isAsleep = true
+        case .options: openOptions()
+        case .shuffle: toggleShuffle()
+        case .repeats: setRepeat(nextChoice(repeatMode))
+        case .speak: speak()
+        case .hold: break
+        }
+    }
+
+    /// What holding a key does, or nil if that is the same as pressing it.
+    func holdLabel(_ key: Device.Key) -> String? {
+        switch meaning(of: key) {
+        case .menu: "Home"
+        case .play: hasMenus ? "Now Playing" : skin.blueprint.shake == .shuffle ? "Shuffle" : nil
+        case .info: hasMenus ? "Home" : nil
+        case .select: "Add to queue"
+        case .next where screen.kind != .covers: "Fast forward"
+        case .previous where screen.kind != .covers: "Rewind"
+        default: nil
+        }
+    }
+
+    func hold(_ key: Device.Key) {
+        guard !wake() else { return }
+        switch meaning(of: key) {
+        case .menu: goHome()
+        case .play: hasMenus ? showNowPlaying() : toggleShuffle()
+        case .info: goHome()
+        case .select: hold()
+        case .next: skim(1)
+        case .previous: skim(-1)
+        default: break
+        }
+    }
+
+    /// Call when any key comes up.
+    func release() {
+        skimTask?.cancel()
+        skimTask = nil
+    }
+
+    /// Runs through the song, faster after a while.
+    private func skim(_ direction: Double) {
+        skimTask?.cancel()
+        skimTask = Task {
+            var count = 0.0
+            while !Task.isCancelled, let state = playback, state.track != nil {
+                seek(to: state.progress(at: Date()) + direction * (count < 12 ? 3 : 8))
+                count += 1
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+    }
+
+    /// Call for every touch. The first after the display went off only turns it on again, and under Hold none of them count.
+    private func wake() -> Bool {
+        noteActivity()
+        if isHeld {
+            notice = "Hold is on"
+            return true
+        }
+        defer { isAsleep = false }
+        return isAsleep
+    }
+
+    /// Moves the Hold switch.
     func setHold(_ on: Bool) {
         noteActivity()
         guard on != isHeld else { return }
         isHeld = on
+        isAsleep = false
+        if notice == "Hold is on" { notice = nil }
+        // Without a display, words beside the player have to say it.
+        if on, !hasMenus { notice = "Hold is on" }
+        release()
+        stopScrubbing()
     }
 
-    /// Wakes the display and restarts the quiet countdown.
+    /// Brings the backlight back.
     func noteActivity(at now: Date = Date()) {
         lastInput = now
         if isDimmed { isDimmed = false }
     }
 
-    /// Dims the display once the chosen quiet interval has passed.
     func updateBacklight(now: Date = Date()) {
-        guard let interval = backlight.interval else {
-            if isDimmed { isDimmed = false }
-            return
-        }
-        if !isDimmed, now.timeIntervalSince(lastInput) >= interval { isDimmed = true }
+        let isOut = backlight.interval.map { now.timeIntervalSince(lastInput) >= $0 } ?? false
+        if isOut != isDimmed { isDimmed = isOut }
     }
 
-    /// Whole minutes left on the sleep timer, rounded up, or nil when it is off.
-    func sleepTimerMinutes(at now: Date = Date()) -> Int? {
-        guard sleepTimer != .off, let end = sleepTimerEndsAt else { return nil }
-        let left = end.timeIntervalSince(now)
-        return left > 0 ? Int(ceil(left / 60)) : 1
+    private func speak() {
+        guard let track = playback?.track else { return host.speak("Nothing is playing") }
+        host.speak("\(track.title), by \(track.artist)")
     }
 
-    /// Pauses playback when the sleep timer runs out.
-    func updateSleepTimer(now: Date = Date()) {
-        guard sleepTimer != .off, let end = sleepTimerEndsAt, now >= end else { return }
-        sleepTimer = .off
-        sleepTimerEndsAt = nil
-        let wasPlaying = playback?.isPlaying == true
-        if wasPlaying {
-            rebase { $0.isPlaying = false }
-            command(.playing, until: { $0?.isPlaying != true }) { try await $0.pause() }
+    /// Some players took a shake to mean: play something else, whatever it is.
+    func shake() {
+        guard !isHeld else { return }
+        noteActivity()
+        guard let shake = skin.blueprint.shake, let playback, playback.track != nil else { return }
+        if shake == .shuffle {
+            guard let armedUntil, armedUntil > Date() else { return }
+            self.armedUntil = nil
+            toggleShuffle()
+            // A different song starts at once.
+            return next()
         }
-        notice = wasPlaying ? "Sleep timer ended. Playback paused." : "Sleep timer ended."
-        updateSettings()
+        if !shuffle { toggleShuffle() }
+        next()
+        host.feel(.step)
     }
+
+    /// Slides a bar on a touchscreen to a place from 0 to 1.
+    func drag(_ bar: Firmware.Target.Action, to share: Double) {
+        guard !wake() else { return }
+        switch bar {
+        case .scrub:
+            if isScrubbing { startScrubbing() }
+            seek(to: (playback?.track?.duration ?? 0) * share)
+        case .volume: setVolume(share)
+        default: break
+        }
+    }
+
+    /// Turns the pages of a home screen that has them.
+    func turnPage(_ direction: Int) {
+        guard !wake(), stack.count == 1, let size = firmware.pageSize else { return }
+        let page = min(max(screen.selection / size + direction, 0), (screen.rows.count - 1) / size)
+        guard page != screen.selection / size else { return bump() }
+        isAtEdge = false
+        stack[0].selection = page * size
+        host.feel(.step)
+    }
+
+    /// Opens a list from anywhere.
+    func open(_ title: String, _ source: Source) {
+        if let index = firmware.tabs.firstIndex(where: { row($0, 0).action == .open(title, source) }) { return openTab(index) }
+        perform(.open(title, source))
+    }
+
+    /// The tab in view, or the one that led to what is in view.
+    private var tab: Int? {
+        guard !firmware.tabs.isEmpty, stack.count > 1, case .list(let source) = stack[1].kind else { return nil }
+        return firmware.tabs.firstIndex { row($0, 0).action == .open($0.title, source) }
+    }
+
+    func openTab(_ index: Int) {
+        guard !isHeld || !wake(), firmware.tabs.indices.contains(index) else { return }
+        goHome()
+        perform(row(firmware.tabs[index], index).action, in: firmware.tabs)
+    }
+
+    // MARK: Moving about
 
     func scroll(_ steps: Int, at now: Date = Date()) {
-        guard steps != 0, !isHeld else { return }
-        noteActivity()
-        if screen.kind == .clock { return }
+        guard steps != 0, !wake(), screen.kind != .clock else { return }
         notice = nil
         if screen.kind == .nowPlaying {
             // Clockwise means more. So does up, although it moves backwards through a list.
-            let more = skin.shape.controls.turnsClockwise ? steps : -steps
+            let more = skin.input.turns ? steps : -steps
             return isScrubbing ? scrub(more) : changeVolume(more)
         }
         let top = stack.count - 1
         var distance = steps
         if stack[top].rows.count > 30, stack[top].kind != .covers {
-            let isKey = skin.shape.controls.isKeyInput
-            let speed = accelerator.rowsPerStep(steps, at: now, isKey: isKey)
+            let speed = accelerator.rowsPerStep(steps, at: now, isKey: skin.input == .keys)
             distance *= speed
             if speed > 1 { showPlace() }
         }
-        let target = min(max(stack[top].selection + distance, 0), max(stack[top].rows.count - 1, 0))
+        let count = stack[top].rows.count
+        var target = min(max(stack[top].selection + distance, 0), max(count - 1, 0))
+        if top == 0, firmware.wrapsHome, count > 1 { target = ((stack[top].selection + distance) % count + count) % count }
         guard target != stack[top].selection else {
             // Not the real end if more is on its way.
             if steps < 0 || stack[top].nextOffset == nil { bump() }
@@ -342,9 +503,17 @@ final class PlayerModel {
         }
         isAtEdge = false
         stack[top].selection = target
+        keepInView()
         if shownPlace != nil { shownPlace = target + 1 }
         host.feel(.step)
         rowAppeared(target)
+    }
+
+    /// The highlight moves through the rows in view, and only pushes the list along at its ends.
+    private func keepInView() {
+        let index = stack.count - 1, count = index == 0 ? firmware.visibleHome ?? firmware.visible : firmware.visible
+        let selection = stack[index].selection
+        stack[index].top = max(min(max(stack[index].top, selection - count + 1), selection, max(stack[index].rows.count - count, 0)), 0)
     }
 
     /// Fetches the next page when the end of the list is getting close.
@@ -353,8 +522,6 @@ final class PlayerModel {
     }
 
     func select() {
-        guard !isHeld else { return }
-        noteActivity()
         notice = nil
         if screen.kind == .nowPlaying {
             guard playback?.track != nil else { return }
@@ -363,39 +530,53 @@ final class PlayerModel {
         }
         if screen.error != nil { return loadMore(screen.id) }
         guard screen.rows.indices.contains(screen.selection) else { return }
-        perform(screen.rows[screen.selection].action)
+        perform(screen.rows[screen.selection].action, in: screen.entries)
     }
 
     func select(row: Int) {
-        guard !isHeld, screen.rows.indices.contains(row) else { return }
+        guard !wake(), screen.rows.indices.contains(row) else { return }
         stack[stack.count - 1].selection = row
         select()
     }
 
     /// Holding Select adds a song to the queue. On anything else it does the same as a press.
     func hold() {
-        guard !isHeld else { return }
-        noteActivity()
         guard screen.rows.indices.contains(screen.selection), case .play(let track) = screen.rows[screen.selection].action else { return select() }
         addToQueue(track)
     }
 
     func hold(row: Int) {
-        guard !isHeld, screen.rows.indices.contains(row) else { return }
+        guard !wake(), screen.rows.indices.contains(row) else { return }
         stack[stack.count - 1].selection = row
         hold()
     }
 
+    /// A finger on a touchscreen's way to Now Playing.
+    func tapNowPlaying() {
+        if !wake() { showNowPlaying() }
+    }
+
     /// Jumps straight to Now Playing from anywhere.
     func showNowPlaying() {
-        guard !isHeld else { return }
-        noteActivity()
         notice = nil
         if let index = stack.firstIndex(where: { $0.kind == .nowPlaying }) {
             stack.removeSubrange((index + 1)...)
         } else {
             perform(.nowPlaying)
         }
+    }
+
+    /// Things to do with the song that is pointed at or playing.
+    private func openOptions() {
+        // Without menus, the drawer does their work.
+        guard hasMenus else { return showsDrawer = true }
+        var rows: [Row] = []
+        if screen.rows.indices.contains(screen.selection), case .play(let track) = screen.rows[screen.selection].action {
+            rows.append(Row(title: "Add to queue", action: .queue(track)))
+        }
+        if screen.title == "Options" { return back() }
+        let entries = [Firmware.Entry("Shuffle", .shuffle), .init("Repeat", .repeats), .init("Backlight", .backlight), .init("Clickabilly", .app)]
+        stack.append(Screen(title: "Options", rows: rows + entries.enumerated().map { row($1, $0) }, entries: rows.isEmpty ? entries : []))
     }
 
     private func addToQueue(_ track: Track) {
@@ -443,8 +624,6 @@ final class PlayerModel {
     }
 
     func back() {
-        guard !isHeld else { return }
-        noteActivity()
         notice = nil
         shownPlace = nil
         if stack.count > 1 { remember(stack.removeLast()) }
@@ -452,12 +631,6 @@ final class PlayerModel {
     }
 
     func goHome() {
-        guard !isHeld else { return }
-        noteActivity()
-        goHomeNow()
-    }
-
-    private func goHomeNow() {
         notice = nil
         shownPlace = nil
         stack.forEach(remember)
@@ -467,30 +640,11 @@ final class PlayerModel {
 
     /// For assistive technologies, which only know "more" and "less".
     func adjust(more: Bool) {
-        let isWheel = skin.shape.controls.turnsClockwise
-        let step = screen.kind == .nowPlaying && !isWheel ? -1 : 1
+        let step = screen.kind == .nowPlaying && !skin.input.turns ? -1 : 1
         scroll(more ? step : -step)
     }
 
-    /// Moves the volume one step up or down from a dedicated volume key, on any screen.
-    func adjustVolume(_ step: Int) {
-        guard step != 0, !isHeld else { return }
-        noteActivity()
-        notice = nil
-        changeVolume(step)
-    }
-
-    /// Steps through the repeat modes from a key some players have for it.
-    func cycleRepeat() {
-        guard !isHeld else { return }
-        noteActivity()
-        notice = nil
-        setRepeatMode(repeatMode.next())
-    }
-
     func playPause() {
-        guard !isHeld else { return }
-        noteActivity()
         let plays = playback?.isPlaying != true
         rebase { $0.isPlaying = plays }
         if plays {
@@ -501,8 +655,6 @@ final class PlayerModel {
     }
 
     func next() {
-        guard !isHeld else { return }
-        noteActivity()
         let old = playback?.track
         if old != nil, let first = queued.first {
             queued.removeFirst()
@@ -511,7 +663,7 @@ final class PlayerModel {
                 $0.progress = 0
                 $0.isPlaying = true
             }
-        } else if let old, playback?.shuffle != true, let index = queue.firstIndex(where: { $0.isSame(as: old) }), index + 1 < queue.count {
+        } else if let old, !shuffle, let index = queue.firstIndex(where: { $0.isSame(as: old) }), index + 1 < queue.count {
             rebase {
                 $0.track = queue[index + 1]
                 $0.progress = 0
@@ -522,8 +674,6 @@ final class PlayerModel {
     }
 
     func previous() {
-        guard !isHeld else { return }
-        noteActivity()
         // The song Spotify last reported is old news, unless it is the one to go back to.
         let index = queue.firstIndex { track in playback?.track.map(track.isSame) ?? false }
         let isOldNews = index.map { $0 == 0 || reportedTrack.map(queue[$0 - 1].isSame) != true } ?? false
@@ -542,8 +692,7 @@ final class PlayerModel {
 
     /// Moves the position at once, then tells the service when the finger or wheel stops.
     func seek(to position: TimeInterval) {
-        guard !isHeld, let track = playback?.track, service != nil else { return }
-        noteActivity()
+        guard let track = playback?.track, service != nil else { return }
         let target = min(max(position, 0), max(track.duration - 1, 0))
         rebase { $0.progress = target }
         settleLater()
@@ -558,6 +707,13 @@ final class PlayerModel {
     // MARK: Volume
 
     private func changeVolume(_ steps: Int) {
+        notice = nil
+        // About one and a half turns of the wheel from silent to full.
+        let current = if case .remote(let level)? = playback?.volume { level } else { shownVolume ?? host.phoneVolume() }
+        setVolume(current + Double(steps) / 32)
+    }
+
+    private func setVolume(_ level: Double) {
         let source = playback?.volume ?? .phone
         let current: Double
         switch source {
@@ -567,18 +723,13 @@ final class PlayerModel {
             notice = "\(playback?.deviceName ?? "This device") doesn't let other apps change its volume."
             return
         }
-        // About one and a half turns of the wheel from silent to full.
-        let cap = volumeLimit.cap ?? 1
-        let target = min(max(current + Double(steps) / 32, 0), cap)
+        let target = min(max(level, 0), volumeLimit.cap)
         guard target != current else {
             showVolume(target)
             return bump()
         }
         if source == .phone {
-            lastPhoneVolumeSet = Date()
-            let changed = host.setPhoneVolume(target)
-            lastPhoneVolumeTarget = changed ? target : nil
-            guard changed else {
+            guard setPhoneVolume(target) else {
                 notice = "Use the buttons on the side of your phone to change the volume."
                 return
             }
@@ -590,8 +741,12 @@ final class PlayerModel {
         host.feel(.step)
     }
 
+    @discardableResult private func setPhoneVolume(_ target: Double) -> Bool {
+        ownVolume = (target, Date())
+        return host.setPhoneVolume(target)
+    }
+
     private func setRemoteVolume(_ target: Double) {
-        lastPhoneVolumeTarget = nil
         playback?.volume = .remote(target)
         settleLater()
         volumeTask?.cancel()
@@ -604,40 +759,33 @@ final class PlayerModel {
         }
     }
 
-    /// Brings volume back under a chosen limit wherever the player controls it.
+    private var showsVolumeNow: Bool { screen.kind == .nowPlaying || firmware.showsVolume }
+
+    /// Brings the volume back under the limit, wherever the music plays.
     private func enforceVolumeLimit() {
-        guard let cap = volumeLimit.cap else { return }
+        let cap = volumeLimit.cap
         switch playback?.volume ?? .phone {
         case .phone:
             guard host.phoneVolume() > cap + 0.005 else { return }
-            lastPhoneVolumeSet = Date()
-            lastPhoneVolumeTarget = host.setPhoneVolume(cap) ? cap : nil
-            if screen.kind == .nowPlaying { showVolume(cap) }
+            setPhoneVolume(cap)
+            if showsVolumeNow { showVolume(cap) }
         case .remote(let level):
-            guard level > cap + 0.005 else { return }
-            setRemoteVolume(cap)
-        case .fixed:
-            break
+            if level > cap + 0.005 { setRemoteVolume(cap) }
+        case .fixed: break
         }
     }
 
     /// Call when the phone's volume changes, such as with its side buttons.
     func phoneVolumeChanged(to level: Double) {
         // Our own changes come back here too, rounded.
-        let ownChange = Date().timeIntervalSince(lastPhoneVolumeSet) < 0.5
-            && lastPhoneVolumeTarget.map { abs(level - $0) < 0.04 } == true
-        if let cap = volumeLimit.cap, !ownChange, level > cap + 0.005 {
-            lastPhoneVolumeSet = Date()
-            lastPhoneVolumeTarget = host.setPhoneVolume(cap) ? cap : nil
-            if screen.kind == .nowPlaying, playback?.volume ?? .phone == .phone { showVolume(cap) }
-            return
-        }
-        guard !ownChange, screen.kind == .nowPlaying, playback?.volume ?? .phone == .phone else { return }
-        showVolume(level)
+        if let ownVolume, Date().timeIntervalSince(ownVolume.set) < 0.5, abs(level - ownVolume.level) < 0.04 { return }
+        let cap = volumeLimit.cap, isOver = level > cap + 0.005
+        if isOver { setPhoneVolume(cap) }
+        if showsVolumeNow, playback?.volume ?? .phone == .phone { showVolume(isOver ? cap : level) }
     }
 
     private func showVolume(_ level: Double) {
-        shownVolume = min(max(level, 0), volumeLimit.cap ?? 1)
+        shownVolume = level
         hideVolumeTask?.cancel()
         hideVolumeTask = Task {
             try? await Task.sleep(for: .seconds(1.5))
@@ -707,6 +855,7 @@ final class PlayerModel {
     func tick() async {
         updateSleepTimer()
         updateBacklight()
+        if volumeLimit != .off { enforceVolumeLimit() }
         if Date().timeIntervalSince(lastRefresh) >= pollDelay() { await refresh() }
     }
 
@@ -756,8 +905,8 @@ final class PlayerModel {
 
     private func accept(_ state: PlaybackState?) {
         if let state {
-            syncShuffle(state.shuffle)
-            syncRepeat(state.repeatMode)
+            shuffle = state.shuffle
+            repeatMode = state.repeatMode
         }
         if let track = state?.track {
             reportedTrack = track
@@ -813,232 +962,294 @@ final class PlayerModel {
     // MARK: Internals
 
     private func home() -> Screen {
-        guard service != nil else {
-            return Screen(title: "Clickabilly", rows: [
-                Row(title: "Sign in to Spotify", action: .signIn),
-                Row(title: "Try the Demo", action: .demo),
-                Row(title: "Skins", action: .skins, opensScreen: true),
-                Row(title: "Clock", action: .clock, opensScreen: true),
+        if service == nil {
+            return Screen(title: firmware.title, rows: [
+                Row(title: "Sign in to Spotify", action: .signIn, icon: .person),
+                Row(title: "Try the Demo", action: .demo, icon: .music),
+                Row(title: "Clickabilly", action: .drawer, icon: .app),
             ])
         }
-        return Screen(title: "Music", rows: [
-            Row(title: "Playlists", action: .open("Playlists", .playlists), opensScreen: true),
-            Row(title: "Albums", action: .open("Albums", .albums), opensScreen: true),
-            Row(title: "Covers", action: .covers, opensScreen: true),
-            Row(title: "Liked Songs", action: .open("Liked Songs", .liked), opensScreen: true),
-            Row(title: "Now Playing", action: .nowPlaying, opensScreen: true),
-            Row(title: "Shuffle: \(shuffle ? "On" : "Off")", action: .shuffle),
-            Row(title: "Shuffle Songs", action: .shuffleSongs),
-            Row(title: "Repeat: \(repeatMode.rawValue)", action: .repeatMode),
-            Row(title: "Settings", action: .settings, opensScreen: true),
-            Row(title: "Clock", action: .clock, opensScreen: true),
-        ])
+        return menu(firmware.title, firmware.home)
     }
 
-    private func settingsRows() -> [Row] {
-        var rows = [
-            Row(title: "Skins", action: .skins, opensScreen: true),
-            Row(title: "Surface: \(surface?.name ?? "Automatic")", action: .surfaces, opensScreen: true),
-            Row(title: "Full Screen: \(wantsFullScreen ? "On" : "Off")", action: .fullScreen),
-            Row(title: "Haptics: \(haptics.rawValue)", action: .haptics),
-            Row(title: "Key Clicks: \(keyClicks.rawValue)", action: .keyClicks),
-            Row(title: "Stay Awake: \(staysAwake ? "On" : "Off")", action: .stayAwake),
-            Row(title: "Backlight: \(backlight.rawValue)", action: .backlight),
-            Row(title: "Volume Limit: \(volumeLimit.rawValue)", action: .volumeLimit),
-            Row(title: "Sleep Timer: \(sleepTimer.rawValue)", action: .sleepTimer),
-            Row(title: "Shortcuts", action: .shortcuts, opensScreen: true),
-            Row(title: "Open Spotify", action: .openSpotify),
-            Row(title: "Sign Out", action: .signOut),
-        ]
-        if let colour = skin.colour {
-            rows.insert(Row(title: "Colour: \(colour)", action: .colours, opensScreen: true), at: 1)
+    private func menu(_ title: String, _ entries: [Firmware.Entry]) -> Screen {
+        let hidesNowPlaying = firmware.hidesNowPlaying && playback?.track == nil
+        return Screen(title: title, rows: entries.enumerated().compactMap { index, entry in
+            if hidesNowPlaying, case .nowPlaying = entry.kind { nil } else { row(entry, index) }
+        }, entries: entries)
+    }
+
+    private func row(_ entry: Firmware.Entry, _ index: Int) -> Row {
+        var row = Row(title: entry.title, action: .menu(index), opensScreen: true, icon: entry.icon)
+        switch entry.kind {
+        case .playlists: row.action = .open(entry.title, .playlists)
+        case .albums: row.action = .open(entry.title, .albums)
+        case .artists: row.action = .open(entry.title, .artists)
+        case .songs: row.action = .open(entry.title, .liked)
+        case .menu: break
+        case .nowPlaying: row.action = .nowPlaying
+        case .empty(let message): row.action = .empty(message)
+        case .app: row.action = .drawer
+        case .shuffleSongs:
+            row.action = .shuffleSongs
+            row.opensScreen = false
+        case .covers: row.action = .covers
+        case .clock: row.action = .clock
+        case .shuffle: set(.shuffle, shuffle ? "On" : "Off")
+        case .repeats: set(.repeatMode, repeatMode.rawValue)
+        case .clicker: set(.keyClicks, keyClicks.rawValue)
+        case .backlight: set(.backlight, backlight.value)
+        case .autoLock: set(.stayAwake, staysAwake ? "Never" : "On")
+        case .volumeLimit: set(.volumeLimit, volumeLimit.rawValue)
+        case .sleepTimer: set(.sleepTimer, sleepTimer == .off ? "Off" : "\(sleepTimer.minutes) min")
         }
-        return rows
+        return row
+
+        func set(_ action: Action, _ value: String) {
+            row.action = action
+            row.value = value
+            row.opensScreen = false
+        }
     }
 
-    private func wear(_ new: Skin) {
+    /// Settings show what is chosen, and Now Playing comes and goes, also on screens further back.
+    private func rewriteMenus() {
+        for index in stack.indices where !stack[index].entries.isEmpty {
+            let old = stack[index], new = index == 0 ? home() : menu(old.title, old.entries)
+            guard old.rows != new.rows else { continue }
+            let title = old.rows.indices.contains(old.selection) ? old.rows[old.selection].title : ""
+            stack[index].rows = new.rows
+            stack[index].entries = new.entries
+            stack[index].selection = new.rows.firstIndex { $0.title == title } ?? min(old.selection, max(new.rows.count - 1, 0))
+        }
+        keepInView()
+    }
+
+    // MARK: The app's own settings
+
+    /// Puts on another player or colour, by its key.
+    func wear(_ key: String) {
+        guard let new = Skin.find(key), new != skin else { return }
+        let isSamePlayer = new.id == skin.id, wasPlaying = screen.kind == .nowPlaying
         skin = new
         host.saveSkin(new.key)
-        updateSettings()
+        isAsleep = false
+        guard !isSamePlayer else { return }
+        isHeld = false
+        // It has its own menus, so start from the top.
+        goHome()
+        if wasPlaying { stack.append(Screen(title: firmware.playing, kind: .nowPlaying)) }
+        if size == .full, !fillsScreen { notice = "\(new.name) keeps its own shape." }
     }
 
-    /// Settings names what is chosen, and may be further back.
-    private func updateSettings() {
-        for index in stack.indices where stack[index].rows.contains(where: { $0.action == .haptics }) {
-            stack[index].rows = settingsRows()
-        }
+    func resize(_ new: Size) {
+        size = new
+        host.saveSize(new)
+        if new == .full, !fillsScreen { notice = "\(skin.name) keeps its own shape. Other players will fill the screen." }
     }
 
-    private func syncShuffle(_ on: Bool) {
-        guard on != shuffle else { return }
-        shuffle = on
-        updateShuffleRow()
+    func lay(on id: String?) {
+        surface = Surface.all.first { $0.id == id }
+        host.saveSurface(surface?.id)
     }
 
-    /// Keeps the Home row in step with the shuffle toggle.
-    private func updateShuffleRow() {
-        let title = "Shuffle: \(shuffle ? "On" : "Off")"
-        for index in stack.indices {
-            if let row = stack[index].rows.firstIndex(where: { $0.action == .shuffle }) {
-                stack[index].rows[row].title = title
-            }
-        }
+    func setHaptics(_ new: HapticStrength) {
+        haptics = new
+        host.saveHaptics(new)
+        host.feel(.step)
     }
 
-    private func syncRepeat(_ mode: RepeatMode) {
-        guard mode != repeatMode else { return }
+    func setKeyClicks(_ new: KeyClicks) {
+        keyClicks = new
+        host.saveKeyClicks(new)
+        rewriteMenus()
+        host.feel(.step)
+    }
+
+    func setBacklight(_ new: Backlight) {
+        backlight = new
+        host.saveBacklight(new)
+        rewriteMenus()
+        noteActivity()
+    }
+
+    func setVolumeLimit(_ new: VolumeLimit) {
+        volumeLimit = new
+        host.saveVolumeLimit(new)
+        rewriteMenus()
+        enforceVolumeLimit()
+    }
+
+    func setSleepTimer(_ new: SleepTimer) {
+        sleepTimer = new
+        sleepsAt = new == .off ? nil : Date().addingTimeInterval(Double(new.minutes) * 60)
+        rewriteMenus()
+    }
+
+    /// Whole minutes left on the sleep timer, rounded up, or nil when it is off.
+    func sleepTimerMinutes(at now: Date = Date()) -> Int? {
+        sleepsAt.map { max(Int(($0.timeIntervalSince(now) / 60).rounded(.up)), 1) }
+    }
+
+    /// Pauses the music once the sleep timer runs out.
+    func updateSleepTimer(now: Date = Date()) {
+        guard let sleepsAt, now >= sleepsAt else { return }
+        setSleepTimer(.off)
+        // It ran out long ago, while the app was closed. Whatever plays now was started since.
+        guard now.timeIntervalSince(sleepsAt) < 300 else { return }
+        if playback?.isPlaying == true { playPause() }
+        notice = "Sleep timer ended"
+    }
+
+    func setRepeat(_ mode: RepeatMode) {
         repeatMode = mode
-        updateRepeatRow()
+        rebase { $0.repeatMode = mode }
+        command(.repeatMode, until: { ($0?.repeatMode ?? mode) == mode }) { try await $0.setRepeat(mode) }
+        // Menus show it in place.
+        if !screen.rows.contains(where: { $0.action == .repeatMode }) { notice = "Repeat \(mode.rawValue.lowercased())" }
     }
 
-    /// Keeps the Home row in step with the repeat mode.
-    private func updateRepeatRow() {
-        let title = "Repeat: \(repeatMode.rawValue)"
-        for index in stack.indices {
-            if let row = stack[index].rows.firstIndex(where: { $0.action == .repeatMode }) {
-                stack[index].rows[row].title = title
-            }
+    /// The choice after this one, and after the last the first again.
+    private func nextChoice<Choice: CaseIterable & Equatable>(_ now: Choice) -> Choice where Choice.AllCases == [Choice] {
+        let all = Choice.allCases
+        return all[(all.firstIndex(of: now)! + 1) % all.count]
+    }
+
+    func setStaysAwake(_ on: Bool) {
+        staysAwake = on
+        host.saveStayAwake(on)
+        rewriteMenus()
+    }
+
+    func signIn() {
+        guard !isSigningIn else { return }
+        isSigningIn = true
+        Task {
+            defer { isSigningIn = false }
+            do {
+                changeAccount(to: try await host.signIn())
+                await refresh()
+            } catch is CancellationError {
+            } catch { report(error) }
         }
     }
 
-    private func openColours() {
-        let colours = skin.colours
-        stack.append(Screen(title: "\(skin.name) Colours", rows: colours.map {
-            Row(title: $0.colour ?? $0.name, action: .colour($0.key), swatch: $0.swatch)
-        }, selection: colours.firstIndex(of: skin) ?? 0))
+    func startDemo() { changeAccount(to: DemoService()) }
+
+    func signOut() {
+        changeAccount(to: nil)
+        Task { await host.signOut() }
     }
 
-    private func perform(_ action: Action) {
+    /// Playlists and albums, to put music on a player that has no display to choose it with.
+    func library() async throws -> [Collection] {
+        guard let service else { return [] }
+        async let playlists = service.playlists(offset: 0).items
+        async let albums = service.albums(offset: 0).items
+        return try await playlists + albums
+    }
+
+    /// Plays the playlist or album after the one that is playing, on players with keys for that.
+    private func stepList(_ step: Int) {
+        guard service != nil else { return }
+        let account = account, kind = firmware.steps
+        Task {
+            do {
+                if shelf.isEmpty { shelf = try await library() }
+                let lists = shelf.filter { $0.kind == kind }
+                guard account == self.account, !lists.isEmpty else { return }
+                let place = lists.firstIndex { $0.uri == listURI }
+                let next = lists[((place ?? (step > 0 ? -1 : 0)) + step + lists.count) % lists.count]
+                notice = next.title
+                play(next)
+            } catch { report(error) }
+        }
+    }
+
+    func play(_ collection: Collection) {
+        guard let service else { return }
+        let account = account
+        listURI = collection.uri
+        Task {
+            do {
+                let page = try await service.tracks(in: collection, offset: 0)
+                guard account == self.account, let first = page.items.first else { return }
+                play(first, in: page.items, whole: page.nextOffset == nil, from: .context(uri: collection.uri, position: first.position))
+            } catch { report(error) }
+        }
+    }
+
+    // MARK: Choosing
+
+    func toggleShuffle() {
+        let on = !shuffle
+        shuffle = on
+        rebase { $0.shuffle = on }
+        command(.shuffle, until: { ($0?.shuffle ?? on) == on }) { try await $0.setShuffle(on) }
+        if !screen.rows.contains(where: { $0.action == .shuffle }) { notice = "Shuffle \(on ? "on" : "off")" }
+    }
+
+    private func perform(_ action: Action, in entries: [Firmware.Entry] = []) {
         switch action {
         case .open(let title, let source):
-            if let old = recall(source) { return stack.append(old) }
+            if let old = recall(source) {
+                stack.append(old)
+                return keepInView()
+            }
             let new = Screen(title: title, kind: .list(source), nextOffset: 0)
             stack.append(new)
             loadMore(new.id)
+        case .menu(let index):
+            guard entries.indices.contains(index), case .menu(let inner) = entries[index].kind else { return }
+            stack.append(menu(entries[index].title, inner))
+        case .empty(let message):
+            stack.append(Screen(title: screen.rows.indices.contains(screen.selection) ? screen.rows[screen.selection].title : "", message: message))
         case .nowPlaying:
-            stack.append(Screen(title: "Now Playing", kind: .nowPlaying))
+            stack.append(Screen(title: firmware.playing, kind: .nowPlaying))
             lastActivity = Date()
             Task { await refresh() }
         case .covers:
-            let new = Screen(title: "Covers", kind: .covers, nextOffset: 0)
+            let new = Screen(title: "Cover Flow", kind: .covers, nextOffset: 0)
             stack.append(new)
             loadMore(new.id)
-        case .clock:
-            stack.append(Screen(title: "Clock", kind: .clock))
-        case .settings:
-            stack.append(Screen(title: "Settings", rows: settingsRows()))
-        case .fullScreen:
-            wantsFullScreen.toggle()
-            host.saveFullScreen(wantsFullScreen)
-            stack[stack.count - 1].rows = settingsRows()
-            if wantsFullScreen, !fillsScreen { notice = "\(skin.name) keeps its own shape. Other skins will fill the screen." }
-        case .nothing: break
-        case .surfaces:
-            let rows = [Row(title: "Automatic", detail: "Goes with the player", action: .surface(nil))]
-                + Surface.all.map { Row(title: $0.name, action: .surface($0.id), swatch: $0.backdrop.top) }
-            let current = surface.flatMap { Surface.all.firstIndex(of: $0) }
-            stack.append(Screen(title: "Surface", rows: rows, selection: current.map { $0 + 1 } ?? 0))
-        case .surface(let id):
-            surface = Surface.all.first { $0.id == id }
-            host.saveSurface(surface?.id)
-            updateSettings()
-            if fillsScreen { notice = "Turn off Full Screen to see the surface." }
-        case .shortcuts:
-            let isTouch = skin.shape.controls == .touch
-            let homeHint: String = switch skin.shape.controls {
-            case .wheel, .menuWheel, .crossPad: "Hold MENU: Home"
-            case .homeWheel: "Press Home: Main menu"
-            default: "Hold Back: Home"
-            }
-            stack.append(Screen(title: "Shortcuts", rows: [
-                Row(title: isTouch ? "Hold a song: Queue it" : "Hold Select: Queue song", detail: "It plays after the current song", action: .nothing),
-                Row(title: homeHint, detail: "From any screen", action: .nothing),
-                Row(title: "Hold Play: Now Playing", detail: "From any screen", action: .nothing),
-            ] + (isTouch ? [] : [Row(title: "Scroll fast: Skip ahead", detail: "In lists of more than 30", action: .nothing)])))
-        case .stayAwake:
-            staysAwake.toggle()
-            host.saveStayAwake(staysAwake)
-            stack[stack.count - 1].rows = settingsRows()
-            if staysAwake { notice = "The screen stays on while this app is open. That uses more battery." }
-        case .backlight:
-            backlight = backlight.next()
-            host.saveBacklight(backlight)
-            stack[stack.count - 1].rows = settingsRows()
-        case .volumeLimit:
-            volumeLimit = volumeLimit.next()
-            host.saveVolumeLimit(volumeLimit)
-            stack[stack.count - 1].rows = settingsRows()
-            enforceVolumeLimit()
-        case .sleepTimer:
-            sleepTimer = sleepTimer.next()
-            sleepTimerEndsAt = sleepTimer.interval.map { Date().addingTimeInterval($0) }
-            stack[stack.count - 1].rows = settingsRows()
-        case .haptics:
-            let all = HapticStrength.allCases
-            haptics = all[(all.firstIndex(of: haptics)! + 1) % all.count]
-            host.saveHaptics(haptics)
-            stack[stack.count - 1].rows = settingsRows()
-            host.feel(.step)
-        case .keyClicks:
-            keyClicks = keyClicks.next()
-            host.saveKeyClicks(keyClicks)
-            stack[stack.count - 1].rows = settingsRows()
-        case .skins:
-            let styles = Skin.Style.allCases
-            stack.append(Screen(title: "Skins", rows: styles.map {
-                Row(title: $0.rawValue, detail: "\($0.skins.count) players", action: .style($0), opensScreen: true)
-            }, selection: styles.firstIndex(of: skin.style) ?? 0))
-        case .style(let style):
-            stack.append(Screen(title: style.rawValue, rows: style.skins.map { 
-                Row(title: $0.name, detail: $0.basis, action: .skin($0.id), opensScreen: $0.colour != nil)
-            }, selection: style.skins.firstIndex { $0.id == skin.id } ?? 0))
-        case .skin(let id):
-            if id != skin.id, let new = Skin.find(id) { wear(new) }
-            if skin.colour != nil { openColours() }
-        case .colour(let key):
-            if let new = Skin.find(key) { wear(new) }
-        case .colours:
-            openColours()
-        case .shuffle:
-            let on = !shuffle
-            syncShuffle(on)
-            rebase { $0.shuffle = on }
-            notice = "Shuffle \(on ? "on" : "off")"
-            command(.shuffle, until: { ($0?.shuffle ?? on) == on }) { try await $0.setShuffle(on) }
-        case .shuffleSongs:
-            shuffleSongs()
-        case .repeatMode:
-            setRepeatMode(repeatMode.next())
-        case .play(let track):
-            play(track)
-        case .openSpotify:
-            host.openSpotify()
-        case .demo:
-            changeAccount(to: DemoService())
-        case .signIn:
-            guard !isSigningIn else { return }
-            isSigningIn = true
-            Task {
-                defer { isSigningIn = false }
-                do {
-                    changeAccount(to: try await host.signIn())
-                    await refresh()
-                } catch is CancellationError {
-                } catch { report(error) }
-            }
-        case .signOut:
-            changeAccount(to: nil)
-            Task { await host.signOut() }
+        case .clock: stack.append(Screen(title: screen.rows.indices.contains(screen.selection) ? screen.rows[screen.selection].title : "Clock", kind: .clock))
+        case .drawer: showsDrawer = true
+        case .stayAwake: setStaysAwake(!staysAwake)
+        case .keyClicks: setKeyClicks(nextChoice(keyClicks))
+        case .backlight: setBacklight(nextChoice(backlight))
+        case .volumeLimit: setVolumeLimit(nextChoice(volumeLimit))
+        case .sleepTimer: setSleepTimer(nextChoice(sleepTimer))
+        case .repeatMode: setRepeat(nextChoice(repeatMode))
+        case .shuffle: toggleShuffle()
+        case .shuffleSongs: shuffleSongs()
+        case .play(let track): play(track)
+        case .queue(let track):
+            back()
+            addToQueue(track)
+        case .demo: startDemo()
+        case .signIn: signIn()
         }
     }
 
-    /// Sets the repeat mode and keeps the player and Spotify in step.
-    private func setRepeatMode(_ mode: RepeatMode) {
-        repeatMode = mode
-        rebase { $0.repeatMode = mode }
-        updateRepeatRow()
-        command(.repeatMode, until: { ($0?.repeatMode ?? mode) == mode }) { try await $0.setRepeat(mode) }
-        notice = "Repeat \(mode.rawValue.lowercased())"
+    /// Plays the liked songs in a random order.
+    func shuffleSongs() {
+        guard let service else { return }
+        let account = account
+        notice = nil
+        Task {
+            do {
+                var songs: [Track] = [], next: Int? = 0
+                while let offset = next, songs.count < 400 {
+                    let page = try await service.likedTracks(offset: offset)
+                    songs += page.items
+                    next = page.nextOffset
+                }
+                guard account == self.account else { return }
+                let mix = Array(songs.shuffled().prefix(100))
+                guard let first = mix.first else { return notice = "There are no liked songs yet." }
+                play(first, in: mix, whole: true, from: .tracks(mix.map(\.uri)))
+            } catch { if account == self.account { report(error) } }
+        }
     }
 
     private func play(_ track: Track) {
@@ -1052,64 +1263,16 @@ final class PlayerModel {
         } else {
             target = .tracks(list.drop { $0 != track }.prefix(100).map(\.uri))
         }
+        play(track, in: list, whole: screen.nextOffset == nil, from: target)
+    }
+
+    private func play(_ track: Track, in list: [Track], whole: Bool, from target: PlayTarget) {
         queue = list
-        playback = PlaybackState(track: track, isPlaying: true, shuffle: shuffle,
-                                 repeatMode: repeatMode, deviceName: playback?.deviceName,
-                                 volume: playback?.volume ?? .phone)
-        stack.append(Screen(title: "Now Playing", kind: .nowPlaying))
+        queueIsWhole = whole
+        playback = PlaybackState(track: track, isPlaying: true, shuffle: shuffle, repeatMode: repeatMode,
+                                 deviceName: playback?.deviceName, volume: playback?.volume ?? .phone)
+        showNowPlaying()
         command(.track, until: { $0?.isPlaying == true && $0?.track?.isSame(as: track) == true }, opensSpotify: true) { try await $0.play(target) }
-    }
-
-    private func shuffleSongs() {
-        guard let service, !isShufflingSongs else { return }
-        isShufflingSongs = true
-        syncShuffle(true)
-        rebase { $0.shuffle = true }
-        notice = "Shuffling Liked Songs…"
-        let account = account
-        Task {
-            defer { isShufflingSongs = false }
-            do {
-                let liked = try await likedForShuffle(service)
-                guard account == self.account else { return }
-                guard !liked.isEmpty else {
-                    notice = "No liked songs to shuffle."
-                    return
-                }
-                let tracks = liked.shuffled()
-                guard let first = tracks.first else { return }
-                queue = tracks
-                queued = []
-                playback = PlaybackState(track: first, isPlaying: true, shuffle: true,
-                                         repeatMode: repeatMode, deviceName: playback?.deviceName,
-                                         volume: playback?.volume ?? .phone)
-                stack.append(Screen(title: "Now Playing", kind: .nowPlaying))
-                notice = nil
-                command(.track, until: { state in
-                    guard let state, state.isPlaying, state.shuffle, let track = state.track else { return false }
-                    return tracks.contains { track.isSame(as: $0) }
-                }, opensSpotify: true) { service in
-                    try await service.play(.tracks(tracks.map(\.uri)))
-                    try await service.setShuffle(true)
-                }
-            } catch {
-                guard account == self.account else { return }
-                report(error)
-            }
-        }
-    }
-
-    /// Up to the 100 songs one play request can hold, from Liked Songs.
-    private func likedForShuffle(_ service: MusicService) async throws -> [Track] {
-        var liked: [Track] = []
-        var offset: Int? = 0
-        while let start = offset, liked.count < 100 {
-            let page = try await service.likedTracks(offset: start)
-            liked += page.items
-            guard let next = page.nextOffset, next > start else { break }
-            offset = next
-        }
-        return Array(liked.prefix(100))
     }
 
     /// Sends a command, then waits for Spotify to report its effect.
@@ -1200,6 +1363,8 @@ final class PlayerModel {
 
     /// Starts afresh, so nothing from one account shows up in another.
     private func changeAccount(to new: MusicService?) {
+        shelf = []
+        listURI = nil
         account += 1
         service = new
         playback = nil
@@ -1213,21 +1378,27 @@ final class PlayerModel {
         failures = 0
         lastRefresh = .distantPast
         reportedTrack = nil
+        savedAlbums = nil
+        skimTask?.cancel()
         queue = []
         queued = []
         shuffle = false
         repeatMode = .off
-        sleepTimer = .off
-        sleepTimerEndsAt = nil
-        goHomeNow()
+        setSleepTimer(.off)
+        isHeld = false
+        goHome()
         visited = []
     }
 
     private func loadMore(_ id: UUID) {
         guard let service, let index = stack.firstIndex(where: { $0.id == id }),
               let offset = stack[index].nextOffset, !stack[index].isLoading else { return }
-        let kind = stack[index].kind
-        guard kind != .nowPlaying else { return }
+        let source: Source
+        switch stack[index].kind {
+        case .list(let list): source = list
+        case .covers: source = .albums
+        case .menu, .nowPlaying, .clock: return
+        }
         stack[index].isLoading = true
         stack[index].error = nil
         let account = account
@@ -1236,38 +1407,35 @@ final class PlayerModel {
             var next: Int? = offset
             var failure: Error?
             do {
-                switch kind {
-                case .covers:
-                    let page = try await service.albums(offset: offset)
+                switch source {
+                case .artists:
+                    let names = Dictionary(grouping: try await everyAlbum(service), by: \.subtitle)
+                    rows = names.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { name in
+                        let count = names[name]?.count ?? 0
+                        return Row(title: name, detail: count == 1 ? "1 album" : "\(count) albums", action: .open(name, .artist(name)), opensScreen: true)
+                    }
+                    next = nil
+                case .artist(let name):
+                    rows = try await everyAlbum(service).filter { $0.subtitle == name }.map {
+                        Row(title: $0.title, detail: $0.subtitle, action: .open($0.title, .collection($0)), opensScreen: true, art: $0.artworkURL)
+                    }
+                    next = nil
+                case .playlists, .albums:
+                    let page = source == .albums ? try await service.albums(offset: offset)
+                                                 : try await service.playlists(offset: offset)
                     rows = page.items.map {
-                        Row(title: $0.title, detail: $0.subtitle, action: .open($0.title, .collection($0)),
-                            opensScreen: true, artworkURL: $0.artworkURL)
+                        Row(title: $0.title, detail: $0.subtitle, action: .open($0.title, .collection($0)), opensScreen: true, art: $0.artworkURL)
                     }
                     next = page.nextOffset
-                case .list(let source):
-                    switch source {
-                    case .playlists, .albums:
-                        let page = source == .albums ? try await service.albums(offset: offset)
-                                                     : try await service.playlists(offset: offset)
-                        rows = page.items.map {
-                            Row(title: $0.title, detail: $0.subtitle, action: .open($0.title, .collection($0)),
-                                opensScreen: true, artworkURL: $0.artworkURL)
-                        }
-                        next = page.nextOffset
-                    case .liked, .collection:
-                        let page: Page<Track>
-                        if case .collection(let collection) = source {
-                            page = try await service.tracks(in: collection, offset: offset)
-                        } else {
-                            page = try await service.likedTracks(offset: offset)
-                        }
-                        rows = page.items.map {
-                            Row(title: $0.title, detail: $0.artist, action: .play($0), artworkURL: $0.artworkURL)
-                        }
-                        next = page.nextOffset
+                case .liked, .collection:
+                    let page: Page<Track>
+                    if case .collection(let collection) = source {
+                        page = try await service.tracks(in: collection, offset: offset)
+                    } else {
+                        page = try await service.likedTracks(offset: offset)
                     }
-                case .menu, .nowPlaying, .clock:
-                    break
+                    rows = page.items.map { Row(title: $0.title, detail: $0.artist, action: .play($0)) }
+                    next = page.nextOffset
                 }
             } catch { failure = error }
 
@@ -1283,5 +1451,81 @@ final class PlayerModel {
             stack[index].error = stack[index].rows.isEmpty ? failure?.localizedDescription : nil
             if failure == nil, rows.isEmpty, next != nil { loadMore(id) }
         }
+    }
+    /// Spotify can't list the artists of saved albums, so they are gathered here.
+    private func everyAlbum(_ service: MusicService) async throws -> [Collection] {
+        if let savedAlbums, Date().timeIntervalSince(savedAlbums.fetched) < 15 * 60 { return savedAlbums.all }
+        let account = account
+        var all: [Collection] = [], next: Int? = 0
+        while let offset = next, all.count < 1000 {
+            let page = try await service.albums(offset: offset)
+            all += page.items
+            next = page.nextOffset
+        }
+        if account == self.account { savedAlbums = (all, Date()) }
+        return all
+    }
+
+    // MARK: What to show
+
+    /// Everything on the display at a moment.
+    func showing(at now: Date = Date()) -> Showing {
+        var show = Showing()
+        let screen = screen, playing = playback?.track
+        show.page = switch screen.kind {
+        case .nowPlaying: .playing
+        case .list, .covers: .list
+        case .menu, .clock: stack.count == 1 ? .home : .menu
+        }
+        show.isCovers = screen.kind == .covers
+        show.isClock = screen.kind == .clock
+        show.title = screen.title
+        show.selection = screen.selection
+        show.top = screen.top
+        // Only rows in view matter, except where a finger can fling them.
+        let near = screen.kind == .covers ? max(screen.selection - 6, 0)..<min(screen.selection + 7, screen.rows.count) : skin.input == .touch || show.page == .home ? 0..<screen.rows.count : max(screen.top - 1, 0)..<max(min(screen.top + 24, screen.rows.count), max(screen.top - 1, 0))
+        show.rows = screen.rows.indices.map { index in
+            guard near.contains(index) else { return Showing.Row(title: "") }
+            let row = screen.rows[index]
+            var isCurrent = false
+            if let playing, case .play(let track) = row.action { isCurrent = track.isSame(as: playing) }
+            return Showing.Row(title: row.title, detail: row.detail, value: row.value, opens: row.opensScreen, isCurrent: isCurrent, icon: row.icon, art: row.art)
+        }
+        if screen.kind != .nowPlaying, screen.rows.isEmpty {
+            show.message = screen.kind == .clock ? Self.clock(at: now) : screen.message ?? screen.error ?? (screen.isLoading || screen.nextOffset != nil ? "Loading…" : "Nothing here")
+        }
+        if let playback, let track = playback.track {
+            show.track = track
+            show.elapsed = playback.progress(at: now)
+            show.isPlaying = playback.isPlaying
+            if queueIsWhole, let index = queue.firstIndex(where: { $0.isSame(as: track) }) {
+                show.place = index + 1
+                show.count = queue.count
+                if !shuffle {
+                    show.before = index > 0 ? queue[index - 1] : nil
+                    show.after = index + 1 < queue.count ? queue[index + 1] : nil
+                }
+            }
+        }
+        show.volume = shownVolume
+        show.level = if case .remote(let level)? = playback?.volume { level } else { shownVolume ?? host.phoneVolume() }
+        show.isScrubbing = isScrubbing
+        show.shuffle = shuffle
+        show.repeatMode = repeatMode
+        show.isHeld = isHeld
+        show.info = info
+        show.isLit = litUntil.map { $0 > now } ?? false
+        show.isArmed = armedUntil.map { $0 > now } ?? false
+        show.notice = notice
+        show.racing = shownPlace
+        show.canGoBack = stack.count > (firmware.tabs.isEmpty ? 1 : 2)
+        show.tab = tab
+        return show
+    }
+
+    /// The time, and under it the day.
+    private static func clock(at now: Date) -> String {
+        let time = now.formatted(.dateTime.hour(.conversationalDefaultDigits(amPM: .abbreviated)).minute().second())
+        return "\(time)\n\(now.formatted(.dateTime.weekday(.wide)))\n\(now.formatted(.dateTime.day().month(.wide).year()))"
     }
 }

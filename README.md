@@ -34,43 +34,52 @@ you would then have to sign in to Spotify each time the app starts.
 
 ## Controls
 
-Change players under **Settings > Skins**, where they are grouped by style. Each one is modelled on a real
-player, which the menu names. If the real one came in several colours, picking it lists them; **Settings > Colour**
-gets back there. Those names belong to their owners, who have nothing to do with this app. **Settings > Full Screen** stretches a player over the whole phone,
-except for the round, square and odd-shaped ones. Wide players turn the app to landscape. Every player can do the same things:
+Every player is a copy of a real one, which the player list names: its size and shape, its keys, and the menus and
+screens of its own software. So they work the way the real ones did, and differ from each other. `Docs/Players.md`
+says where the measurements came from, and `Docs/PlayerReferences` holds the research behind them. The names belong to their owners, who have nothing to do with this app, and the
+players carry no logos.
 
-| | Scroll, or volume in Now Playing | Select | Back |
-| - | - | - | - |
-| Wheel | circle the wheel | middle button | MENU, or the list key |
-| Touch pad | slide on the pad | tap the middle | back arrow |
-| Touch strip | slide on the strip | tap the strip | back arrow |
-| Keys or joystick | up / down | middle button | back arrow |
-| Touchscreen | swipe the list | tap | arrow at the top |
+**Tap the table** next to the player to change players, colours, size and surface, for the haptics and key clicks, the
+backlight, the volume limit and the sleep timer, to keep the phone awake, and for sign-in. In full screen there is no table, so look for **Clickabilly** in the player's own
+menu.
 
-In Now Playing, press Select to scroll through the song, and again to go back to volume. On touchscreens, drag the bar
-to move through the song and use the phone's side buttons for volume.
+- **Fitted** makes the player as big as fits, **Actual Size** as big as the real one, and **Full Screen** stretches it over
+  the whole phone, for the shapes that allow it. Wide players turn the app to landscape.
+- **Hold** locks everything on the player. Slide the switch on its edge, where the real one had it: colour shows while it
+  is on. The iriver T10 turns the ring round its keys instead. The table has the switch too.
+- Shuffle, Repeat, the backlight and the key clicks are in each player's own settings, by the name it used. The iPods add
+  a clock, a sleep timer and a volume limit, and those that had it, Cover Flow.
+- The sleep timer pauses the music only while the app is open, so it keeps the phone awake until then.
+- In Now Playing, a wheel, pad, or up and down change the volume. Press the middle to move through the song instead.
+- Players that never had menus (the shuffle, Shaker, PMP300, BeoSound 2, eXpanium, Rolly and wrist player) get their
+  music from the table: **Choose Music**.
+- Shaking the nanos and the Shaker plays something else. On the Rolly, press Play twice first.
 
 Things the real players never had:
 
-- Hold Select on a song, or hold the song on a touchscreen, to add it to the queue.
-- Hold Back to go Home, and hold Play to jump to Now Playing.
+- Hold the middle on a song, or hold the song on a touchscreen, to add it to the queue.
+- Hold Menu or Back for the main menu, and hold Play for Now Playing.
 - Scroll fast, or hold an arrow key, to skip through long lists.
-- A list opens where you left it for 15 minutes, and marks the song that is playing.
-- Names that are too long slide sideways, in Now Playing and on the highlighted row.
-- The title bar shows the time and the phone's battery.
+- A list opens where you left it for 15 minutes.
+- Names that are too long slide sideways.
 
-Each kind of control has its own haptics, set in `App/Haptics.swift`. **Settings > Haptics** changes the strength.
-**Settings > Surface** changes what the player lies on. **Settings > Stay Awake** stops the phone from locking itself while the app is open.
+Keys for something Spotify can't do, such as recording or bass boost, shuffle or say the song instead.
 
 ## Layout
 
-- `RetroPlayer/Core`: menus, playback, Spotify. No UI, so `swift test` covers it.
-- `RetroPlayer/App`: SwiftUI views, sign-in, keychain.
-- New skin: add an entry in `Core/Skin.swift`. It lists the shapes, finishes, displays and backdrops to pick from.
+- `RetroPlayer/Core`: menus, playback, Spotify, and what every player looks like. No UI, so `swift test` covers it.
+  - `Device.swift` describes a player: its case, display and keys in millimetres, and its software's menus and keys.
+  - `Players+*.swift` draw the cases, `Firmware+*.swift` the screens, both as lists of steps from `Drawing.swift`.
+  - `Skin.swift` lists the players, with their colours and tables.
+- `RetroPlayer/App`: draws those steps, passes touches on, and does sign-in, haptics and the keychain.
+  `PlayerView` is the case and its keys, `GlassView` the display, `Drawer` the settings.
+- `scripts/preview` draws players without a Mac, as SVG:
+  `swift run Preview <folder> pearl:home sorbet/green:playing`.
+- `scripts/screenshots.sh` photographs players in the Simulator. The **Screenshots** workflow runs it, for every player or
+  only the ones you name.
+- New player: measure a real one, add it to `Docs/Players.md`, draw it in `Players+*.swift`, give it a firmware, then list
+  it in `Blueprint.all` and `Skin.all`. The tests press its keys and draw all of its screens.
 - New colour: add a `Paint` to a skin. Only add colours the real player was sold in.
-- New kind of control: add it to `App/Controls.swift` and `App/DeviceView.swift`.
-- `scripts/screenshots.sh` photographs every skin in the Simulator across its screens and states. The **Screenshots** workflow runs it,
-  for every skin or only the ones you name.
 - New streaming service: implement `MusicService`.
 
 ## Limits
