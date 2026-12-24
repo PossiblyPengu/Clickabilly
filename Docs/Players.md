@@ -70,11 +70,13 @@ same on every player:
 - The iPod nano 7's wallpaper matches its case.
 - The Zune 30 has one warm grey frame and a black pad on every colour. The Zune 4's pad matches its case.
 - The Zen Micro's keys match its front, with blue signs on every colour. The Fuze+ is one colour all over its front.
+- The Fuze's wheel and middle button are matt, in the colour of the case. No photo shows that well, but The Register's
+  review says they are of the same kind of plastic, and someone who knows the player confirmed the colour.
 - The H10's frame and strip are pale on the red one and dark on the rest.
 - The Clip Zip's lower half and the T10's pad stay the same on every colour.
 
-No photo was found of these, so they follow the names in the makers' lists: the pink and red Zune 30, the coloured
-Fuzes' wheels, the Bean, the cube's other colours, and the blue and pink c200.
+No photo was found of these, so they follow the names in the makers' lists: the pink and red Zune 30, the
+Bean, the cube's other colours, and the blue and pink c200.
 
 Least certain, because the sources disagree or only show them at an angle: the T10's colours, the Rolly's and the
 eXpanium's curves, the angle the Bean is seen from, and the dial colours of the blue and orange cubes.
