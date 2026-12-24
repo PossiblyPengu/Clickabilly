@@ -80,8 +80,8 @@ extension Firmware {
             let blinks = !now.isPlaying && Int(now.age * 2) % 2 == 1
             switch now.info % 4 {
             case 0:
-                if !blinks { oled.picture(now.isPlaying ? "..#### ..#..# ..#..# ..#..# ..#..# ####.# ####.# ....## ....##" : "##.## ##.## ##.## ##.## ##.## ##.## ##.## ##.##", 1, 5) }
-                say(track.title, 11, 106)
+                if !blinks { oled.picture(now.isPlaying ? "...###### ...###### ...#....# ...#....# ...#....# .###..### ####.#### ####.#### .##...##." : "##.## ##.## ##.## ##.## ##.## ##.## ##.## ##.##", 1, 5) }
+                say(track.title, 12, 105)
             case 1:
                 oled.picture(".####. .####. .####. ..##.. ###### ###### ###### ######", 1, 6)
                 say(track.artist, 11, 106)
@@ -95,9 +95,9 @@ extension Firmware {
             if now.isScrubbing { oled.fill(0, 19, Int(118 * now.fraction), 1) }
         } else if let message = now.message { say(message, 1, 116) } else {
             let row = now.rows[min(now.selection, now.rows.count - 1)]
-            if row.opens || now.page == .home { oled.picture("###.... ####### #.....# #.....# #.....# #######", 1, 7) } else if row.value.isEmpty { oled.picture("..#### ..#..# ..#..# ..#..# ..#..# ####.# ####.# ....## ....##", 1, 5) }
+            if row.opens || now.page == .home { oled.picture("###.... ####### #.....# #.....# #.....# #######", 1, 7) } else if row.value.isEmpty { oled.picture("...###### ...###### ...#....# ...#....# ...#....# .###..### ####.#### ####.#### .##...##.", 1, 5) }
             let room = row.value.isEmpty ? 100 : 62
-            say(row.title, 11, room)
+            say(row.title, 12, room - 1)
             oled.text(row.value, in: 72, y, 40, .plain12, .trailing)
             if now.selection > 0 { oled.picture("..#.. .###. #####", 113, 4) }
             if now.selection < now.rows.count - 1 { oled.picture("##### .###. ..#..", 113, 13) }
@@ -201,7 +201,7 @@ extension Firmware {
                 let ink: UInt8 = item.isSelected ? 2 : 1, room = item.row.value.isEmpty ? 80 : 50
                 let slides = oled.text(item.row.title, in: 2, y, room, .plain12, .leading, ink, slide: item.isSelected ? now.age : nil)
                 picture.isMoving = picture.isMoving || slides
-                oled.text(item.row.value, in: 52, y, 30, .plain12, .trailing, ink)
+                oled.text(short(item.row.value), in: 52, y, 30, .plain12, .trailing, ink)
             }
             if now.rows.count > 5 {
                 oled.fill(86, 0, 1, 66)

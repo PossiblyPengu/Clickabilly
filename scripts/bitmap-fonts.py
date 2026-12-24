@@ -37,6 +37,8 @@ for argument in sys.argv[1:]:
                 value = int(bits, 16) << 16 >> len(bits) * 4
                 y = ascent - bottom - h + i
                 if 0 <= y < len(rows): rows[y] = (value >> left if left >= 0 else value << -left) & 0xFFFF
+            # The smallest 4 looked like a plus sign, so it gets a taller slope.
+            if name == "plain10" and code == 52: rows[2:8] = [0x1000, 0x3000, 0x5000, 0x7800, 0x1000, 0x1000]
             if 32 <= code < 127:
                 while len(rows) > 1 and rows[-1] == 0: rows.pop()
                 letters.append(f"{code},{advance}," + "".join(f"{r:04X}" for r in rows))

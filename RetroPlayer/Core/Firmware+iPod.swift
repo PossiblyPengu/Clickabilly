@@ -240,7 +240,7 @@ extension Firmware {
     private static let highlight: [(Double, Tint)] = [(0, 0x63B4E4), (0.5, 0x3C93D2), (1, 0x2E78BC)]
 
     /// How wide a setting's value gets.
-    private static func breadth(_ value: String, _ size: Double) -> Double { value.isEmpty ? 0 : Double(value.count) * size * 0.52 + 6 }
+    private static func breadth(_ value: String, _ size: Double) -> Double { value.isEmpty ? 0 : Double(value.count) * size * 0.52 + (value.hasSuffix("%") ? size * 0.5 : 0) + 6 }
 
     private static func isFlowing(_ now: Showing) -> Bool { now.isCovers && abs((now.flow ?? Double(now.selection)) - Double(now.selection)) > 0.004 }
 

@@ -228,6 +228,22 @@ let arguments = CommandLine.arguments
 let folder = URL(fileURLWithPath: arguments[1])
 for name in arguments.dropFirst(2) {
     let part = name.split(separator: ":").map(String.init)
+    if name == "icons" {
+        // Every icon: plain, small, and as a button.
+        var d = Drawing()
+        d.fill(CGRect(0, 0, 1000, 640), 0xFFFFFF)
+        for (i, icon) in Icon.allCases.enumerated() {
+            let x = 8 + Double(i % 8) * 124, y = 8 + Double(i / 8) * 158
+            d.fill(icon.forms(CGRect(x, y, 70, 70)), 0x222222)
+            d.fill(icon.forms(CGRect(x + 80, y, 16, 16)), 0x222222)
+            icon.button(&d, CGRect(x + 4, y + 78, 60, 60))
+            d.text(icon.rawValue, CGRect(x, y + 142, 110, 12), Typeface(.helvetica, 10), 0x555555)
+        }
+        var svg = SVG()
+        svg.draw(d.steps)
+        try "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 640'><defs>\(svg.defs)</defs>\(svg.out)</svg>".write(to: folder.appendingPathComponent("icons.svg"), atomically: true, encoding: .utf8)
+        continue
+    }
     guard let skin = Skin.find(part[0]) else { print("no such player: \(part[0])"); continue }
     let blueprint = skin.blueprint
     let screen = part.count > 1 ? part[1] : "home"
@@ -277,6 +293,7 @@ for name in arguments.dropFirst(2) {
     svg.draw(device.gloss.steps)
     svg.out += "</g>"
     let w = device.size.width + margin * 2, h = device.size.height + margin * 2 + (open?.rise ?? 0)
-    let text = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 \(w) \(h)' data-w='\(w)' data-h='\(h)'><defs>\(svg.defs)</defs>\(svg.out)</svg>"
+    let glass = device.glass.map { "\($0.frame.minX + margin) \($0.frame.minY + margin) \($0.frame.width) \($0.frame.height)" } ?? ""
+    let text = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 \(w) \(h)' data-w='\(w)' data-h='\(h)' data-glass='\(glass)'><defs>\(svg.defs)</defs>\(svg.out)</svg>"
     try! text.write(to: folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "-") + ".svg"), atomically: true, encoding: .utf8)
 }

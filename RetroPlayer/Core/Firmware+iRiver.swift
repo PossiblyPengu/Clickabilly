@@ -77,7 +77,7 @@ extension Firmware {
                 }
                 let ink: Tint = entry.isSelected ? .white() : 0x14202C
                 d.text(entry.row.title, CGRect(4, r.minY, 78, r.height), Typeface(.round, 13), ink)
-                d.text(short(entry.row.value), CGRect(60, r.minY, 42, r.height), Typeface(.roundBold, 11), entry.isSelected ? .white() : 0x14202C, .trailing)
+                d.text(short(entry.row.value), CGRect(54, r.minY, 42, r.height), Typeface(.roundBold, 11), entry.isSelected ? .white() : 0x14202C, .trailing)
             }
         } else if now.page == .playing, let track = now.track {
             d.fill(all, .down(all, 0x9FB4C8, 0x61788F, 0x7B92A8))
@@ -250,7 +250,7 @@ extension Firmware {
             if lcd.text(track.album, in: 18, 16, 106, words, slide: now.age) { picture.isMoving = true }
             lcd.frame(1, 30, 126, 16)
             lcd.frame(4, 32, 11, 12)
-            lcd.picture("..###. ..#.#. ..#.#. .##### ##.##. ......", 6, 35)
+            lcd.picture("..##### ..##### ..#...# ..#...# ###.### ###.###", 6, 35)
             if lcd.text("\(track.artist) - \(track.title)", in: 18, 32, 106, words, slide: now.age) { picture.isMoving = true }
             if let volume = now.volume {
                 lcd.text("VOL", 2, 50, words)
@@ -277,12 +277,12 @@ extension Firmware {
                 message.wrapped(to: 120, words).enumerated().forEach { lcd.text($1, in: 4, 24 + $0 * 13, 120, words, .centre) }
             }
             for (line, entry) in now.window(3).enumerated() where now.message == nil {
-                let y = 15 + line * 16, value = entry.row.value.isEmpty ? 0 : words.width(entry.row.value) + 3
+                let y = 15 + line * 16, said = short(entry.row.value), value = said.isEmpty ? 0 : words.width(said) + 3
                 for dot in stride(from: y - 3, to: y + 8, by: 2) { lcd.fill(6, dot, 1, 1) }
                 lcd.fill(8, y + 7, 3, 1)
-                if entry.row.opens { lcd.picture(folder, 12, y + 3) } else { lcd.picture("..###. ..#.#. ..#.#. .##### ##.##.", 14, y + 5) }
+                if entry.row.opens { lcd.picture(folder, 12, y + 3) } else if value > 0 { lcd.gear(14, y + 4) } else { lcd.picture("..###### ..###### ..#....# ..#....# ..#....# ###..### ###..###", 13, y + 4) }
                 if lcd.text(entry.row.title, in: 26, y + 2, 94 - value, words, slide: entry.isSelected ? now.age : nil) { picture.isMoving = true }
-                if value > 0 { lcd.text(entry.row.value, in: 122 - value, y + 2, value, words, .trailing) }
+                if value > 0 { lcd.text(said, in: 122 - value, y + 2, value, words, .trailing) }
                 if entry.isSelected { lcd.invert(24, y, 100, 15) }
             }
             if now.rows.count > 3 {
@@ -396,14 +396,14 @@ extension Firmware {
             if let message = now.message ?? (now.page == .playing ? "No file" : nil) { d.text(message, CGRect(6, 18, 116, 40), bold, .white(), .centre, .wrap) }
             for (line, entry) in now.window(3).enumerated() where now.message == nil {
                 let r = CGRect(14, 16 + Double(line) * 15.6, 106, 15), ink: Tint = entry.isSelected ? 0x1C2733 : .white()
-                d.fill((entry.row.opens ? Icon.folder : .music).forms(CGRect(2, r.minY + 3, 9.5, 9.5)), entry.row.isCurrent ? 0xFFB347 : .white(0.9))
+                d.fill((entry.row.opens ? Icon.folder : entry.row.value.isEmpty ? .music : .settings).forms(CGRect(2, r.minY + 3, 9.5, 9.5)), entry.row.isCurrent ? 0xFFB347 : .white(0.9))
                 if entry.isSelected {
                     d.fill(r, .down(r, 0xFFFFFF, 0xC5D0DB))
                     d.stroke(.rect(r), .white(), 0.6)
                 }
                 let value = entry.row.value.isEmpty ? 0.0 : 42
                 d.text(entry.row.title, CGRect(17, r.minY, 100 - value, 15), bold, ink, .leading, entry.isSelected ? .slide : .cut)
-                if value > 0 { d.text(entry.row.value, CGRect(118 - value, r.minY, value, 15), Typeface(.roundBold, 11), ink, .trailing) }
+                if value > 0 { d.text(short(entry.row.value), CGRect(118 - value, r.minY, value, 15), Typeface(.roundBold, 11), ink, .trailing) }
             }
             if now.rows.count > 3 {
                 let length = max(46 * 3 / Double(now.rows.count), 7)

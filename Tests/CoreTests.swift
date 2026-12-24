@@ -2112,3 +2112,22 @@ final class CameraTests: XCTestCase {
         XCTAssertNil(Skin.find("summit")!.blueprint.back(Skin.find("summit")!))
     }
 }
+
+final class IconTests: XCTestCase {
+    func testIconsStayInTheirBox() {
+        let box = CGRect(10, 20, 60, 60)
+        for icon in Icon.allCases {
+            let forms = icon.forms(box)
+            XCTAssertFalse(forms.isEmpty, icon.rawValue)
+            for form in forms { XCTAssertTrue(box.insetBy(dx: -2.5, dy: -2.5).contains(form.bounds), "\(icon.rawValue) \(form.bounds)") }
+        }
+    }
+
+    /// It is often drawn see-through, where parts that overlap would show.
+    func testNoteIsOneShapeThatFillsItsBox() {
+        let box = CGRect(0, 0, 82, 100), note = Sign.note(box)
+        XCTAssertEqual(note.count, 1)
+        XCTAssertEqual(note[0].bounds.width, 82, accuracy: 3)
+        XCTAssertEqual(note[0].bounds.height, 100, accuracy: 3)
+    }
+}

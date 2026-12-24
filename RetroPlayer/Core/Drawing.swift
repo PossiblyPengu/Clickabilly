@@ -112,6 +112,7 @@ enum Form: Equatable, Sendable {
 
     /// Several outlines as one. Where they overlap, they cut holes in each other.
     static func joined(_ forms: Form...) -> Form { .path(forms.flatMap(\.segments)) }
+    static func joined(_ forms: [Form]) -> Form { .path(forms.flatMap(\.segments)) }
     /// From the letters M, L, C and Z, each followed by its points, for shapes traced from a drawing.
     static func traced(_ words: String) -> Form {
         var segments: [Segment] = [], letter: Substring = "", numbers: [Double] = []
@@ -349,20 +350,44 @@ enum Sign {
     static func list(_ r: CGRect) -> [Form] {
         (0..<4).map { .rect(CGRect(r.minX, r.minY + Double($0) * r.height * 0.28, r.width, r.height * 0.14)) }
     }
+    /// Two quavers under one beam, as a single outline, so that it stays even when it is see-through.
     static func note(_ r: CGRect) -> [Form] {
-        let head = CGRect(r.minX, r.maxY - r.height * 0.26, r.width * 0.42, r.height * 0.26)
-        let other = CGRect(r.maxX - r.width * 0.42, r.maxY - r.height * 0.36, r.width * 0.42, r.height * 0.26)
-        let t = r.width * 0.11
-        return [.oval(head), .oval(other),
-                .polygon([(head.maxX - t, head.midY), (head.maxX - t, r.minY + r.height * 0.12), (r.maxX, r.minY), (r.maxX, other.midY), (r.maxX - t, other.midY),
-                          (r.maxX - t, r.minY + r.height * 0.24), (head.maxX, r.minY + r.height * 0.34), (head.maxX, head.midY)])]
-    }
-    static func shuffle(_ r: CGRect) -> [Form] {
-        let t = r.height * 0.18, w = r.width, h = r.height, x = r.minX, y = r.minY
-        func strand(_ from: Double, _ to: Double) -> Form {
-            .polygon([(x, from), (x + w * 0.25, from), (x + w * 0.62, to), (x + w * 0.76, to), (x + w * 0.76, to + t), (x + w * 0.55, to + t), (x + w * 0.18, from + t), (x, from + t)])
+        let tilt = -0.384, a = 16.0, b = 11.0, reach = 15.4, start = 0.271, stem = 5.6
+        func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: r.minX + x / 82 * r.width, y: r.minY + y / 100 * r.height) }
+        // Clockwise round a leaning head, from the outside of its stem to the inside.
+        func head(_ cx: Double, _ cy: Double) -> [Form.Segment] {
+            let end = start + 2 * .pi - acos((reach - stem) / reach), pieces = 5, step = (end - start) / Double(pieces), k = 4 / 3 * tan(step / 4)
+            func point(_ t: Double) -> (Double, Double) { (cx + a * cos(t) * cos(tilt) - b * sin(t) * sin(tilt), cy + a * cos(t) * sin(tilt) + b * sin(t) * cos(tilt)) }
+            func pull(_ t: Double) -> (Double, Double) { (-a * sin(t) * cos(tilt) - b * cos(t) * sin(tilt), -a * sin(t) * sin(tilt) + b * cos(t) * cos(tilt)) }
+            return (0..<pieces).map { i in
+                let t = start + Double(i) * step, u = t + step, p = point(t), q = point(u), m = pull(t), n = pull(u)
+                return .curve(at(p.0 + m.0 * k, p.1 + m.1 * k), at(q.0 - n.0 * k, q.1 - n.1 * k), at(q.0, q.1))
+            }
         }
-        return [strand(y + h * 0.12, y + h * 0.7), strand(y + h * 0.7, y + h * 0.12)] + [0.2, 0.8].flatMap { play(CGRect(x + w * 0.74, y + h * ($0 - 0.2), w * 0.26, h * 0.4)) }
+        let left = 2 * reach, right = 82.0, slope = 14 / (right - left + stem), beam = 17.0
+        func top(_ x: Double) -> Double { (right - x) * slope }
+        return [.path([.move(at(left - stem, top(left - stem))), .line(at(right, 0)), .line(at(right, 73))] + head(right - reach, 76)
+            + [.line(at(right - stem, top(right - stem) + beam)), .line(at(left, top(left) + beam)), .line(at(left, 85))] + head(reach, 88) + [.close])]
+    }
+    /// A line of even thickness through some points.
+    static func band(_ points: [(Double, Double)], _ thick: Double) -> Form {
+        func normal(_ i: Int) -> (Double, Double) {
+            let (p, q) = (points[i], points[i + 1]), long = max(hypot(q.0 - p.0, q.1 - p.1), 0.0001)
+            return (-(q.1 - p.1) / long, (q.0 - p.0) / long)
+        }
+        let sides = points.indices.map { i -> (Double, Double) in
+            let a = normal(max(i - 1, 0)), b = normal(min(i, points.count - 2)), x = a.0 + b.0, y = a.1 + b.1, size = max(x * x + y * y, 0.4)
+            return (x / size * thick, y / size * thick)
+        }
+        return .polygon(zip(points, sides).map { ($0.0 + $1.0, $0.1 + $1.1) } + zip(points, sides).reversed().map { ($0.0 - $1.0, $0.1 - $1.1) })
+    }
+    /// Two arrows that swap places, one passing under the other.
+    static func shuffle(_ r: CGRect) -> [Form] {
+        let t = r.height * 0.17, w = r.width, h = r.height, x = r.minX, y = r.minY
+        let low = y + h * 0.8, high = y + h * 0.2, from = x + w * 0.24, to = x + w * 0.58, end = x + w * 0.76
+        func along(_ share: Double) -> (Double, Double) { (from + (to - from) * share, low + (high - low) * share) }
+        return [band([(x, high), (from, high), (to, low), (end, low)], t), band([(x, low), (from, low), along(0.27)], t), band([along(0.73), (to, high), (end, high)], t)]
+            + [high, low].flatMap { play(CGRect(x + w * 0.74, $0 - h * 0.2, w * 0.26, h * 0.4)) }
     }
     static func loop(_ r: CGRect) -> [Form] {
         let t = r.height * 0.17, a = r.width * 0.3

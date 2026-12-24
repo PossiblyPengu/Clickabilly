@@ -97,7 +97,7 @@ extension Firmware {
         Entry("Music", .menu([Entry("Playlists", .playlists, .folder), Entry("Artists", .artists, .folder), Entry("Albums", .albums, .folder), Entry("Songs", .songs, .folder), Entry("Shuffle All", .shuffleSongs, .music)]), .music),
         Entry("Video", .empty("No video files"), .videos), Entry("Picture", .empty("No pictures"), .photos), Entry("Text", .empty("No text files"), .notes),
         Entry("FM Radio", .radio, .radio), Entry("Record", .empty("No recordings"), .voice), Entry("Utilities", .menu([Entry("Clickabilly", .app, .app)]), .calculator),
-        Entry("Settings", .menu([Entry("Shuffle", .shuffle, .shuffle), Entry("Repeat", .repeats, .shuffle), Entry("Beep", .clicker, .settings), Entry("Backlight", .backlight, .power), Entry("Clickabilly", .app, .app)]), .settings),
+        Entry("Settings", .menu([Entry("Shuffle", .shuffle, .shuffle), Entry("Repeat", .repeats, .repeats), Entry("Beep", .clicker, .sound), Entry("Backlight", .backlight, .power), Entry("Clickabilly", .app, .app)]), .settings),
     ], screen: { now in
         var d = Drawing(), picture = Picture()
         let all = CGRect(0, 0, 320, 240)

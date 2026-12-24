@@ -165,6 +165,9 @@ extension Pixels {
     /// The same in dots, 13 by 5.
     mutating func waves(_ x: Int, _ y: Int, _ ink: UInt8 = 1) { picture(".#..#...#..#. #..#.....#..# #..#..#..#..# #..#.....#..# .#..#...#..#.", x, y, ink) }
 
+    /// 7 by 7, beside a setting.
+    mutating func gear(_ x: Int, _ y: Int, _ ink: UInt8 = 1) { picture("...#... .#####. .##.##. ##...## .##.##. .#####. ...#...", x, y, ink) }
+
     /// 9 by 7.
     mutating func muted(_ x: Int, _ y: Int, _ ink: UInt8 = 1) { picture("...#..... ..##.#.#. ####..#.. ####.#.#. ####..... ..##..... ...#.....", x, y, ink) }
 

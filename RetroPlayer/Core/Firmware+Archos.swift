@@ -52,7 +52,7 @@ extension Firmware {
                 let row = now.rows[min(now.selection, now.rows.count - 1)]
                 line(row.title, 0)
                 // What kind of file it is, which one of how many, and how deep in folders.
-                if row.opens { lcd.picture(".##... ###### ###### ###### ######", 3, 26) } else if row.value.isEmpty { lcd.picture("..#### ..#..# ..#..# ###### ##.##.", 3, 26) }
+                if row.opens { lcd.picture(".##... ###### ###### ###### ######", 3, 26) } else if row.value.isEmpty { lcd.picture("..#### ..#### ..#..# ..#..# .##.## .##.##", 3, 26) }
                 line(row.value.isEmpty ? "  " + pad("\(now.racing ?? now.selection + 1)", 3) + "/" + "\(now.rows.count)" : row.value, 1, slides: false)
             }
             if now.page == .menu, now.title == "Settings" {
@@ -135,7 +135,7 @@ extension Firmware {
         Entry("Music", .menu([Entry("Artist", .artists, .artists), Entry("Album", .albums, .albums), Entry("Title", .songs, .songs), Entry("Genre", .empty("No genres"), .genres), Entry("Year", .empty("No years"), .calendar), Entry("Playlist", .playlists, .playlists), Entry("Shuffle All", .shuffleSongs, .shuffle)]), .music),
         Entry("Photo", .empty("No photos"), .photos), Entry("Files", .playlists, .folder), Entry("Portal", .empty("The content portal has closed"), .store),
         Entry("Web", .empty("No browser plug-in"), .web), Entry("Recorder", .empty("Nothing scheduled"), .clock),
-        Entry("Settings", .menu([Entry("Shuffle", .shuffle, .shuffle), Entry("Repeat", .repeats, .shuffle), Entry("Key Clicks", .clicker, .voice), Entry("Backlight", .backlight, .power), Entry("Clickabilly", .app, .app)]), .settings),
+        Entry("Settings", .menu([Entry("Shuffle", .shuffle, .shuffle), Entry("Repeat", .repeats, .repeats), Entry("Key Clicks", .clicker, .sound), Entry("Backlight", .backlight, .power), Entry("Clickabilly", .app, .app)]), .settings),
     ], screen: { now in
         var d = Drawing(), picture = Picture()
         let w = 800.0, h = 480.0, all = CGRect(0, 0, w, h)

@@ -354,9 +354,9 @@ extension Firmware {
         }
     }
 
-    private static let tall = Blue(width: 176, height: 220, bar: 22, foot: 22, row: 24.4, type: 13.6, main: CGRect(6, 52, 92, 92),
+    private static let tall = Blue(width: 176, height: 220, bar: 22, foot: 22, row: 24.4, type: 13.6, main: CGRect(4, 58, 80, 80),
                                      around: [(-2, CGRect(103, -22, 34, 34)), (2, CGRect(100, 184, 36, 36)), (-1, CGRect(48, 8, 40, 40)), (1, CGRect(46, 146, 40, 40))],
-                                     name: CGRect(80, 86, 80, 24))
+                                     name: CGRect(82, 86, 80, 24))
     static let sansaTall = blue(tall, home: blueHome) { now, d, body in
         water(&d, CGRect(0, 0, 176, 220), true)
         let words = Typeface(.helveticaBold, 14.4), ink: Tint = 0x10202C
@@ -719,7 +719,7 @@ extension Firmware {
                     else if entry.row.opens { d.fill(.polygon([(left, r.midY - s.type * 0.36), (left + icon * 0.6, r.midY - s.type * 0.36), (left + icon, r.midY - s.type * 0.12), (left + icon, r.midY + s.type * 0.36), (left, r.midY + s.type * 0.36)]), ink) }
                     let start = entry.row.opens || entry.row.isCurrent ? left + icon + s.type * 0.3 : left
                     d.text(entry.row.title, CGRect(start, r.minY, s.width - start - left - value, s.row), words, ink, .leading, entry.isSelected ? .slide : .cut)
-                    if value > 0 { d.text(entry.row.value, CGRect(s.width - value - left, r.minY, value, s.row), words, ink, .trailing) }
+                    if value > 0 { d.text(short(entry.row.value), CGRect(s.width - value - left, r.minY, value, s.row), words, ink, .trailing) }
                 }
                 if now.rows.count > visible {
                     let h = s.height - s.bar, length = max(h * Double(visible) / Double(now.rows.count), 8)

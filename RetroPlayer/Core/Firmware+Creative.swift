@@ -160,7 +160,7 @@ extension Firmware {
         } else {
             for (line, entry) in now.window(2).enumerated() {
                 let y = line * 16, said = short(entry.row.value), value = said.isEmpty ? 0 : words.width(said) + 3
-                if entry.row.value.isEmpty, !entry.row.opens { lcd.picture("....## ....#.# ....#.. ....#.. .####.. #####.. .###...", 1, y + 4) } else { lcd.picture(".##..... #..##### #......# #......# #......# ########", 1, y + 4) }
+                if value > 0 { lcd.gear(1, y + 4) } else if !entry.row.opens { lcd.picture("....## ....#.# ....#.. ....#.. .####.. #####.. .###...", 1, y + 4) } else { lcd.picture(".##..... #..##### #......# #......# #......# ########", 1, y + 4) }
                 if lcd.text(entry.row.title, in: 12, y + 2, 80 - value, words, slide: entry.isSelected ? now.age : nil) { picture.isMoving = true }
                 if value > 0 { lcd.text(said, in: 93 - value, y + 2, value, words, .trailing) }
                 if entry.isSelected { lcd.invert(0, y, 95, 16) }
