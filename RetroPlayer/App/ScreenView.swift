@@ -4,6 +4,8 @@ import SwiftUI
 struct ScreenView: View {
     let model: PlayerModel
     let size: CGSize
+    /// Live offset while swiping through album covers.
+    @State private var coverDrag: CGFloat = 0
 
     /// Too short for artwork and full-height rows.
     private var isSmall: Bool { size.height < 185 }
@@ -13,6 +15,12 @@ struct ScreenView: View {
     /// A touchscreen too short to stack the artwork above the song.
     private var isShortTouch: Bool { isTouch && size.height < 340 }
 
+    /// Rows get a sleeve only on tall, wide colour displays.
+    private var showsRowArt: Bool {
+        model.skin.showsRowArt(displayWidth: Double(size.width), displayHeight: Double(size.height))
+    }
+    private var rowArtSize: CGFloat { isTouch ? 30 : 26 }
+
     private var text: Color { Color(hex: model.skin.display.text) }
     private var design: Font.Design { model.skin.display.monochrome ? .monospaced : .default }
 
@@ -21,14 +29,34 @@ struct ScreenView: View {
             titleBar
             Rectangle().fill(text.opacity(0.25)).frame(height: 1)
             Group {
-                if model.screen.kind == .nowPlaying { nowPlaying } else { menu }
+                if model.screen.kind == .nowPlaying { nowPlaying }
+                else if model.screen.kind == .covers { covers }
+                else if model.screen.kind == .clock { clock }
+                else { menu }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottom) { notice }
-            if isTouch, model.playback?.track != nil { transport }
+            if isTouch, model.screen.kind != .clock, model.playback?.track != nil { transport }
         }
         .foregroundStyle(text)
         .background(Color(hex: model.skin.display.back))
+        .overlay {
+            if model.isHeld {
+                Text("HOLD")
+                    .font(.system(size: isSmall ? 12 : 15, weight: .heavy, design: design))
+                    .tracking(1.5)
+                    .padding(.horizontal, isSmall ? 9 : 13)
+                    .padding(.vertical, isSmall ? 3 : 5)
+                    .foregroundStyle(Color(hex: model.skin.display.highlightText))
+                    .background(Color(hex: model.skin.display.highlight), in: RoundedRectangle(cornerRadius: 4))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(Color(hex: model.skin.display.highlightText).opacity(0.3), lineWidth: 1)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityLabel("Hold on")
+            }
+        }
     }
 
     @ViewBuilder private var notice: some View {
@@ -68,7 +96,11 @@ struct ScreenView: View {
             HStack {
                 Image(systemName: model.playback?.isPlaying == true ? "play.fill" : "pause.fill")
                     .opacity(model.playback?.track == nil ? 0 : 1)
-                Image(systemName: "shuffle").opacity(model.playback?.shuffle == true ? 1 : 0)
+                Image(systemName: "shuffle").opacity(model.shuffle ? 1 : 0)
+                Image(systemName: model.repeatMode == .one ? "repeat.1" : "repeat")
+                    .opacity(model.repeatMode == .off ? 0 : 1)
+                    .accessibilityLabel(model.repeatMode == .one ? "Repeat one" : "Repeat all")
+                    .accessibilityHidden(model.repeatMode == .off)
                 Spacer(minLength: 4)
                 Text(model.screen.title).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
                 Spacer(minLength: 4)
@@ -101,6 +133,191 @@ struct ScreenView: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(label)
+    }
+
+    // MARK: Covers
+
+    @ViewBuilder private var covers: some View {
+        let screen = model.screen
+        if let error = screen.error {
+            message("\(error)\n\(isTouch ? "Tap" : "Press select") to retry.")
+                .onTapGesture { model.select() }
+        } else if screen.rows.isEmpty {
+            message(screen.isLoading ? "Loading…" : "Nothing here yet")
+        } else {
+            coverCarousel(screen)
+        }
+    }
+
+    private func coverCarousel(_ screen: PlayerModel.Screen) -> some View {
+        let selection = min(max(screen.selection, 0), screen.rows.count - 1)
+        let selected = screen.rows[selection]
+        let verticalPad: CGFloat = isSmall ? 4 : 10
+        let gap: CGFloat = isSmall ? 2 : 8
+        let labelHeight: CGFloat = isSmall ? 32 : 46
+        let visible = max(0, selection - 2)...min(screen.rows.count - 1, selection + 2)
+
+        return GeometryReader { space in
+            let width = space.size.width
+            let height = space.size.height
+            let cover = max(min(width * 0.58, height - verticalPad * 2 - gap - labelHeight), 16)
+            let spacing = cover * 0.88
+
+            VStack(spacing: gap) {
+                ZStack {
+                    ForEach(visible, id: \.self) { index in
+                        let offset = index - selection
+                        let distance = abs(offset)
+                        coverArt(screen.rows[index], size: cover)
+                            .scaleEffect(distance == 0 ? 1 : distance == 1 ? 0.76 : 0.58)
+                            .opacity(distance == 0 ? 1 : distance == 1 ? 0.58 : 0.25)
+                            .onTapGesture {
+                                if index == selection {
+                                    Haptics.shared.click()
+                                    model.select()
+                                }
+                            }
+                            .position(x: width / 2 + CGFloat(offset) * spacing + coverDrag * 0.7, y: cover / 2)
+                            .zIndex(distance == 0 ? 2 : 1)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: cover)
+                .clipped()
+
+                VStack(spacing: 1) {
+                    SlidingText(text: selected.title,
+                                font: .system(size: isSmall ? 13 : 17, weight: .bold, design: design))
+                    if !selected.detail.isEmpty {
+                        SlidingText(text: selected.detail,
+                                    font: .system(size: isSmall ? 11 : 13, design: design))
+                            .opacity(0.75)
+                    }
+                }
+                .frame(height: labelHeight, alignment: .top)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 10)
+            }
+            .padding(.vertical, verticalPad)
+            .frame(width: width, height: height)
+            .contentShape(Rectangle())
+            .simultaneousGesture(coverSwipe)
+            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: screen.selection)
+            .onAppear { model.rowAppeared(selection) }
+            .onChange(of: screen.selection) { _, row in model.rowAppeared(row) }
+            .onDisappear { coverDrag = 0 }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Album covers")
+        .accessibilityValue(selected.detail.isEmpty ? selected.title : "\(selected.title), \(selected.detail)")
+        .accessibilityHint("Swipe up or down to change album, then activate to open it")
+        .accessibilityAdjustableAction { direction in model.adjust(more: direction == .increment) }
+        .accessibilityAction { model.select() }
+    }
+
+    private var coverSwipe: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                coverDrag = value.translation.width * 0.7
+            }
+            .onEnded { value in
+                let dx = value.translation.width
+                let horizontal = abs(dx) > abs(value.translation.height)
+                let flick = value.predictedEndTranslation.width
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { coverDrag = 0 }
+                guard horizontal else { return }
+                let movement = abs(flick) > abs(dx) ? flick : dx
+                if movement < -36 { model.scroll(1) } else if movement > 36 { model.scroll(-1) }
+            }
+    }
+
+    private func coverArt(_ row: PlayerModel.Row, size: CGFloat) -> some View {
+        let corner = min(max(size * 0.045, 4), 10)
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        let monochrome = model.skin.display.monochrome
+        let artwork = Group {
+            if let url = row.artworkURL {
+                AsyncImage(url: url) { image in
+                    image.resizable()
+                        .scaledToFill()
+                        .grayscale(monochrome ? 1 : 0)
+                        .colorMultiply(monochrome ? Color(hex: model.skin.display.back) : .white)
+                } placeholder: {
+                    coverPlaceholder(size: size)
+                }
+            } else {
+                coverPlaceholder(size: size)
+            }
+        }
+        return artwork
+            .frame(width: size, height: size)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(text.opacity(0.22), lineWidth: 1) }
+            .shadow(color: .black.opacity(0.35), radius: 5, x: 0, y: 3)
+    }
+
+    private func coverPlaceholder(size: CGFloat, ink: Color? = nil) -> some View {
+        let colour = ink ?? text
+        return ZStack {
+            Rectangle().fill(colour.opacity(0.12))
+            Image(systemName: "opticaldisc")
+                .font(.system(size: max(size * 0.36, 11), weight: .light))
+                .foregroundStyle(colour.opacity(0.45))
+        }
+        .frame(width: size, height: size)
+    }
+
+    // MARK: Clock
+
+    private var clock: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            let time = timeline.date.formatted(.dateTime.hour(.conversationalDefaultDigits(amPM: .omitted)).minute())
+            let weekday = timeline.date.formatted(.dateTime.weekday(.wide))
+            let date = timeline.date.formatted(date: .long, time: .omitted)
+            let battery = StatusView.battery()
+
+            GeometryReader { space in
+                let width = space.size.width
+                let height = space.size.height
+                let hero = max(min(width * 0.27, height * 0.40), 18)
+                let small = max(min(width * 0.055, height * 0.10), 9)
+                let corner = max(min(width, height) * 0.035, 8)
+
+                VStack(spacing: max(hero * 0.04, 2)) {
+                    Text(time)
+                        .font(.system(size: hero, weight: .bold, design: design))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                    Text(weekday)
+                        .font(.system(size: small * 1.08, weight: .semibold, design: design))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(date)
+                        .font(.system(size: small, design: design))
+                        .opacity(0.75)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .padding(.horizontal, corner * 1.8)
+                .frame(width: width, height: height)
+                .overlay(alignment: .topTrailing) {
+                    if let battery {
+                        Image(systemName: battery.symbol)
+                            .font(.system(size: max(small * 0.95, 10), weight: .semibold))
+                            .opacity(0.8)
+                            .padding(.top, max(corner * 0.6, 4))
+                            .padding(.trailing, corner)
+                    }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Clock")
+            .accessibilityValue(
+                "\(time), \(weekday), \(date)" + (battery.map { ", \($0.label)" } ?? "")
+            )
+        }
     }
 
     // MARK: Menu
@@ -158,7 +375,10 @@ struct ScreenView: View {
     }
 
     private func row(_ row: PlayerModel.Row, selected: Bool) -> some View {
-        HStack {
+        HStack(spacing: 9) {
+            if showsRowArt, isMedia(row) {
+                rowArt(row, size: rowArtSize, selected: selected)
+            }
             if let swatch = row.swatch, !model.skin.display.monochrome {
                 Circle().fill(Color(hex: swatch))
                     .overlay { Circle().strokeBorder((selected ? Color(hex: model.skin.display.highlightText) : text).opacity(0.5), lineWidth: 1) }
@@ -187,6 +407,35 @@ struct ScreenView: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
+    /// Albums, playlists and songs can show a sleeve; menu rows cannot.
+    private func isMedia(_ row: PlayerModel.Row) -> Bool {
+        switch row.action {
+        case .play(_), .open(_, .collection(_)): return true
+        default: return false
+        }
+    }
+
+    private func rowArt(_ row: PlayerModel.Row, size: CGFloat, selected: Bool) -> some View {
+        let ink = selected ? Color(hex: model.skin.display.highlightText) : text
+        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+        let art = Group {
+            if let url = row.artworkURL {
+                AsyncImage(url: url) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    coverPlaceholder(size: size, ink: ink)
+                }
+            } else {
+                coverPlaceholder(size: size, ink: ink)
+            }
+        }
+        return art
+            .frame(width: size, height: size)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(ink.opacity(0.22), lineWidth: 1) }
+            .accessibilityHidden(true)
+    }
+
     // MARK: Now Playing
 
     @ViewBuilder private var nowPlaying: some View {
@@ -211,7 +460,7 @@ struct ScreenView: View {
                     volumeBar(volume)
                 } else {
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                        progress(playback.progress(at: timeline.date), of: track.duration)
+                        progress(playback.progress(at: timeline.date), of: track.duration, at: timeline.date)
                     }
                 }
                 if let device = playback.deviceName, showsDevice {
@@ -220,7 +469,16 @@ struct ScreenView: View {
             }
             .padding(isSmall ? 8 : 14)
         } else {
-            message("Nothing is playing")
+            VStack(spacing: 6) {
+                message("Nothing is playing")
+                if model.sleepTimer != .off {
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        if let minutes = model.sleepTimerMinutes(at: timeline.date) {
+                            sleepTimerLabel(minutes)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -261,7 +519,17 @@ struct ScreenView: View {
             HStack {
                 Image(systemName: "speaker.fill")
                 Spacer()
-                Text("Volume")
+                if model.sleepTimer != .off {
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        if let minutes = model.sleepTimerMinutes(at: timeline.date) {
+                            sleepTimerLabel(minutes)
+                        } else {
+                            Text("Volume")
+                        }
+                    }
+                } else {
+                    Text("Volume")
+                }
                 Spacer()
                 Image(systemName: "speaker.wave.3.fill")
             }
@@ -273,7 +541,7 @@ struct ScreenView: View {
         .accessibilityValue(level.formatted(.percent.precision(.fractionLength(0))))
     }
 
-    private func progress(_ elapsed: TimeInterval, of duration: TimeInterval) -> some View {
+    private func progress(_ elapsed: TimeInterval, of duration: TimeInterval, at now: Date) -> some View {
         VStack(spacing: 4) {
             GeometryReader { space in
                 ZStack(alignment: .leading) {
@@ -295,14 +563,27 @@ struct ScreenView: View {
                 guard isTouch else { return }
                 model.seek(to: duration * touch.location.x / max(size.width - 28, 1))
             })
-            HStack {
+            HStack(spacing: 6) {
                 Text(clock(elapsed))
-                Spacer()
+                Spacer(minLength: 4)
+                if let minutes = model.sleepTimerMinutes(at: now) {
+                    sleepTimerLabel(minutes)
+                }
+                Spacer(minLength: 4)
                 Text("-" + clock(duration - elapsed))
             }
             .font(.system(size: 12, design: .monospaced))
             .frame(height: 15)
         }
+    }
+
+    private func sleepTimerLabel(_ minutes: Int) -> some View {
+        Text("Sleep \(minutes)m")
+            .font(.system(size: 11, weight: .semibold, design: design))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .accessibilityLabel("Sleep timer: \(minutes) minutes left")
     }
 
     private func clock(_ seconds: TimeInterval) -> String {

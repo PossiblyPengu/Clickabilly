@@ -35,6 +35,15 @@ struct Skin: Equatable, Identifiable, Sendable {
         case keypad
         /// A touchscreen; see TouchKeys for what goes with it.
         case touch
+
+        /// The click character a player with these controls makes.
+        var clickVoice: PlayerModel.KeyClickVoice {
+            switch self {
+            case .wheel, .keysAndWheel: .detent
+            case .pad, .strip, .touch: .tap
+            case .brick, .joystick, .keypad: .clack
+            }
+        }
     }
 
     enum Finish: Sendable { case matte, gloss, metal }
@@ -582,6 +591,13 @@ struct Skin: Equatable, Identifiable, Sendable {
                  Paint("Red", 0xC2222F),
              ]),
     ]
+}
+
+extension Skin {
+    /// Whether list rows on this player's display have room for a small sleeve.
+    func showsRowArt(displayWidth width: Double, displayHeight height: Double) -> Bool {
+        height >= 185 && width >= 260 && !display.monochrome
+    }
 }
 
 /// Something to lay the player on, whichever player it is.

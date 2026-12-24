@@ -1,4 +1,3 @@
-import AudioToolbox
 import CoreHaptics
 
 /// Makes each kind of control feel like the part it imitates.
@@ -8,6 +7,7 @@ final class Haptics {
 
     var controls = Skin.Controls.wheel
     var strength = PlayerModel.HapticStrength.strong
+    var keyClicks = PlayerModel.KeyClicks.off
 
     /// One tap of the motor. Low sharpness feels dull and heavy, high feels crisp.
     private struct Tap {
@@ -46,6 +46,7 @@ final class Haptics {
 
     /// Call whenever the app comes to the front, because the system stops the engine in the background.
     func start() {
+        KeyClickPlayer.shared.prepare()
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
         if engine == nil {
             engine = try? CHHapticEngine()
@@ -57,11 +58,15 @@ final class Haptics {
         try? engine?.start()
     }
 
-    func press() { play([feel.press]) }
+    func press() {
+        clickSound()
+        play([feel.press])
+    }
     func release() { play([feel.release]) }
 
     /// A whole click, for taps only recognised once the finger has lifted.
     func click() {
+        clickSound()
         var release = feel.release
         release.delay = 0.07
         play([feel.press, release])
@@ -70,19 +75,25 @@ final class Haptics {
     func play(_ event: PlayerModel.Feel) {
         switch event {
         case .step:
+            // Scroll keys already clicked when pressed; wheels and slides click per step.
+            if controls != .brick, controls != .joystick, controls != .keypad { clickSound() }
             // Spinning fast blurs the detents together, as it does on a real wheel.
             var step = feel.step
             let gap = Date().timeIntervalSince(lastStep)
             lastStep = Date()
             if gap < 0.06 { step.intensity *= 0.85 }
             play([step])
-            AudioServicesPlaySystemSound(1104)
         case .edge:
             play([Tap(intensity: 1, sharpness: 0.05, body: 0.07)])
         case .problem:
             play([Tap(intensity: 1, sharpness: 0.3, body: 0.04), Tap(intensity: 1, sharpness: 0.3, body: 0.04, delay: 0.14),
                   Tap(intensity: 1, sharpness: 0.2, body: 0.08, delay: 0.28)])
         }
+    }
+
+    private func clickSound() {
+        guard let volume = keyClicks.volume else { return }
+        KeyClickPlayer.shared.play(controls.clickVoice, volume: volume)
     }
 
     private func play(_ taps: [Tap]) {

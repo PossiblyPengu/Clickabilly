@@ -18,6 +18,7 @@ struct DeviceView: View {
                     .transition(.scale(scale: 0.92).combined(with: .opacity))
             }
             .frame(width: space.size.width, height: space.size.height)
+            .allowsHitTesting(!model.isHeld)
         }
         .background {
             Group {
@@ -25,9 +26,23 @@ struct DeviceView: View {
             }
             .ignoresSafeArea()
         }
-        .background { if model.screen.kind == .nowPlaying { HiddenVolumeSlider().frame(width: 1, height: 1) } }
+        // Kept mounted so the phone's volume can be capped from any screen.
+        .background { HiddenVolumeSlider().frame(width: 1, height: 1) }
+        .overlay {
+            if model.isDimmed {
+                Color.black.opacity(0.58)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { _ in model.noteActivity() })
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .top) { HoldSwitch(model: model) }
+        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in model.noteActivity() })
         .animation(.easeInOut(duration: 0.25), value: skin.key)
         .animation(.easeInOut(duration: 0.25), value: fills)
+        .animation(.easeInOut(duration: 0.35), value: model.isDimmed)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .bottom)
@@ -221,5 +236,90 @@ private struct CaseView: View {
             Circle().strokeBorder(.black.opacity(0.25), lineWidth: 2)
         }
         .padding(size.width * 0.035)
+    }
+}
+
+
+/// A physical Hold slider pinned to the top edge. Sliding it locks the rest of the controls.
+private struct HoldSwitch: View {
+    let model: PlayerModel
+    @State private var drag: CGFloat = 0
+
+    private let width: CGFloat = 112
+    private let height: CGFloat = 30
+    private let knobWidth: CGFloat = 36
+    private let knobHeight: CGFloat = 22
+    private let inset: CGFloat = 5
+
+    private var travel: CGFloat { width - inset * 2 - knobWidth }
+
+    private var knobOffset: CGFloat {
+        let base = model.isHeld ? travel : 0
+        return min(max(base + drag, 0), travel)
+    }
+
+    var body: some View {
+        ZStack {
+            Capsule()
+                .fill(Color(white: 0.13))
+                .overlay {
+                    Capsule().strokeBorder(
+                        model.isHeld ? Color(hex: 0xF4A63C).opacity(0.9) : Color.white.opacity(0.22),
+                        lineWidth: 1.5
+                    )
+                }
+                .shadow(color: .black.opacity(0.5), radius: 4, x: 0, y: 2)
+            Text("HOLD")
+                .font(.system(size: 8.5, weight: .heavy))
+                .tracking(0.8)
+                .foregroundStyle(model.isHeld ? Color(hex: 0xF4A63C) : Color.white.opacity(0.72))
+            HStack(spacing: 0) {
+                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                    .fill(model.isHeld ? Color(hex: 0xF4A63C) : Color(white: 0.84))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(colors: [.white.opacity(0.65), .black.opacity(0.2)], startPoint: .top, endPoint: .bottom),
+                                lineWidth: 1
+                            )
+                    }
+                    .frame(width: knobWidth, height: knobHeight)
+                    .shadow(color: .black.opacity(0.45), radius: 1.5, y: 1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, inset)
+            .offset(x: knobOffset)
+        }
+        .frame(width: width, height: height)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    model.noteActivity()
+                    drag = value.translation.width
+                }
+                .onEnded { value in
+                    let isTap = hypot(value.translation.width, value.translation.height) < 8
+                    let base = model.isHeld ? travel : 0
+                    let landed = min(max(base + value.translation.width, 0), travel)
+                    let on = isTap ? !model.isHeld : landed > travel / 2
+                    drag = 0
+                    if on != model.isHeld {
+                        model.setHold(on)
+                        Haptics.shared.click()
+                    }
+                }
+        )
+        .animation(.spring(response: 0.22, dampingFraction: 0.82), value: model.isHeld)
+        .accessibilityElement()
+        .accessibilityLabel("Hold switch")
+        .accessibilityValue(model.isHeld ? "On" : "Off")
+        .accessibilityHint("Locks the player controls")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction {
+            model.setHold(!model.isHeld)
+        }
     }
 }

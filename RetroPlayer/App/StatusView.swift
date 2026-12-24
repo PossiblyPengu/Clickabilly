@@ -13,7 +13,7 @@ struct StatusView: View {
             layout {
                 Text(timeline.date, format: .dateTime.hour(.conversationalDefaultDigits(amPM: .omitted)).minute())
                     .monospacedDigit()
-                if let battery { Image(systemName: battery.symbol).accessibilityLabel(battery.label) }
+                if let battery = Self.battery() { Image(systemName: battery.symbol).accessibilityLabel(battery.label) }
             }
             .font(.system(size: size, weight: .semibold, design: design))
             .lineLimit(1)
@@ -21,7 +21,7 @@ struct StatusView: View {
         }
     }
 
-    @MainActor private var battery: (symbol: String, label: String)? {
+    @MainActor static func battery() -> (symbol: String, label: String)? {
         let device = UIDevice.current
         device.isBatteryMonitoringEnabled = true
         // The Simulator has no battery.

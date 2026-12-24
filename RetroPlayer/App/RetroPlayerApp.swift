@@ -40,8 +40,11 @@ struct RetroPlayerApp: App {
             skinID: UserDefaults.standard.string(forKey: "skin"),
             fullScreen: UserDefaults.standard.bool(forKey: "fullScreen"),
             haptics: UserDefaults.standard.string(forKey: "haptics").flatMap(PlayerModel.HapticStrength.init) ?? .strong,
+            keyClicks: UserDefaults.standard.string(forKey: "keyClicks").flatMap(PlayerModel.KeyClicks.init) ?? .off,
             stayAwake: UserDefaults.standard.bool(forKey: "stayAwake"),
             surfaceID: UserDefaults.standard.string(forKey: "surface"),
+            backlight: UserDefaults.standard.string(forKey: "backlight").flatMap(PlayerModel.Backlight.init) ?? .off,
+            volumeLimit: UserDefaults.standard.string(forKey: "volumeLimit").flatMap(PlayerModel.VolumeLimit.init) ?? .off,
             host: .init(
                 signIn: { try await login.signIn() },
                 signOut: { await login.signOut() },
@@ -52,11 +55,17 @@ struct RetroPlayerApp: App {
                     UserDefaults.standard.set($0.rawValue, forKey: "haptics")
                     Haptics.shared.strength = $0
                 },
+                saveKeyClicks: {
+                    UserDefaults.standard.set($0.rawValue, forKey: "keyClicks")
+                    Haptics.shared.keyClicks = $0
+                },
                 saveStayAwake: {
                     UserDefaults.standard.set($0, forKey: "stayAwake")
                     UIApplication.shared.isIdleTimerDisabled = $0
                 },
+                saveBacklight: { UserDefaults.standard.set($0.rawValue, forKey: "backlight") },
                 saveSurface: { UserDefaults.standard.set($0, forKey: "surface") },
+                saveVolumeLimit: { UserDefaults.standard.set($0.rawValue, forKey: "volumeLimit") },
                 feel: { Haptics.shared.play($0) },
                 phoneVolume: { Self.isScreenshot ? 0.6 : PhoneVolume.shared.level },
                 setPhoneVolume: { Self.isScreenshot || PhoneVolume.shared.set($0) }
@@ -71,24 +80,24 @@ struct RetroPlayerApp: App {
                 .task {
                     guard Self.isScreenshot else { return }
                     if UserDefaults.standard.string(forKey: "screenshot") == "styles" {
-                        model.scroll(5) // Home > Settings > Skins.
+                        model.scroll(8) // Home > Settings > Skins.
                         model.select()
                         return model.select()
                     }
                     if UserDefaults.standard.string(forKey: "screenshot") == "colours" {
-                        model.scroll(5) // Home > Settings > Colour.
+                        model.scroll(8) // Home > Settings > Colour.
                         model.select()
                         model.scroll(1)
                         return model.select()
                     }
                     if UserDefaults.standard.string(forKey: "screenshot") == "surfaces" {
-                        model.scroll(5) // Home > Settings > Surface.
+                        model.scroll(8) // Home > Settings > Surface.
                         model.select()
                         model.scroll(model.skin.colour == nil ? 1 : 2)
                         return model.select()
                     }
                     if UserDefaults.standard.string(forKey: "screenshot") == "fast" {
-                        model.scroll(2) // Home > Liked Songs, racing through it.
+                        model.scroll(3) // Home > Liked Songs, racing through it.
                         model.select()
                         try? await Task.sleep(for: .milliseconds(250))
                         while !Task.isCancelled {
@@ -117,6 +126,7 @@ struct RetroPlayerApp: App {
                     guard scenePhase == .active else { return }
                     UIApplication.shared.isIdleTimerDisabled = model.staysAwake
                     Haptics.shared.strength = model.haptics
+                    Haptics.shared.keyClicks = model.keyClicks
                     Haptics.shared.start()
                     PhoneVolume.shared.start { model.phoneVolumeChanged(to: $0) }
                     AppDelegate.turn(sideways: model.skin.shape.sideways)

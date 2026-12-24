@@ -46,7 +46,9 @@ actor DemoService: MusicService {
             queue = tracks(in: match, offset: 0).items
             start(position)
         case .tracks(let uris):
-            queue = likedTracks(offset: 0).items.filter { uris.contains($0.uri) }
+            let liked = likedTracks(offset: 0).items
+            let byURI = Dictionary(uniqueKeysWithValues: liked.map { ($0.uri, $0) })
+            queue = uris.compactMap { byURI[$0] }
             start(0)
         }
     }
@@ -63,6 +65,7 @@ actor DemoService: MusicService {
     func setVolume(_ level: Double) {}
     func seek(to position: TimeInterval) { state.progress = position; state.fetchedAt = Date() }
     func setShuffle(_ on: Bool) { state.shuffle = on }
+    func setRepeat(_ mode: RepeatMode) { state.repeatMode = mode }
 
     private func start(_ newIndex: Int) {
         guard !queue.isEmpty else { return }
@@ -78,6 +81,19 @@ actor DemoService: MusicService {
         let now = Date()
         state.progress = state.progress(at: now)
         state.fetchedAt = now
-        if state.isPlaying, let track = state.track, state.progress >= track.duration { start(index + 1) }
+        guard state.isPlaying, let track = state.track, state.progress >= track.duration else { return }
+        switch state.repeatMode {
+        case .one:
+            state.progress = 0
+        case .all:
+            start(index + 1)
+        case .off:
+            if index + 1 < queue.count {
+                start(index + 1)
+            } else {
+                state.progress = track.duration
+                state.isPlaying = false
+            }
+        }
     }
 }
