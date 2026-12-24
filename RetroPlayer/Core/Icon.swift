@@ -6,7 +6,7 @@ import CoreGraphics
 /// Pictures for menu entries, drawn for this app.
 enum Icon: String, CaseIterable, Sendable {
     case music, videos, photos, podcasts, radio, voice, settings, nowPlaying, playlists, albums, songs, artists, shuffle, extras, folder, power, app, store, social, genres,
-         clock, calendar, contacts, notes, calculator, person, more, web
+         clock, calendar, contacts, notes, calculator, person, more, web, camera
 
     /// In one colour, to fit a box.
     func forms(_ r: CGRect) -> [Form] {
@@ -58,6 +58,7 @@ enum Icon: String, CaseIterable, Sendable {
             return forms
         case .notes: return [.joined(.rect(box(0.1, 0.06, 0.8, 0.88)), .rect(box(0.18, 0.26, 0.64, 0.6)))] + (0..<4).map { .rect(box(0.24, 0.34 + Double($0) * 0.13, 0.52, 0.04)) }
         case .calculator: return [.joined(.round(box(0.1, 0.04, 0.8, 0.92), s * 0.08), .rect(box(0.2, 0.14, 0.6, 0.18)))].map { $0 }
+        case .camera: return [.joined(.circle(r.midX, r.midY, s * 0.48), .circle(r.midX, r.midY, s * 0.38)), .joined(.circle(r.midX, r.midY, s * 0.33), .circle(r.midX, r.midY, s * 0.2)), .circle(r.midX, r.midY, s * 0.13)]
         case .more: return (0..<3).map { .circle(r.minX + s * (0.2 + 0.3 * Double($0)), r.midY, s * 0.09) }
         case .web: return [.joined(.circle(r.midX, r.midY, s * 0.47), .circle(r.midX, r.midY, s * 0.4)), .rect(box(0.06, 0.46, 0.88, 0.07)), .rect(box(0.465, 0.06, 0.07, 0.88))]
         }
@@ -71,7 +72,7 @@ enum Icon: String, CaseIterable, Sendable {
         case .photos: (0x6FD0F5, 0x1480C9)
         case .podcasts: (0xC68BE8, 0x7A2BB0)
         case .radio: (0x7D8FA8, 0x2C3B52)
-        case .settings, .calculator: (0xA9AEB4, 0x4C5157)
+        case .settings, .calculator, .camera: (0xA9AEB4, 0x4C5157)
         case .playlists: (0x8CC8F5, 0x2E7FD0)
         case .songs: (0xF7D54A, 0xE09A12)
         case .artists: (0xF9CF4F, 0xE59A17)
@@ -96,9 +97,16 @@ enum Icon: String, CaseIterable, Sendable {
         d.fill(form, .down(r, light, dark))
         let inner = r.insetBy(dx: r.width * 0.2, dy: r.height * 0.2)
         let ink: Tint = self == .calendar ? 0xC02A22 : self == .notes ? 0x8A5A2C : 0xFFFFFF
-        d.fill(forms(inner.offsetBy(dx: 0, dy: r.height * 0.015)), .black(0.22))
-        d.fill(forms(inner), ink)
-        if gloss {
+        if self == .camera {
+            // A lens let into metal, without the shine that the rest have.
+            d.fill(form, .down(r, 0xC9CCD0, 0x8B8E93))
+            d.stroke(.circle(r.midX, r.midY, r.width * 0.335), .down(r, .black(0.4), .white(0.7)), r.width * 0.02)
+            d.lens(r.midX, r.midY, r.width * 0.33)
+        } else {
+            d.fill(forms(inner.offsetBy(dx: 0, dy: r.height * 0.015)), .black(0.22))
+            d.fill(forms(inner), ink)
+        }
+        if gloss, self != .camera {
             d.group(clip: form) { d in
                 let shine = CGRect(r.minX - r.width * 0.3, r.minY - r.height * 0.62, r.width * 1.6, r.height * 1.12)
                 d.fill(.oval(shine), .down(CGRect(r.minX, r.minY, r.width, r.height * 0.5), .white(0.5), .white(0.14)))

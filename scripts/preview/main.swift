@@ -77,6 +77,7 @@ struct SVG {
                 // Small type is drawn large and scaled down, because browsers have a smallest size.
                 let k = 10.0
                 out += "<g transform='translate(\(number(box.minX)) \(number(box.minY - type.size))) scale(\(1 / k))'><foreignObject width='\(number(box.width * k))' height='\(number((box.height + type.size * 2) * k))'><div xmlns='http://www.w3.org/1999/xhtml' style='width:100%;height:100%;display:flex;flex-direction:column;justify-content:center'><div style='font-family:\(family);font-size:\(number(type.size * k))px;line-height:1.2;color:\(colour(tint));text-align:\(align);\(flow)'>\(escape(words))</div></div></foreignObject></g>"
+            case .image(let url?, let r, _, _) where url.scheme == "scene": draw(Lens.scene(r).steps)
             case .cover(let r, let lean), .image(_, let r, let lean, _):
                 let slices = lean == 0 ? 1 : 46
                 for i in 0..<slices {
@@ -188,6 +189,18 @@ func showing(_ screen: String, _ firmware: Firmware, on skin: Skin) -> Showing {
         now.isClock = true
         now.title = "Clock"
         now.message = "9:41:27 AM\nThursday\nDecember 24, 2026"
+    case "camera", "aimed", "blades", "sheet", "photo", "photooptions", "refused":
+        now.page = .camera
+        now.canGoBack = true
+        let size = firmware.lens?.rear.sizes[0] ?? .init(640, 480)
+        let photos = (0..<(kind == "camera" ? 1 : 5)).map { Lens.Photo(URL(string: "scene:\($0)")!, isUpright: size.isUpright) }
+        now.camera = .init(canFlip: firmware.lens?.front != nil, size: size, grid: kind == "photooptions", photos: photos, chosen: 2, left: 318)
+        if kind == "aimed" { now.camera?.spot = CGPoint(x: 0.36, y: 0.52); now.camera?.zoom = 0.3 }
+        if kind == "blades" { now.camera?.closed = 0.6; now.camera?.isBusy = true }
+        if kind == "sheet" { now.camera?.view = .sheet }
+        if kind == "photo" { now.camera?.view = .photo(2) }
+        if kind == "photooptions" { now.camera?.view = .options }
+        if kind == "refused" { now.camera?.trouble = "To take photos, let Clickabilly use the camera in Settings." }
     // The live station, another one tuned by hand, and nothing in particular.
     case "radio", "tuned", "silent", "radiovolume", "controls":
         now.page = .radio
@@ -223,6 +236,14 @@ for name in arguments.dropFirst(2) {
     var svg = SVG()
     let margin = 7.0
     svg.out += "<g transform='translate(\(margin) \(margin))'>"
+    // With its camera open, the front is slid up off the part behind it.
+    let open = showing(screen, blueprint.firmware, on: skin).page == .camera ? blueprint.tray : nil
+    if let open {
+        let under = blueprint.back(skin)!
+        svg.out += "<g transform='translate(0 \(open.rise))'>"
+        svg.draw(under.art.steps)
+        svg.out += "</g>"
+    }
     var shadow = Drawing()
     shadow.group(blur: device.depth * 0.22) { $0.fill(device.outline.moved(device.depth * 0.14, device.depth * 0.2), .black(0.5)) }
     svg.draw(shadow.steps + device.behind.steps + device.art.steps)
@@ -237,6 +258,7 @@ for name in arguments.dropFirst(2) {
         let clip = svg.id(), picture = blueprint.firmware.picture(showing(screen, blueprint.firmware, on: skin))
         svg.defs += "<clipPath id='\(clip)'>\(svg.path(.round(glass.frame, glass.corner)))/></clipPath>"
         svg.out += "<g clip-path='url(#\(clip))'><g transform='translate(\(glass.frame.minX) \(glass.frame.minY)) scale(\(glass.frame.width / glass.pixels.width) \(glass.frame.height / glass.pixels.height))'>"
+        if let lens = blueprint.firmware.lens, showing(screen, blueprint.firmware, on: skin).page == .camera { svg.draw(Lens.scene(lens.finder).steps) }
         svg.draw(picture.drawing.steps)
         if let scroller = picture.scroller {
             let now = showing(screen, blueprint.firmware, on: skin), area = scroller.area, inner = svg.id()
@@ -254,7 +276,7 @@ for name in arguments.dropFirst(2) {
     }
     svg.draw(device.gloss.steps)
     svg.out += "</g>"
-    let w = device.size.width + margin * 2, h = device.size.height + margin * 2
+    let w = device.size.width + margin * 2, h = device.size.height + margin * 2 + (open?.rise ?? 0)
     let text = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 \(w) \(h)' data-w='\(w)' data-h='\(h)'><defs>\(svg.defs)</defs>\(svg.out)</svg>"
     try! text.write(to: folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "-") + ".svg"), atomically: true, encoding: .utf8)
 }

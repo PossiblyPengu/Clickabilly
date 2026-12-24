@@ -1522,7 +1522,9 @@ final class PlayerModelTests: XCTestCase {
         }
         if m.skin.firmware.pageSize != nil, m.stack.count == 1 { for way in [-1, 1] { all.append(("swipe \(way)", { m.turnPage(way) })) } }
         func slide() { for steps in [-3, -1, 1, 4] { all.append(("slide \(steps)", { m.scroll(steps) })) } }
-        for part in m.skin.blueprint.device(m.skin).parts {
+        // The half behind can only be reached while the camera is open.
+        let behind = m.isCameraOpen ? m.skin.blueprint.back(m.skin)?.parts ?? [] : []
+        for part in m.skin.blueprint.device(m.skin).parts + behind {
             switch part.action {
             case .key(let key): press(key)
             case .ring(let keys): slide(); keys.forEach(press)
@@ -1537,7 +1539,8 @@ final class PlayerModelTests: XCTestCase {
             case .row(let row): all.append(("row \(row)", { m.select(row: row) }))
             case .tab(let tab): all.append(("tab \(tab)", { m.openTab(tab) }))
             case .nowPlaying: all.append(("now playing", { m.tapNowPlaying() }))
-            case .scrub, .volume: all.append(("bar", { m.drag(target.action, to: 0.4) }))
+            case .scrub, .volume, .zoom: all.append(("bar", { m.drag(target.action, to: 0.4) }))
+            case .lens(let act): all.append(("camera \(act)", { act == .aim ? m.aim(at: CGPoint(x: 0.3, y: 0.6)) : m.use(act) }))
             case .dial: for far in [-3.0, 0.4, 5] { all.append(("dial \(far)", { m.turnDial(from: m.dial, by: far) })) }
             }
         }
@@ -1879,5 +1882,227 @@ final class SkinTests: XCTestCase {
     func testSlideTracker() {
         var slide = SlideTracker()
         XCTAssertEqual([10, 23, 50, 21, -30].map { slide.move(distance: $0) }, [0, 1, 1, -2, -1])
+    }
+}
+
+/// The players that had a camera, with a pretended phone behind them.
+@MainActor
+final class CameraTests: XCTestCase {
+    var taken = 0, dropped: [Lens.Photo] = [], aimed: [CGPoint] = [], settings = 0, works = true, isUpright = true
+
+    func model(_ skin: String) -> PlayerModel {
+        PlayerModel(service: DemoService(), skinID: skin, host: .init(
+            signIn: { DemoService() }, signOut: {}, openSpotify: { _ in }, saveSkin: { _ in }, saveSize: { _ in }, saveHaptics: { _ in }, saveKeyClicks: { _ in },
+            saveStayAwake: { _ in }, saveBacklight: { _ in }, saveVolumeLimit: { _ in }, saveSurface: { _ in }, feel: { _ in }, phoneVolume: { 0.5 }, setPhoneVolume: { _ in true }, speak: { _ in },
+            takePhoto: {
+                self.taken += 1
+                return self.works ? Lens.Photo(URL(string: "photo:\(self.taken)")!, isUpright: self.isUpright) : nil
+            }, dropPhoto: { self.dropped.append($0) }, aim: { self.aimed.append($0) }, openSettings: { self.settings += 1 }))
+    }
+
+    func shoot(_ m: PlayerModel, _ press: () -> Void) async {
+        press()
+        XCTAssertTrue(m.camera.isBusy)
+        for _ in 0..<400 where m.camera.isBusy { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertFalse(m.camera.isBusy)
+    }
+
+    func testOnlyPlayersThatHadACameraHaveOne() {
+        XCTAssertEqual(Set(Skin.all.filter { $0.blueprint.firmware.lens != nil }.map { String($0.key.prefix { $0 != "/" }) }), ["summit", "reef", "memo"])
+        for skin in Skin.all where skin.blueprint.firmware.lens == nil {
+            let m = model(skin.key)
+            m.openCamera()
+            m.press(.camera)
+            XCTAssertFalse(m.isCameraOpen, skin.key)
+        }
+    }
+
+    func testEveryScreenKeepsItsButtonsOnTheDisplay() {
+        for id in ["summit", "reef", "memo"] {
+            let firmware = Skin.find(id)!.blueprint.firmware, pixels = Skin.find(id)!.blueprint.device(Skin.find(id)!).glass!.pixels
+            let all = CGRect(origin: .zero, size: pixels), photos = (0..<12).map { Lens.Photo(URL(string: "photo:\($0)")!, isUpright: $0 % 2 == 0) }
+            for view in [Lens.View.finder, .sheet, .photo(3), .options] {
+                for spot in [nil, CGPoint(x: 0.5, y: 0.5)] {
+                    var now = Showing()
+                    now.page = .camera
+                    now.camera = .init(view: view, canFlip: firmware.lens?.front != nil, photos: photos, chosen: 3, left: 9, spot: spot)
+                    let targets = firmware.picture(now).targets
+                    XCTAssertFalse(targets.isEmpty)
+                    for target in targets {
+                        XCTAssertTrue(all.insetBy(dx: -9, dy: -9).contains(target.area), "\(id) \(view) \(target.label)")
+                        XCTAssertFalse(target.label.isEmpty)
+                    }
+                }
+            }
+        }
+    }
+
+    func testTouchTakesPhotosAndLooksAtThem() async {
+        let m = model("summit")
+        XCTAssertNil(m.lens)
+        let row = m.screen.rows.firstIndex { $0.title == "Camera" }
+        XCTAssertNotNil(row)
+        m.select(row: row!)
+        XCTAssertTrue(m.isCameraOpen)
+        XCTAssertEqual(m.lens?.size, .init(720, 960))
+        XCTAssertNil(m.lens?.flash)
+        await shoot(m) { m.use(.shutter) }
+        isUpright = false
+        await shoot(m) { m.use(.shutter) }
+        XCTAssertEqual(m.showing().camera?.photos.map(\.isUpright), [true, false])
+        m.use(.photo(1))
+        m.use(.next)
+        XCTAssertEqual(m.camera.view, .photo(1))
+        m.use(.previous)
+        XCTAssertEqual(m.camera.view, .photo(0))
+        m.use(.trash)
+        XCTAssertEqual(dropped.map(\.url.absoluteString), ["photo:1"])
+        XCTAssertEqual(m.camera.view, .photo(0))
+        m.use(.trash)
+        XCTAssertEqual(m.camera.view, .finder)
+        XCTAssertTrue(m.camera.photos.isEmpty)
+        m.press(.home)
+        XCTAssertFalse(m.isCameraOpen)
+        XCTAssertNil(m.lens)
+        // It starts empty the next time.
+        m.openCamera()
+        XCTAssertEqual(m.camera.view, .finder)
+    }
+
+    func testFrontCameraFlashAndVolumeKey() async {
+        let m = model("reef")
+        m.openCamera()
+        XCTAssertEqual(m.lens?.flash, .auto)
+        m.use(.flash)
+        XCTAssertEqual(m.lens?.flash, .on)
+        XCTAssertEqual(m.lens?.size, .init(1936, 2592))
+        m.use(.flip)
+        XCTAssertEqual(m.lens?.isFront, true)
+        XCTAssertNil(m.lens?.flash)
+        XCTAssertEqual(m.lens?.size, .init(960, 1280))
+        await shoot(m) { m.press(.louder) }
+        XCTAssertEqual(taken, 1)
+        m.use(.options)
+        m.use(.grid)
+        m.use(.options)
+        XCTAssertEqual(m.showing().camera?.grid, true)
+        XCTAssertEqual(m.camera.view, .finder)
+    }
+
+    func testPalmSlidesOpen() async {
+        let m = model("memo")
+        m.press(.camera)
+        XCTAssertTrue(m.isCameraOpen)
+        XCTAssertEqual(m.showing().camera?.left, 318)
+        XCTAssertEqual(m.lens?.finder, CGSize(width: 320, height: 240))
+        for _ in 0..<4 { await shoot(m) { m.press(.shutter) } }
+        XCTAssertEqual(m.showing().camera?.left, 314)
+        m.use(.sheet)
+        XCTAssertEqual(m.camera.chosen, 3)
+        m.press(.up)
+        XCTAssertEqual(m.camera.chosen, 0)
+        m.press(.right)
+        m.press(.select)
+        XCTAssertEqual(m.camera.view, .photo(1))
+        m.use(.trash)
+        XCTAssertEqual(dropped.count, 1)
+        XCTAssertEqual(m.camera.view, .sheet)
+        // From there the shutter first goes back to the picture.
+        m.press(.shutter)
+        XCTAssertEqual(m.camera.view, .finder)
+        XCTAssertEqual(taken, 4)
+        m.use(.options)
+        m.use(.size)
+        XCTAssertEqual(m.lens?.size, .init(320, 240))
+        m.use(.stamp)
+        XCTAssertEqual(m.lens?.stamp, true)
+        m.use(.review)
+        m.use(.done)
+        await shoot(m) { m.press(.select) }
+        XCTAssertEqual(m.camera.view, .photo(3))
+        m.press(.camera)
+        XCTAssertFalse(m.isCameraOpen)
+        // What was chosen stays chosen.
+        m.press(.camera)
+        XCTAssertEqual(m.lens?.size, .init(320, 240))
+    }
+
+    func testCameraIsOffWheneverItCannotBeSeen() {
+        let m = model("summit")
+        m.openCamera()
+        XCTAssertNotNil(m.lens)
+        m.showsDrawer = true
+        XCTAssertNil(m.lens)
+        m.showsDrawer = false
+        XCTAssertNotNil(m.lens)
+        m.press(.power)
+        XCTAssertNil(m.lens)
+        m.press(.power)
+        XCTAssertNotNil(m.lens)
+        m.wear("slate")
+        XCTAssertNil(m.lens)
+        XCTAssertFalse(m.isCameraOpen)
+    }
+
+    func testTroubleLeadsToSettings() async {
+        let m = model("summit")
+        m.openCamera()
+        m.cameraTrouble("No")
+        m.use(.shutter)
+        m.aim(at: CGPoint(x: 0.5, y: 0.5))
+        XCTAssertEqual(settings, 2)
+        XCTAssertEqual(taken, 0)
+        m.cameraTrouble(nil)
+        works = false
+        await shoot(m) { m.use(.shutter) }
+        XCTAssertNotNil(m.notice)
+        XCTAssertTrue(m.camera.photos.isEmpty)
+    }
+
+    func testAimingAndZooming() async {
+        let m = model("summit")
+        m.openCamera()
+        m.aim(at: CGPoint(x: 0.25, y: 0.75))
+        XCTAssertEqual(aimed, [CGPoint(x: 0.25, y: 0.75)])
+        XCTAssertNotNil(m.showing().camera?.spot)
+        m.drag(.zoom, to: 0.5)
+        XCTAssertEqual(m.lens?.zoom, 0.5)
+        XCTAssertNil(m.showing(at: Date().addingTimeInterval(6)).camera?.spot)
+        // The Palm had neither.
+        let palm = model("memo")
+        palm.openCamera()
+        palm.aim(at: CGPoint(x: 0.5, y: 0.5))
+        XCTAssertEqual(aimed.count, 1)
+    }
+
+    func testPictureIsCutToTheShapeThePlayerHad() {
+        func near(_ a: CGRect, _ b: CGRect, line: UInt = #line) {
+            for (x, y) in [(a.minX, b.minX), (a.minY, b.minY), (a.width, b.width), (a.height, b.height)] { XCTAssertEqual(x, y, accuracy: 0.001, line: line) }
+        }
+        let eye = Skin.find("memo")!.blueprint.firmware.lens!.rear, frame = CGSize(width: 3024, height: 4032)
+        // A picture lying down, out of a phone standing up.
+        near(Lens.Setting(eye: eye, size: .init(640, 480)).area(in: frame, onDisplay: false), CGRect(0, 0.21875, 1, 0.5625))
+        var tall = Lens.Setting(eye: eye, size: .init(720, 960), finder: CGSize(width: 640, height: 944))
+        near(tall.area(in: frame, onDisplay: false), CGRect(0, 0, 1, 1))
+        // Held sideways.
+        near(tall.area(in: CGSize(width: 4032, height: 3024), onDisplay: false), CGRect(0, 0, 1, 1))
+        // The display is narrower than the picture.
+        XCTAssertEqual(tall.area(in: frame, onDisplay: true).width, 640 / 944.0 * 4 / 3, accuracy: 0.001)
+        tall.zoom = 0.25
+        near(tall.area(in: frame, onDisplay: false), CGRect(0.25, 0.25, 0.5, 0.5))
+    }
+
+    func testBladesCloseAndOpen() {
+        XCTAssertEqual(Lens.closed(at: -1), 0)
+        XCTAssertEqual(Lens.closed(at: Lens.blades.close + 0.01), 1)
+        XCTAssertEqual(Lens.closed(at: 5), 0)
+    }
+
+    /// Both halves of the player that slides have keys that can be reached.
+    func testSlidingPlayerHasItsShutterBehind() {
+        let skin = Skin.find("memo")!, back = skin.blueprint.back(skin)!
+        XCTAssertTrue(back.parts.contains { if case .key(.shutter) = $0.action { true } else { false } })
+        XCTAssertTrue(skin.blueprint.device(skin).parts.contains { if case .key(.camera) = $0.action { true } else { false } })
+        XCTAssertNil(Skin.find("summit")!.blueprint.back(Skin.find("summit")!))
     }
 }

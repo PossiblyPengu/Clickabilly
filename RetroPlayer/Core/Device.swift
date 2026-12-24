@@ -39,6 +39,8 @@ struct Device {
         case on
         /// On the radio: lists the stations, goes to the next one, or changes what left and right do.
         case presets, nextPreset, tuning
+        /// Opens the camera or shuts it, and takes a picture.
+        case camera, shutter
     }
 
     enum Action: Equatable, Sendable {
@@ -192,6 +194,8 @@ extension Device.Key {
         case .presets: "Stations"
         case .nextPreset: "Next station"
         case .tuning: "Tune by station or by frequency"
+        case .camera: "Open or close the camera"
+        case .shutter: "Take a photo"
         }
     }
 }
@@ -215,7 +219,23 @@ struct Blueprint {
     /// What shaking it does, if anything. Shuffling takes two quick presses of Play first, so that it won't happen by accident.
     var shake: Shake?
     enum Shake { case another, shuffle }
+    /// A part behind the player that comes into view when it is slid up to open the camera.
+    var tray: Tray?
+    struct Tray {
+        /// How far the front slides, in millimetres.
+        var rise: Double
+        var draw: (Skin, inout Device) -> Void
+    }
     var draw: (Skin, inout Device) -> Void
+
+    /// What lies behind the front of a player that slides.
+    func back(_ skin: Skin) -> Device? {
+        guard let tray else { return nil }
+        let size = CGSize(width: width, height: height)
+        var device = Device(size: size, depth: depth * 0.6, outline: .rect(CGRect(origin: .zero, size: size)), sideways: sideways, input: input)
+        tray.draw(skin, &device)
+        return device
+    }
 
     /// `extra` is how much taller to make it, to fill a phone.
     func device(_ skin: Skin, extra: Double = 0) -> Device {
@@ -229,7 +249,7 @@ struct Blueprint {
 
 /// What the display has to show, whichever player it is on.
 struct Showing: Equatable, Sendable {
-    enum Page: Sendable { case home, menu, list, playing, radio }
+    enum Page: Sendable { case home, menu, list, playing, radio, camera }
     struct Row: Equatable, Sendable {
         var title: String
         var detail = ""
@@ -245,6 +265,8 @@ struct Showing: Equatable, Sendable {
     var page = Page.home
     /// What the tuner receives, while it is in view.
     var radio: Radio?
+    /// What the camera is doing, while it is open.
+    var camera: Camera?
     var title = ""
     var rows: [Row] = []
     var selection = 0
@@ -338,6 +360,8 @@ struct Firmware {
             case clock
             /// The tuner. Only players with one of their own have it.
             case radio
+            /// Only players with a camera of their own have it.
+            case camera
             /// Settings that work. Auto-lock is the phone's own; the backlight only dims the player's display.
             case shuffle, repeats, clicker, backlight, autoLock, volumeLimit, sleepTimer
             /// This app's own settings, which no player had.
@@ -362,6 +386,8 @@ struct Firmware {
             case scrub, volume
             /// A scale that shows this many megahertz. It moves along with the finger, or its needle does if that is less than nothing.
             case dial(Double)
+            case lens(Lens.Act)
+            case zoom
         }
         var area: CGRect
         var action: Action
@@ -396,6 +422,7 @@ struct Firmware {
     var home: [Entry]
     var screen: (Showing) -> Picture
     var tuner: Tuner?
+    var lens: Lens?
     /// How many rows fit on the main menu, where that differs.
     var visibleHome: Int?
     /// Name of the playing screen.
@@ -426,8 +453,9 @@ struct Firmware {
 }
 
 extension Firmware {
-    /// The whole display. A tuner has a screen of its own.
+    /// The whole display. A tuner has a screen of its own, and so has a camera.
     func picture(_ now: Showing) -> Picture {
+        if now.page == .camera, let look = lens?.screen { return look(now) }
         if now.page == .radio, let tune = tuner?.screen { return tune(now) }
         return screen(now)
     }

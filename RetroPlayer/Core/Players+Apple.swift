@@ -186,7 +186,7 @@ extension Blueprint {
         sides(&d, sleep: CGRect(w - 15, -0.5, 8.5, 1.2), louder: CGRect(-0.5, 17, 1.2, 9), quieter: CGRect(-0.5, 28, 1.2, 9), 0x9DA1A6)
         d.body(.round(CGRect(0, 0, w, h), 8.8), isDark ? 0x0B0C0D : tint, .gloss, roll: 0.5, rim: 0xC4C8CC, rimWidth: 0.5)
         d.display(CGRect(4.75, (h - 74.1) / 2, 49.4, 74.1), pixels: (320, 480), bezel: CGRect(4.5, (h - 74.6) / 2, 49.9, 74.6), corner: 0.2, sunk: false)
-        lens(&d, w / 2, 8.9 + d.extra * 0.25, 1.1)
+        lens(&d, w / 2, 8.9 + d.extra * 0.25, 1.25)
         home(&d, w / 2, h - 9.4 - d.extra * 0.2, 5, isDark ? 0x141517 : 0xF2F2F1, isDark ? 0x9A9DA3 : 0x9EA2A7)
         d.shine(d.outline, isDark ? 0.09 : 0.05, at: 0.5)
     }
@@ -201,15 +201,15 @@ extension Blueprint {
         d.art.fill(front, isDark ? Tint(0x0B0C0D) : 0xFAFAFA)
         d.art.stroke(front, .black(0.25), 0.12)
         d.display(CGRect(4.5, (h - 88.1) / 2, 49.6, 88.1), pixels: (320, 568), bezel: CGRect(4.3, (h - 88.5) / 2, 50, 88.5), corner: 0.2, sunk: false)
-        lens(&d, w / 2, 8.2 + d.extra * 0.25, 1)
+        lens(&d, w / 2, 8.2 + d.extra * 0.25, 1.15)
         home(&d, w / 2, h - 9 - d.extra * 0.2, 5, isDark ? 0x141517 : 0xF4F4F4, isDark ? 0x9A9DA3 : 0x9EA2A7)
         d.shine(front, isDark ? 0.08 : 0.04, at: 0.5)
     }
 
     private static func lens(_ d: inout Device, _ x: Double, _ y: Double, _ radius: Double) {
-        let form = Form.circle(x, y, radius)
-        d.art.fill(form, .radial(Ink.even([0x39465C, 0x10141C, 0x050608]), CGPoint(x: x - radius * 0.3, y: y - radius * 0.3), radius))
-        d.art.stroke(form, .black(0.5), 0.15)
+        // It sits just under the glass of the front.
+        d.art.fill(.circle(x, y, radius + 0.14), .slant(CGRect(at: x, y, radius * 2, radius * 2), .black(0.45), .white(0.35)))
+        d.art.lens(x, y, radius)
     }
 
     static let ripple = Blueprint(width: 39.6, height: 76.5, depth: 5.4, input: .touch, firmware: .nanoTall, shake: .another) { skin, d in

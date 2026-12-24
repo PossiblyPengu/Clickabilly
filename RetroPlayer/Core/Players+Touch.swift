@@ -33,7 +33,27 @@ extension Blueprint {
         d.shine(pane, isDark ? 0.09 : 0.05, at: 0.5)
     }
 
-    static let memo = Blueprint(width: 73.7, height: 114.3, depth: 17, input: .touch, firmware: .palmOS) { skin, d in
+    static let memo = Blueprint(width: 73.7, height: 114.3, depth: 17, input: .touch, firmware: .palmOS, tray: .init(rise: 17) { skin, d in
+        // The back half, in silver, with the shutter button at its foot.
+        let w = 73.7, silver: Tint = 0xB9BDC3, x = 36.85, y = 104.4
+        let form = Form.path([
+            .move(CGPoint(x: 5, y: 6)), .line(CGPoint(x: 68.7, y: 6)), .curve(CGPoint(x: 72, y: 34), CGPoint(x: 72, y: 74), CGPoint(x: w - 0.5, y: 101)),
+            .curve(CGPoint(x: 73.4, y: 106.4), CGPoint(x: 72, y: 108.4), CGPoint(x: 67.6, y: 109.8)), .curve(CGPoint(x: 50, y: 115.6), CGPoint(x: 23.7, y: 115.6), CGPoint(x: 6.1, y: 109.8)),
+            .curve(CGPoint(x: 1.7, y: 108.4), CGPoint(x: 0.3, y: 106.4), CGPoint(x: 0.5, y: 101)), .curve(CGPoint(x: 1.7, y: 74), CGPoint(x: 1.7, y: 34), CGPoint(x: 5, y: 6)), .close,
+        ])
+        d.body(form, silver, .metal, roll: 2)
+        let dip = Form.path([.move(CGPoint(x: x - 15, y: 92)), .line(CGPoint(x: x + 15, y: 92)), .curve(CGPoint(x: x + 14, y: 105), CGPoint(x: x + 13, y: 109.4), CGPoint(x: x + 8, y: 109.4)), .line(CGPoint(x: x - 8, y: 109.4)),
+                             .curve(CGPoint(x: x - 13, y: 109.4), CGPoint(x: x - 14, y: 105), CGPoint(x: x - 15, y: 92)), .close])
+        d.art.fill(dip, .down(dip.bounds, silver.darker(0.34), silver.darker(0.1)))
+        d.art.stroke(dip, .slant(dip.bounds, .black(0.35), .white(0.6)), 0.3)
+        let button = Form.round(CGRect(at: x, y, 12.4, 6), 2.6), ink: Tint = 0x3A3D42
+        d.raised(button, 0xD5D8DC, height: 0.8, shine: 0.7)
+        d.art.fill(.joined(.round(CGRect(at: x, y + 0.2, 4.4, 2.9), 0.5), .circle(x, y + 0.3, 0.95)), ink)
+        d.art.fill([.circle(x, y + 0.3, 0.55), .rect(CGRect(at: x, y - 1.5, 1.5, 0.6))], ink)
+        d.key(button, .shutter, "Shutter", reach: 3)
+        d.key(.rect(CGRect(4, 97, 14, 14)), .camera, "Slide the front down to close the camera", reach: 1, sinks: false)
+        d.key(.rect(CGRect(w - 18, 97, 14, 14)), .camera, "Slide the front down to close the camera", reach: 1, sinks: false)
+    }) { skin, d in
         let w = 73.7, h = 114.3, tint = Tint(skin.body), silver: Tint = 0xC6C9CC
         // Straight at the top, round at the bottom like a smile.
         let form = Form.path([
@@ -105,6 +125,10 @@ extension Blueprint {
         d.art.fill(.circle(c.x, c.y, 2.1), .radial(Ink.stops([(0, 0xFFFFFF), (0.5, 0xD6D9DC), (1, 0x969BA0)]), CGPoint(x: c.x - 0.7, y: c.y - 0.8), 2.6))
         d.compass(c.x, c.y, inner: 2.9, outer: 7.2, [(.up, "Up"), (.right, "Right"), (.down, "Down"), (.left, "Left")], repeats: true)
         d.key(stick, .select, "Select")
+        // Pushing up here opens the camera.
+        let lip = CGRect(at: c.x, 111.9, 15, 1.1)
+        for row in [-0.9, 0, 0.9] { d.art.fill(.round(CGRect(at: c.x, 111.6 + row, 13 - abs(row) * 2, 0.4), 0.2), .down(lip, .black(0.35), .white(0.25))) }
+        d.key(.round(CGRect(at: c.x, 111.8, 26, 4.4), 2), .camera, "Slide up to open the camera, or down to close it", reach: 1.4)
         d.shine(.rect(CGRect(9.7, 13.9, 56, 56.5)), 0.05, at: 0.5)
     }
 }

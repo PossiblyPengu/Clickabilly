@@ -17,6 +17,7 @@ final class PlayerModel {
         case covers
         case clock
         case radio
+        case camera
         /// A place on the tuner's dial.
         case tune(Int)
         /// Leaves the song that is on the air for the next one.
@@ -39,7 +40,7 @@ final class PlayerModel {
     }
 
     struct Screen: Identifiable, Equatable {
-        enum Kind: Equatable { case menu, list(Source), nowPlaying, covers, clock, radio, stations }
+        enum Kind: Equatable { case menu, list(Source), nowPlaying, covers, clock, radio, stations, camera }
         let id = UUID()
         var title: String
         var kind = Kind.menu
@@ -127,6 +128,14 @@ final class PlayerModel {
         var setPhoneVolume: @MainActor (Double) -> Bool
         /// Reads something out, on players without a display.
         var speak: @MainActor (String) -> Void
+        /// Takes a picture with the camera as `lens` has it set. Returns nil if that didn't work.
+        var takePhoto: @MainActor () async -> Lens.Photo? = { nil }
+        /// Throws a picture away.
+        var dropPhoto: @MainActor (Lens.Photo) -> Void = { _ in }
+        /// Measures the light at a place in the picture, given in shares of it.
+        var aim: @MainActor (CGPoint) -> Void = { _ in }
+        /// Where the user lets the app use the camera.
+        var openSettings: @MainActor () -> Void = {}
     }
 
     private(set) var stack: [Screen] = []
@@ -185,6 +194,7 @@ final class PlayerModel {
     private(set) var onAir: Station?
     /// The tuner runs along the dial by itself.
     private(set) var isSeeking = false
+    private(set) var camera = CameraState()
     /// It stands on a station that will play in a moment.
     private var isTuning = false
     /// Whether the keys go from preset to preset.
@@ -317,6 +327,7 @@ final class PlayerModel {
         if firmware.homeColumns > 1, stack.count == 1, key == .up || key == .down {
             return scroll(key == .up ? -firmware.homeColumns : firmware.homeColumns)
         }
+        if screen.kind == .camera, pressOnCamera(key) { return }
         let key = meaning(of: key)
         // Turning the volume up a step at a time keeps the On key working.
         if screen.kind == .radio, pressOnRadio(key) { return }
@@ -326,7 +337,8 @@ final class PlayerModel {
         case .home: goHome()
         case .on: changeVolume(0)
         case .light: litUntil = Date().addingTimeInterval(3)
-        case .first, .second, .third, .fourth, .presets, .nextPreset, .tuning: break
+        case .camera: openCamera()
+        case .first, .second, .third, .fourth, .presets, .nextPreset, .tuning, .shutter: break
         case .info: info += 1
         case .pageUp: scroll(-firmware.visible)
         case .pageDown: scroll(firmware.visible)
@@ -366,6 +378,8 @@ final class PlayerModel {
 
     /// What holding a key does, or nil if that is the same as pressing it.
     func holdLabel(_ key: Device.Key) -> String? {
+        // A shutter goes off at once.
+        if screen.kind == .camera { return nil }
         if screen.kind == .radio {
             switch meaning(of: key) {
             case .menu, .home, .options: return "Home"
@@ -397,7 +411,7 @@ final class PlayerModel {
     }
 
     func hold(_ key: Device.Key) {
-        guard !wake() else { return }
+        guard !wake(), screen.kind != .camera else { return }
         if screen.kind == .radio {
             switch meaning(of: key) {
             case .menu, .home, .options: goHome()
@@ -470,7 +484,8 @@ final class PlayerModel {
     }
 
     func updateBacklight(now: Date = Date()) {
-        let isOut = backlight.interval.map { now.timeIntervalSince(lastInput) >= $0 } ?? false
+        // Aiming takes a while.
+        let isOut = screen.kind != .camera && backlight.interval.map { now.timeIntervalSince(lastInput) >= $0 } ?? false
         if isOut != isDimmed { isDimmed = isOut }
     }
 
@@ -504,6 +519,10 @@ final class PlayerModel {
             if isScrubbing { startScrubbing() }
             seek(to: (playback?.track?.duration ?? 0) * share)
         case .volume: setVolume(share)
+        case .zoom:
+            guard screen.kind == .camera else { return }
+            camera.zoom = min(max(share, 0), 1)
+            camera.spotUntil = Date().addingTimeInterval(4)
         default: break
         }
     }
@@ -539,7 +558,7 @@ final class PlayerModel {
     // MARK: Moving about
 
     func scroll(_ steps: Int, at now: Date = Date()) {
-        guard steps != 0, !wake(), screen.kind != .clock else { return }
+        guard steps != 0, !wake(), screen.kind != .clock, screen.kind != .camera else { return }
         notice = nil
         if screen.kind == .nowPlaying || screen.kind == .radio {
             // Clockwise means more. So does up, although it moves backwards through a list.
@@ -772,6 +791,162 @@ final class PlayerModel {
             guard !Task.isCancelled else { return }
             command(.position, until: { abs(($0?.progress(at: Date()) ?? target) - target) < 6 }) { try await $0.seek(to: target) }
         }
+    }
+
+    // MARK: Camera
+
+    var isCameraOpen: Bool { screen.kind == .camera }
+
+    /// How the phone's camera has to be set now, or nil while it should be off.
+    var lens: Lens.Setting? {
+        guard screen.kind == .camera, !isAsleep, !showsDrawer, let lens = firmware.lens else { return nil }
+        return .init(eye: lens.eye(front: camera.isFront), isFront: camera.isFront, size: photoSize, flash: lens.hasFlash && !camera.isFront ? camera.flash : nil,
+                     finder: CGSize(width: lens.finder.width * lens.dots, height: lens.finder.height * lens.dots), stamp: camera.stamp, zoom: camera.isFront ? 0 : camera.zoom)
+    }
+
+    private var photoSize: Lens.Size {
+        let sizes = firmware.lens?.eye(front: camera.isFront).sizes ?? []
+        return sizes.indices.contains(camera.size) ? sizes[camera.size] : sizes.first ?? .init(640, 480)
+    }
+    private var photosLeft: Int { max((firmware.lens?.memory ?? 0) / photoSize.bytes - camera.photos.count, 0) }
+
+    func openCamera() {
+        guard firmware.lens != nil, screen.kind != .camera else { return }
+        // Its settings stay, and its pictures are the phone's by now.
+        var fresh = CameraState()
+        fresh.flash = camera.flash
+        fresh.size = camera.size
+        fresh.stamp = camera.stamp
+        fresh.review = camera.review
+        fresh.grid = camera.grid
+        camera = fresh
+        notice = nil
+        stopScrubbing()
+        stack.append(Screen(title: "Camera", kind: .camera))
+    }
+
+    /// Tells where the pictures went, once the camera is shut.
+    func photosWent(_ words: String) { notice = words }
+
+    /// Tells what keeps the camera from working, or that nothing does.
+    func cameraTrouble(_ words: String?) { camera.trouble = words }
+
+    /// Returns whether the key does something of its own while the camera is open.
+    private func pressOnCamera(_ key: Device.Key) -> Bool {
+        switch key {
+        case .power, .home, .quieter, .light: return false
+        case .louder:
+            guard firmware.lens?.shootsWithVolume == true, camera.view == .finder else { return false }
+            use(.shutter)
+        case .camera: back()
+        case .shutter:
+            // From anywhere, the shutter first goes back to the picture.
+            camera.view == .finder ? use(.shutter) : use(.finder)
+        case .menu: camera.view == .finder ? back() : use(.done)
+        case .select, .play:
+            switch camera.view {
+            case .finder: use(.shutter)
+            case .sheet: use(.photo(camera.chosen))
+            case .photo, .options: use(.done)
+            }
+        case .next, .right: use(.next)
+        case .previous, .left: use(.previous)
+        case .up, .down:
+            // Three small photos stand side by side.
+            guard camera.view == .sheet else { return true }
+            choosePhoto(camera.chosen + (key == .up ? -3 : 3))
+        default: break
+        }
+        return true
+    }
+
+    private func choosePhoto(_ index: Int) {
+        guard camera.photos.indices.contains(index) else { return bump() }
+        isAtEdge = false
+        camera.chosen = index
+        host.feel(.step)
+        if case .photo = camera.view { camera.view = .photo(index) }
+    }
+
+    /// Something on the camera's display was touched.
+    func use(_ act: Lens.Act) {
+        guard !wake(), screen.kind == .camera, let lens = firmware.lens else { return }
+        notice = nil
+        switch act {
+        case .shutter: shoot()
+        case .aim: if camera.trouble != nil { host.openSettings() }
+        case .flip:
+            guard lens.front != nil, !camera.isBusy else { return }
+            camera.isFront.toggle()
+            camera.spot = nil
+            camera.zoom = 0
+        case .flash: camera.flash = nextChoice(camera.flash)
+        case .finder: camera.view = .finder
+        case .sheet: camera.view = .sheet
+        case .photo(let index):
+            guard camera.photos.indices.contains(index) else { return }
+            camera.chosen = index
+            camera.view = .photo(index)
+        case .options: camera.view = camera.view == .options ? .finder : .options
+        case .done: if case .photo = camera.view, lens.hasSheet { camera.view = .sheet } else { camera.view = .finder }
+        case .next: if camera.view != .finder, camera.view != .options { choosePhoto(camera.chosen + 1) }
+        case .previous: if camera.view != .finder, camera.view != .options { choosePhoto(camera.chosen - 1) }
+        case .trash: dropPhoto(lens)
+        case .size: camera.size = (camera.size + 1) % lens.eye(front: camera.isFront).sizes.count
+        case .stamp: camera.stamp.toggle()
+        case .review: camera.review.toggle()
+        case .grid: camera.grid.toggle()
+        case .tell(let words): notice = words
+        }
+    }
+
+    /// Takes the light from a place in the picture, given in shares of it.
+    func aim(at spot: CGPoint) {
+        guard !wake(), screen.kind == .camera, camera.view == .finder || camera.view == .options else { return }
+        if camera.trouble != nil { return host.openSettings() }
+        camera.view = .finder
+        // The oldest one only ever looked at the whole picture.
+        guard firmware.lens?.hasSheet == false else { return }
+        camera.spot = spot
+        camera.spotUntil = Date().addingTimeInterval(4)
+        host.aim(spot)
+    }
+
+    private func shoot() {
+        if camera.trouble != nil { return host.openSettings() }
+        guard camera.view == .finder, !camera.isBusy else { return }
+        guard photosLeft > 0 else { return notice = "Out of memory" }
+        camera.isBusy = true
+        camera.spot = nil
+        camera.shotAt = Date()
+        let id = screen.id
+        Task {
+            let photo = await host.takePhoto()
+            // By now the player may have been put away, or its camera opened anew.
+            guard screen.id == id else { return }
+            camera.isBusy = false
+            // The blades wait for the picture.
+            camera.shotAt = max(camera.shotAt, Date().addingTimeInterval(-Lens.blades.close - Lens.blades.wait))
+            guard let photo else { return notice = "That photo didn't come out" }
+            camera.photos.append(photo)
+            camera.chosen = camera.photos.count - 1
+            if camera.review { camera.view = .photo(camera.chosen) }
+        }
+    }
+
+    private func dropPhoto(_ lens: Lens) {
+        guard camera.view != .finder, camera.photos.indices.contains(camera.chosen) else { return }
+        host.dropPhoto(camera.photos.remove(at: camera.chosen))
+        camera.chosen = min(camera.chosen, max(camera.photos.count - 1, 0))
+        camera.view = lens.hasSheet ? .sheet : camera.photos.isEmpty ? .finder : .photo(camera.chosen)
+    }
+
+    private func viewfinder(at now: Date) -> Showing.Camera {
+        let since = now.timeIntervalSince(camera.shotAt), spot = camera.spotUntil > now ? camera.spot : nil
+        let closed = camera.isBusy && since > Lens.blades.close ? 1 : Lens.closed(at: since)
+        return Showing.Camera(view: camera.view, isFront: camera.isFront, canFlip: firmware.lens?.front != nil, flash: camera.flash, size: photoSize, stamp: camera.stamp, review: camera.review, grid: camera.grid,
+                              photos: camera.photos, chosen: camera.chosen, left: photosLeft, spot: spot, closed: closed, trouble: camera.trouble, zoom: camera.zoom,
+                              isBusy: camera.isBusy, isMoving: closed > 0 || camera.isBusy)
     }
 
     // MARK: Radio
@@ -1175,6 +1350,7 @@ final class PlayerModel {
     func tick() async {
         updateSleepTimer()
         updateBacklight()
+        if camera.spot != nil, camera.spotUntil < Date() { camera.spot = nil }
         if volumeLimit != .off { enforceVolumeLimit() }
         if Date().timeIntervalSince(lastRefresh) >= pollDelay() { await refresh() }
     }
@@ -1318,6 +1494,7 @@ final class PlayerModel {
             row.opensScreen = false
         case .covers: row.action = .covers
         case .radio: row.action = .radio
+        case .camera: row.action = .camera
         case .clock: row.action = .clock
         case .shuffle: set(.shuffle, shuffle ? "On" : "Off")
         case .repeats: set(.repeatMode, repeatMode.rawValue)
@@ -1360,6 +1537,7 @@ final class PlayerModel {
         isAsleep = false
         guard !isSamePlayer else { return }
         isHeld = false
+        camera = CameraState()
         // It has its own menus, so start from the top.
         goHome()
         if wasPlaying { stack.append(playingScreen()) }
@@ -1516,6 +1694,7 @@ final class PlayerModel {
 
     private func perform(_ action: Action, in entries: [Firmware.Entry] = []) {
         switch action {
+        case .camera: openCamera()
         case .open(let title, let source):
             if let old = recall(source) {
                 stack.append(old)
@@ -1756,7 +1935,7 @@ final class PlayerModel {
         switch stack[index].kind {
         case .list(let list): source = list
         case .covers: source = .albums
-        case .menu, .nowPlaying, .clock, .radio, .stations: return
+        case .menu, .nowPlaying, .clock, .radio, .stations, .camera: return
         }
         stack[index].isLoading = true
         stack[index].error = nil
@@ -1834,6 +2013,7 @@ final class PlayerModel {
         show.page = switch screen.kind {
         case .nowPlaying: .playing
         case .radio: .radio
+        case .camera: .camera
         case .list, .covers: .list
         case .menu, .clock, .stations: stack.count == 1 ? .home : .menu
         }
@@ -1853,7 +2033,8 @@ final class PlayerModel {
             return Showing.Row(title: row.title, detail: row.detail, value: row.value, opens: row.opensScreen, isCurrent: isCurrent, icon: row.icon, art: row.art)
         }
         if screen.kind == .radio { show.radio = radio() }
-        if screen.kind != .nowPlaying, screen.kind != .radio, screen.rows.isEmpty {
+        if screen.kind == .camera { show.camera = viewfinder(at: now) }
+        if screen.kind != .nowPlaying, screen.kind != .radio, screen.kind != .camera, screen.rows.isEmpty {
             show.message = screen.kind == .clock ? Self.clock(at: now) : screen.message ?? screen.error ?? (screen.isLoading || screen.nextOffset != nil ? "Loading…" : "Nothing here")
         }
         if let playback, let track = playback.track {
