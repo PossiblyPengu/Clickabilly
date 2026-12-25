@@ -1,0 +1,44 @@
+{
+  "name": "Clickabilly",
+  "identifier": "com.example.RetroPlayer.repo",
+  "iconURL": "https://raw.githubusercontent.com/PossiblyPengu/Clickabilly/30c01553a7ab8cdb35220ffa78eeb7d8c953ee02/RetroPlayer/App/Assets.xcassets/AppIcon.appiconset/icon.png",
+  "website": "https://github.com/PossiblyPengu/Clickabilly",
+  "tintColor": "E2703A",
+  "apps": [
+    {
+      "name": "Clickabilly",
+      "bundleIdentifier": "com.example.RetroPlayer",
+      "developerName": "PossiblyPengu",
+      "subtitle": "An old-school music player for Spotify",
+      "localizedDescription": "Control Spotify with a scroll wheel, like an old MP3 player. Needs the Spotify app and Spotify Premium. Test build for invited testers.",
+      "iconURL": "https://raw.githubusercontent.com/PossiblyPengu/Clickabilly/30c01553a7ab8cdb35220ffa78eeb7d8c953ee02/RetroPlayer/App/Assets.xcassets/AppIcon.appiconset/icon.png",
+      "tintColor": "E2703A",
+      "category": "entertainment",
+      "screenshotURLs": [],
+      "versions": [
+        {
+          "version": "0.1.38",
+          "buildVersion": "38",
+          "date": "2026-12-25T00:34:39Z",
+          "localizedDescription": "Sansa View: raised glossy centre and Home buttons, matt wheel, wider light ring",
+          "downloadURL": "https://github.com/PossiblyPengu/Clickabilly/releases/download/v0.1.38/RetroPlayer.ipa",
+          "size": 1691052,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSCameraUsageDescription": "Players that had a camera show what yours sees, and take photos the way they did.",
+          "NSPhotoLibraryAddUsageDescription": "Photos you take with a player go to your Photos app."
+        }
+      },
+      "version": "0.1.38",
+      "versionDate": "2026-12-25T00:34:39Z",
+      "versionDescription": "Sansa View: raised glossy centre and Home buttons, matt wheel, wider light ring",
+      "downloadURL": "https://github.com/PossiblyPengu/Clickabilly/releases/download/v0.1.38/RetroPlayer.ipa",
+      "size": 1691052
+    }
+  ],
+  "news": []
+}
