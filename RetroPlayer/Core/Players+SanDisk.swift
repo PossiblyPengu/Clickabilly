@@ -129,23 +129,30 @@ extension Blueprint {
                               .curve(CGPoint(x: 3, y: h - 0.8), CGPoint(x: 0.6, y: h - 1.6), CGPoint(x: 0.4, y: h - 6)), .curve(CGPoint(x: -0.2, y: 70), CGPoint(x: -0.2, y: 40), CGPoint(x: 0.4, y: 5)), .close])
         d.body(form, tint, .gloss, roll: 2.4)
         d.display(CGRect(6.4, 7.6, 36.7, 48.9), pixels: (240, 320), bezel: CGRect(5.7, 6.9, 38.1, 50.3), corner: 0.8, screenCorner: 0.2)
-        d.art.fill(.circle(x, y, 13.6), .black(0.35))
-        d.glow(.circle(x, y, 13.2), 0x18B4F5, 0.95)
-        let wheel = Form.circle(x, y, 12.6)
-        d.art.fill(wheel, .slant(wheel.bounds, 0x2E3034, 0x17181A, 0x0D0E0F))
+        d.art.fill(.circle(x, y, 13.8), .black(0.45))
+        d.glow(.circle(x, y, 12.6), 0x18A4F5, 1.5)
+        // The matt wheel lies well inside the ring of light.
+        d.art.fill(.circle(x, y, 11.9), .black(0.75))
+        let wheel = Form.circle(x, y, 11.6)
+        d.art.fill(wheel, .slant(wheel.bounds, 0x3A3C40, 0x2A2B2E, 0x1C1D1F))
         d.art.stroke(wheel, .slant(wheel.bounds, .white(0.25), .black(0.7)), 0.2)
-        let hub = Form.circle(x, y, 3.4)
-        d.art.fill(hub, .down(hub.bounds, 0x060607, 0x1E2023, 0x34363A))
-        d.art.stroke(hub, .down(hub.bounds, .black(0.8), .white(0.25)), 0.22)
+        /// A glossy dome that stands out of the case, with the light on its upper half.
+        func dome(_ x: Double, _ y: Double, _ radius: Double) -> Form {
+            let form = Form.circle(x, y, radius), light = CGRect(at: x, y - radius * 0.42, radius * 1.45, radius * 0.86)
+            d.art.fill(.circle(x, y + radius * 0.07, radius * 1.1), .black(0.7))
+            d.art.fill(form, .down(form.bounds, 0x4A4D52, 0x1B1C1F, 0x070708))
+            d.art.fill(.oval(light), .down(light, .white(0.5), .white(0.03)))
+            d.art.stroke(form, .down(form.bounds, .white(0.4), .black(0.5)), 0.18)
+            return form
+        }
+        let hub = dome(x, y, 3.6)
         let lit: Tint = 0x2C9FE0
         d.art.sansaPlay(d.at(x, 68.4, 2.9, 1.5), lit)
         d.art.sansaLines(d.at(x, 102, 2.8, 1.9), lit)
         d.art.fill(Sign.house(d.at(36.2, 67.8, 2.2, 2)), lit)
-        d.parts.append(.init(form: .arc(x, y, inner: 3.5, outer: 13.2, from: 0, to: 359.99), action: .ring([.play, .right, .options, .left]), label: "Scroll wheel", reach: 1.2))
+        d.parts.append(.init(form: .arc(x, y, inner: 3.7, outer: 13.2, from: 0, to: 359.99), action: .ring([.play, .right, .options, .left]), label: "Scroll wheel", reach: 1.2))
         d.key(hub, .select, "Select", reach: 1.4)
-        let home = Form.circle(40.6, 71.2, 2.8)
-        d.art.fill(home, .slant(home.bounds, 0x26282C, 0x0E0F10))
-        d.art.stroke(home, .slant(home.bounds, .black(0.6), .white(0.3)), 0.2)
+        let home = dome(40.6, 71.2, 2.9)
         d.key(home, .home, "Main menu", reach: 1.6)
         d.shine(form, 0.1, at: 0.4)
     }
